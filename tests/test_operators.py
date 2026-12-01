@@ -441,3 +441,30 @@ class TestSetAccuracyAfterCall:
         d_dx.set_accuracy(4)
 
         assert_array_almost_equal(d_dx(self.f, acc=2), Diff(0, self.dx)(self.f))
+
+
+def test_chained_higher_order_mul():
+    x = np.linspace(0, 1, 50)
+    dx = x[1] - x[0]
+    d_dx = Diff(0, dx, acc=4)
+
+    d3 = d_dx * d_dx * d_dx
+    assert d3.order == 3
+    assert_array_almost_equal(d3(x**3), np.full_like(x, 6.0))
+
+    d4 = (d_dx**2) * (d_dx**2)
+    assert d4.order == 4
+    assert_array_almost_equal(d4(x**4), np.full_like(x, 24.0))
+
+
+def test_mul_updates_compact_scheme():
+    x = np.linspace(0, 2 * np.pi, 100, endpoint=False)
+    dx = x[1] - x[0]
+    f = np.sin(x)
+
+    d_dx = Diff(0, dx, periodic=True, compact=3, acc=4)
+    d2_mul = d_dx * d_dx
+    d2_pow = d_dx**2
+
+    assert d2_mul.scheme.deriv == 2
+    assert_array_almost_equal(d2_mul(f), d2_pow(f))
