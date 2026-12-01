@@ -554,8 +554,10 @@ class Diff(Expression):
 
     def __mul__(self, other):
         if isinstance(other, Diff) and self.dim == other.dim:
-            new_diff = Diff(self.dim, self.axis, acc=self.acc, scheme=self.scheme,
+            new_order = self.order + other.order
+            new_scheme = self.scheme.for_deriv(new_order) if self.scheme else None
+            new_diff = Diff(self.dim, self.axis, acc=self.acc, scheme=new_scheme,
                             boundary=self.boundary)
-            new_diff._order += other.order
+            new_diff._order = new_order
             return new_diff
         return super().__mul__(other)
