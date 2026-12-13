@@ -742,3 +742,60 @@ def test_spectral_invalid_input():
         CompactScheme.spectral(1, 3, 5, acc=6)
     with pytest.raises(ValueError, match="odd"):
         CompactScheme.spectral(1, 3, 6)
+
+
+@pytest.mark.parametrize("n", [99, 100])
+def test_periodic_third_derivative_on_even_and_odd_grids(n):
+    # The tridiagonal third derivative of order four has alpha = 1/2, whose
+    # LHS matrix is singular on periodic grids with an even number of points.
+    x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    d_dx = Diff(0, x[1] - x[0], periodic=True, compact=3, acc=4)
+
+    for d3_dx3 in (d_dx**3, d_dx * d_dx * d_dx):
+        np.testing.assert_allclose(d3_dx3(np.sin(x)), -np.cos(x), atol=1e-8)
+
+
+def test_from_accuracy_skips_singular_third_derivative_scheme():
+    scheme = CompactScheme.from_accuracy(acc=4, deriv=3, num_left=3)
+
+    # Lele (1992): alpha = 7/16 instead of the singular alpha = 1/2
+    assert scheme.left[1] == pytest.approx(7 / 16, rel=1e-10)
+    assert scheme.left[-1] == pytest.approx(7 / 16, rel=1e-10)
+    assert len(scheme.right) == 7
+    assert scheme.get_accuracy(3) == 6
+
+
+@pytest.mark.parametrize("deriv", [1, 2, 3, 4, 5, 6])
+@pytest.mark.parametrize("compact", [3, 5, 7])
+@pytest.mark.parametrize("acc", [2, 4, 6, 8, 10])
+def test_from_accuracy_has_regular_left_hand_side(deriv, compact, acc):
+    scheme = CompactScheme.from_accuracy(acc, deriv, compact)
+
+    theta = np.linspace(0, np.pi, 2001)
+    symbol = sum(alpha * np.cos(k * theta) for k, alpha in scheme.left.items())
+    assert symbol.min() > 1e-3
+    assert scheme.get_accuracy(deriv) >= acc
+
+
+@pytest.mark.parametrize("deriv", [3, 4, 5, 6])
+@pytest.mark.parametrize("compact, acc", [(3, 4), (5, 6), (7, 8)])
+@pytest.mark.parametrize("n", [64, 65])
+def test_periodic_higher_derivatives_from_first_derivative(deriv, compact, acc, n):
+    x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    d_dx = Diff(0, x[1] - x[0], periodic=True, compact=compact, acc=acc)
+
+    expected = np.sin(x + deriv * np.pi / 2)
+    np.testing.assert_allclose((d_dx**deriv)(np.sin(x)), expected, atol=1e-6)
+
+
+def test_singular_periodic_left_hand_side_gives_clear_error():
+    scheme = CompactScheme(3, {-1: 1 / 2, 0: 1, 1: 1 / 2}, [-2, -1, 0, 1, 2])
+
+    x = np.linspace(0, 2 * np.pi, 100, endpoint=False)
+    d3_dx3 = Diff(0, x[1] - x[0], periodic=True, scheme=scheme) ** 3
+    with pytest.raises(ValueError, match="singular on a periodic grid with 100"):
+        d3_dx3(np.sin(x))
+
+    x = np.linspace(0, 2 * np.pi, 101, endpoint=False)
+    d3_dx3 = Diff(0, x[1] - x[0], periodic=True, scheme=scheme) ** 3
+    np.testing.assert_allclose(d3_dx3(np.sin(x)), -np.cos(x), atol=1e-5)
