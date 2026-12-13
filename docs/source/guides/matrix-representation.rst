@@ -70,6 +70,16 @@ The exact eigenvalues are :math:`E_n = n + \tfrac{1}{2}`.
 The ``eigsh`` method is for symmetric operators (Laplacian, Hamiltonian).
 Use ``eigs`` for general (non-symmetric) operators.
 
+.. note::
+
+   What counts is the symmetry of the *matrix*, after the boundary points
+   have been eliminated. A symmetric operator has a symmetric matrix on
+   periodic grids, and on equidistant grids with Dirichlet conditions for
+   ``acc=2``. For higher accuracy orders the one-sided stencils near a
+   non-periodic boundary make the matrix non-symmetric, and so do
+   non-uniform grids. ``eigsh`` raises a ``ValueError`` in these cases
+   instead of returning wrong eigenvalues; use ``eigs`` then.
+
 **Key parameters:**
 
 - ``k``: number of eigenvalues to compute

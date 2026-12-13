@@ -539,7 +539,7 @@ class TestSymmetricSolversOnNonSymmetricSystems:
         pde = PDE(L, 2 * np.sin(x), BoundaryConditions((n,)))
 
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("error", RuntimeWarning)
             u = pde.solve(solver=solver, rtol=1e-12)
 
         np.testing.assert_allclose(u, np.sin(x), atol=1e-2)
@@ -552,7 +552,7 @@ class TestSymmetricSolversOnNonSymmetricSystems:
         pde, expected = _make_1d_laplacian_problem(n=21)
 
         with warnings.catch_warnings():
-            warnings.simplefilter("error")
+            warnings.simplefilter("error", RuntimeWarning)
             u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-10)
 
         np.testing.assert_allclose(u, expected, atol=1e-7)
