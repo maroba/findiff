@@ -100,6 +100,13 @@ Use the ``**`` operator:
 This automatically constructs a new compact scheme for the second derivative
 with matching accuracy.
 
+For derivatives of order three and higher, the scheme of maximal order can have
+a left-hand side matrix that is singular or indefinite. The tridiagonal third
+derivative of order four, for instance, has :math:`\alpha = 1/2` and cannot be
+inverted on a periodic grid with an even number of points. *findiff* skips such
+schemes and uses the next wider one, so the accuracy order can be higher than
+requested (order six in this example).
+
 
 Spectral-like resolution
 ------------------------

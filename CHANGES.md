@@ -34,6 +34,28 @@
   applied (also affected expressions, `matrix()` and operators after `estimate_error`) (#119).
 - 0.16.1: Fix wrong sign of `scalar - operator` expressions, e.g. `3 - Diff(0)` (#120).
 - 0.16.1: Faster application of derivatives to small NumPy arrays (#117, #118).
+- 0.16.2: Fix wrong derivative order of chained products such as `d_dx * d_dx * d_dx` or
+  `d_dx**2 * d_dx**2`, and `d_dx * d_dx` keeping the compact scheme of the first derivative
+  (#122).
+- 0.16.2: Fix `Diff * Diff` along the same axis silently using the settings of the left
+  operator for both. Operators that differ in `acc`, `boundary`, grid or compact scheme are
+  no longer merged into one higher derivative, but applied one after the other.
+- 0.16.2: Products and powers of compact operators no longer depend on the grouping, e.g.
+  `d_dx**3 * d_dx` uses the same scheme as `d_dx**4`.
+- 0.16.2: Fix inaccurate finite difference coefficients of wide one-sided stencils. The
+  equation system for the coefficients is extremely ill-conditioned for such stencils and was
+  solved in floating point arithmetic; it is now solved exactly in rational arithmetic. This
+  affected the points near non-periodic boundaries of equidistant grids for high accuracy
+  orders and higher derivatives, for explicit as well as compact finite differences: e.g. the
+  error of `Diff(0, dx, acc=10)**4` applied to `sin(x)` on 41 points drops from 1e-2 to 6e-7,
+  that of `Diff(0, dx, compact=5, acc=8)**4` from 3e-2 to 3e-7. **Note:** results near the
+  boundary change (they become more accurate).
+- 0.16.2: Fix compact schemes for derivatives of order three and higher with a singular or
+  indefinite left-hand side, e.g. `Diff(0, dx, compact=3, acc=4, periodic=True)**3` returned
+  wrong values on periodic grids with an even number of points. `CompactScheme.from_accuracy`
+  (and thus `**` and `*` of compact operators) now skips such schemes and returns the next
+  wider one. **Note:** results of the affected derivatives change. A user-defined scheme whose
+  left-hand side is singular on a periodic grid now raises a `ValueError`.
 
 ## Version 0.15.x
 

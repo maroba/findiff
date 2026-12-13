@@ -60,6 +60,7 @@ class CompactScheme:
         self.right = right
         self.coefficients = None if coefficients is None else list(coefficients)
         self._spectral_options = None
+        self._max_order_family = None
 
     def rhs_coefficients(self, deriv=None):
         """Returns the RHS coefficients c_k (for unit grid spacing) for `deriv`."""
@@ -81,9 +82,22 @@ class CompactScheme:
             return self
         if self._spectral_options is not None:
             return CompactScheme.spectral(deriv, **self._spectral_options)
-        return CompactScheme.from_accuracy(
-            self.get_accuracy(self.deriv), deriv, len(self.left)
-        )
+        _, acc, num_left = self._family()
+        scheme = CompactScheme.from_accuracy(acc, deriv, num_left)
+        # The new scheme can be more accurate than `acc`. Remember where it
+        # comes from, so that going on to other derivatives does not depend on
+        # the derivatives visited on the way.
+        scheme._max_order_family = (acc, num_left)
+        return scheme
+
+    def _family(self):
+        """Identifies what `for_deriv` derives the schemes for other derivatives
+        from. Schemes of the same family yield the same scheme for a derivative."""
+        if self._spectral_options is not None:
+            return ("spectral", *sorted(self._spectral_options.items()))
+        if self._max_order_family is None:
+            self._max_order_family = (self.get_accuracy(self.deriv), len(self.left))
+        return ("max-order", *self._max_order_family)
 
     def modified_wavenumber(self, w):
         r"""Returns the modified wavenumber of the scheme for (scaled) wavenumbers
@@ -117,6 +131,12 @@ class CompactScheme:
         The LHS alphas and the RHS coefficients are determined jointly to
         maximize the accuracy order for the given stencil widths, as in
         Lele, J. Comp. Phys 103, 16-42 (1992).
+
+        Stencil widths for which this yields a singular or indefinite LHS
+        matrix are skipped. This mostly affects derivatives of order three and
+        higher: e.g. the tridiagonal third derivative of order four has
+        :math:`\alpha = 1/2`, which cannot be inverted on a periodic grid with
+        an even number of points, so the scheme of order six is returned.
         """
         p = num_left // 2
         max_q = 49
@@ -124,6 +144,8 @@ class CompactScheme:
             try:
                 scheme = cls._solve_jointly(deriv, p, q)
             except np.linalg.LinAlgError:
+                continue
+            if _lhs_symbol_min(scheme.left) < _MIN_LHS_SYMBOL_MAX_ORDER:
                 continue
             if scheme.get_accuracy(deriv) >= acc:
                 return scheme
@@ -243,6 +265,11 @@ class CompactScheme:
 # Lower bound for min_theta sum_k alpha_k cos(k theta), which keeps the LHS
 # matrix of spectral schemes well-conditioned.
 _MIN_LHS_SYMBOL = 0.05
+
+# The same bound for schemes of maximal order (`from_accuracy`). It only has
+# to exclude LHS matrices that are singular or indefinite, so it is much
+# smaller: the condition number of the LHS matrix stays below about 1e4.
+_MIN_LHS_SYMBOL_MAX_ORDER = 1e-3
 
 
 def _lhs_symbol_min(alphas):
@@ -365,6 +392,7 @@ class _CompactDiffUniform:
         )
 
         L, R = self._modify_boundary_rows(L, R, offsets, coefs, h)
+        self._check_left_matrix(L)
 
         # convert to sparse matrix type suitable for calculations:
         self._left_matrix = csr_matrix(L)
@@ -375,6 +403,10 @@ class _CompactDiffUniform:
     def _modify_boundary_rows(self, L, R, offsets, coefs, h):
         # no modification by default:
         return L, R
+
+    def _check_left_matrix(self, L):
+        # no check by default
+        pass
 
 
 class _CompactDiffUniformNonPeriodic(_CompactDiffUniform):
@@ -495,6 +527,19 @@ class _CompactDiffUniformNonPeriodic(_CompactDiffUniform):
 
 class _CompactDiffUniformPeriodic(_CompactDiffUniform):
     creator_function = create_cyclic_band_diagonal
+
+    def _check_left_matrix(self, L):
+        # L is circulant, so its eigenvalues are the discrete Fourier transform
+        # of its first row.
+        eigenvalues = np.abs(np.fft.fft(L[0].toarray().ravel()))
+        if eigenvalues.min() < 1e-10 * eigenvalues.max():
+            alphas = {k: float(a) for k, a in sorted(self.scheme.left.items())}
+            raise ValueError(
+                f"The left-hand side of the compact scheme (alphas: {alphas}) is "
+                f"singular on a periodic grid with {L.shape[0]} points along axis "
+                f"{self.dim}. Use a different number of grid points or another "
+                f"scheme, e.g. from CompactScheme.from_accuracy."
+            )
 
 
 class _CompactDiffNonUniform(_CompactDiffUniform):
