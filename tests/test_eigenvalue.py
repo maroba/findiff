@@ -263,3 +263,75 @@ class TestGeneralizedEigenvalue:
         vals_gen, _ = L.eigsh(shape, k=3, which='SA', bc=bc, M=Identity())
 
         np.testing.assert_allclose(vals_std, vals_gen, atol=1e-6)
+
+
+class TestEigshRequiresSymmetricMatrix:
+    """eigsh silently returns wrong eigenvalues for non-symmetric matrices."""
+
+    def dirichlet(self, n):
+        bc = BoundaryConditions((n,))
+        bc[0] = 0
+        bc[-1] = 0
+        return bc
+
+    @pytest.mark.parametrize("kwargs", [{"acc": 4}, {"acc": 6}])
+    def test_one_sided_high_order_stencils_raise(self, kwargs):
+        n = 101
+        x = np.linspace(0, np.pi, n)
+        L = -Diff(0, x[1] - x[0], **kwargs) ** 2
+
+        with pytest.raises(ValueError, match="not symmetric"):
+            L.eigsh((n,), k=4, which="SM", bc=self.dirichlet(n))
+
+    @pytest.mark.parametrize("kwargs", [{"acc": 4}, {"acc": 6}, {"acc": 4, "boundary": "centered"}])
+    def test_eigs_is_correct_where_eigsh_raises(self, kwargs):
+        n = 101
+        x = np.linspace(0, np.pi, n)
+        L = -Diff(0, x[1] - x[0], **kwargs) ** 2
+
+        vals, _ = L.eigs((n,), k=4, which="SM", bc=self.dirichlet(n))
+
+        np.testing.assert_allclose(np.sort(vals.real), [1, 4, 9, 16], rtol=1e-3)
+        np.testing.assert_allclose(vals.imag, 0, atol=1e-8)
+
+    def test_missing_boundary_conditions_raise(self):
+        n = 50
+        L = Diff(0, 0.1) ** 2
+        with pytest.raises(ValueError, match="Use eigs instead"):
+            L.eigsh((n,), k=3)
+
+    def test_nonuniform_grid_raises(self):
+        x = np.linspace(0, 1, 60) ** 1.5 * np.pi
+        L = Diff(0, x) ** 2
+        with pytest.raises(ValueError, match="not symmetric"):
+            L.eigsh(x.shape, k=3, bc=self.dirichlet(len(x)))
+
+    def test_non_symmetric_mass_matrix_raises(self):
+        n = 50
+        x = np.linspace(0, np.pi, n)
+        dx = x[1] - x[0]
+        L = Diff(0, dx) ** 2
+        M = Identity() + 0.1 * Diff(0, dx)
+        with pytest.raises(ValueError, match="matrix of M"):
+            L.eigsh((n,), k=3, bc=self.dirichlet(n), M=M)
+
+    def test_second_order_dirichlet_still_works(self):
+        n = 201
+        x = np.linspace(0, np.pi, n)
+        L = -Diff(0, x[1] - x[0]) ** 2
+
+        vals, _ = L.eigsh((n,), k=4, which="SM", bc=self.dirichlet(n))
+
+        np.testing.assert_allclose(vals, [1, 4, 9, 16], rtol=1e-3)
+
+    def test_hermitian_complex_operator_works(self):
+        # -d2/dx2 + i/2 d/dx on a periodic grid is Hermitian with
+        # eigenvalues k^2 - k/2 for integer k.
+        n = 64
+        dx = 2 * np.pi / n
+        d_dx = Diff(0, dx, periodic=True, acc=6)
+        L = -(d_dx**2) + 0.5j * d_dx
+
+        vals, _ = L.eigsh((n,), k=3, sigma=-0.1, which="LM")
+
+        np.testing.assert_allclose(vals, [0, 0.5, 1.5], atol=1e-6)

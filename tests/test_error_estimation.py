@@ -228,3 +228,90 @@ class TestEstimateErrorCompactScheme:
         d_dx = Diff(0, dx, compact=3)
         with pytest.raises(NotImplementedError, match="compact"):
             d_dx.estimate_error(f)
+
+
+class TestEstimateErrorCompositeExpressions:
+    """Sums and products of derivatives keep the accuracy of each derivative."""
+
+    def setup_method(self):
+        self.x = np.linspace(0, 2 * np.pi, 80)
+        self.y = np.linspace(0, 2 * np.pi, 90)
+        self.dx = self.x[1] - self.x[0]
+        self.dy = self.y[1] - self.y[0]
+        X, Y = np.meshgrid(self.x, self.y, indexing="ij")
+        self.f = np.sin(X) * np.sin(Y)
+
+    def laplacian(self, acc):
+        return Diff(0, self.dx, acc=acc) ** 2 + Diff(1, self.dy, acc=acc) ** 2
+
+    @pytest.mark.parametrize("acc", [2, 4, 6])
+    def test_uses_the_accuracy_of_the_operator(self, acc):
+        result = self.laplacian(acc).estimate_error(self.f)
+
+        np.testing.assert_allclose(result.derivative, self.laplacian(acc)(self.f), atol=1e-12)
+        np.testing.assert_allclose(result.extrapolated, self.laplacian(acc + 2)(self.f), atol=1e-12)
+        np.testing.assert_allclose(
+            result.error, np.abs(result.derivative - result.extrapolated), atol=1e-12
+        )
+
+    def test_estimate_tracks_true_error(self):
+        result = self.laplacian(4).estimate_error(self.f)
+
+        true_error = np.abs(result.derivative + 2 * self.f)
+        inner = (slice(5, -5), slice(5, -5))
+        assert np.max(true_error[inner]) < 1e-3
+        np.testing.assert_allclose(
+            result.error[inner].max(), true_error[inner].max(), rtol=0.2
+        )
+
+    def test_accuracy_of_children_is_restored(self):
+        d_dx = Diff(0, self.dx, acc=4)
+        d_dy = Diff(1, self.dy, acc=6)
+        op = d_dx**2 + 3 * d_dy
+        before = op(self.f)
+        leaves = op._diff_leaves()
+
+        op.estimate_error(self.f)
+
+        assert sorted(leaf.acc for leaf in leaves) == [4, 6]
+        assert (d_dx.acc, d_dy.acc) == (4, 6)
+        np.testing.assert_array_equal(op(self.f), before)
+
+    def test_mixed_accuracies_are_raised_individually(self):
+        d_dx = Diff(0, self.dx, acc=2)
+        d_dy = Diff(1, self.dy, acc=6)
+        op = d_dx + d_dy
+
+        result = op.estimate_error(self.f)
+
+        low = Diff(0, self.dx, acc=2)(self.f) + Diff(1, self.dy, acc=6)(self.f)
+        high = Diff(0, self.dx, acc=4)(self.f) + Diff(1, self.dy, acc=8)(self.f)
+        np.testing.assert_allclose(result.derivative, low, atol=1e-12)
+        np.testing.assert_allclose(result.extrapolated, high, atol=1e-12)
+
+    def test_product_of_different_axes(self):
+        op = Diff(0, self.dx, acc=4) * Diff(1, self.dy, acc=4)
+
+        result = op.estimate_error(self.f)
+
+        expected = Diff(0, self.dx, acc=4)(Diff(1, self.dy, acc=4)(self.f))
+        np.testing.assert_allclose(result.derivative, expected, atol=1e-12)
+        assert all(leaf.acc == 4 for leaf in op._diff_leaves())
+
+    def test_explicit_accuracy_applies_to_all_derivatives(self):
+        op = self.laplacian(2)
+
+        result = op.estimate_error(self.f, acc=4)
+
+        np.testing.assert_allclose(result.derivative, self.laplacian(4)(self.f), atol=1e-12)
+        np.testing.assert_allclose(result.extrapolated, self.laplacian(6)(self.f), atol=1e-12)
+        assert all(leaf.acc == 4 for leaf in op._diff_leaves())
+
+    def test_accuracy_is_restored_when_evaluation_fails(self):
+        d_dx = Diff(0, self.dx, acc=2)
+        too_small = np.zeros(4)  # fits the stencils of acc=2 but not those of acc=4
+
+        with pytest.raises(Exception):
+            d_dx.estimate_error(too_small)
+
+        assert d_dx.acc == 2

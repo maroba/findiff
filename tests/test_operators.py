@@ -3,7 +3,7 @@ import numpy as np
 from numpy.testing import assert_array_almost_equal
 
 from findiff.operators import Add, FieldOperator, Mul, ScalarOperator
-from findiff import Diff, Identity
+from findiff import BoundaryConditions, Diff, Identity, PDE
 
 
 def test_applying_identity():
@@ -386,8 +386,12 @@ def test_eigsh_with_sigma():
     n = 20
     dx = 1.0 / (n - 1)
     L = Diff(0, dx) ** 2
-    vals, vecs = L.eigsh((n,), k=3, which='LM', sigma=0)
+    bc = BoundaryConditions((n,))
+    bc[0] = 0
+    bc[-1] = 0
+    vals, vecs = L.eigsh((n,), k=3, which='LM', sigma=0, bc=bc)
     assert len(vals) == 3
+    np.testing.assert_allclose(vals, -np.pi**2 * np.array([9, 4, 1]), rtol=0.05)
 
 
 def test_diff_compact_and_scheme_raises():
@@ -526,3 +530,165 @@ def test_compact_mul_does_not_depend_on_grouping():
         assert d4_dx4.order == 4
         assert d4_dx4.scheme.left == expected.left
         assert d4_dx4.scheme.right == expected.right
+
+
+class TestCoefficientTypes:
+    """Coefficients come in many guises; all of them must work in all code paths."""
+
+    n = 21
+
+    def setup_method(self):
+        self.x = np.linspace(0, 1, self.n)
+        self.dx = self.x[1] - self.x[0]
+        self.f = np.sin(self.x)
+
+    @pytest.mark.parametrize(
+        "coef",
+        [
+            3,
+            3.0,
+            np.float64(3),
+            np.float32(3),
+            np.int64(3),
+            np.sqrt(9.0),
+            np.array(3.0),
+            np.array([3.0]),
+            np.full(n, 3.0),
+            3 + 0j,
+        ],
+        ids=lambda c: type(c).__name__ + str(np.shape(c)),
+    )
+    def test_matrix_agrees_with_call(self, coef):
+        op = coef * Diff(0, self.dx) ** 2 + Diff(0, self.dx) * coef
+
+        expected = 3 * (Diff(0, self.dx) ** 2)(self.f) + 3 * Diff(0, self.dx)(self.f)
+        assert_array_almost_equal(op(self.f), expected)
+        assert op.matrix(self.f.shape).shape == (self.n, self.n)
+        assert_array_almost_equal(op.matrix(self.f.shape) @ self.f, expected)
+
+    def test_grid_spacing_from_array_as_coefficient(self):
+        # x[1] - x[0] is a numpy scalar, a very common coefficient.
+        op = self.dx**2 * Diff(0, self.dx) ** 2
+
+        mat = op.matrix(self.f.shape)
+
+        assert_array_almost_equal(mat @ self.f, self.dx**2 * (Diff(0, self.dx) ** 2)(self.f))
+
+    def test_numpy_scalar_coefficient_in_pde(self):
+        bc = BoundaryConditions(self.x.shape)
+        bc[0] = 0
+        bc[-1] = 0
+        pde = PDE(np.float64(0.5) * Diff(0, self.dx) ** 2, np.ones(self.n), bc)
+
+        u = pde.solve()
+
+        assert_array_almost_equal(u, self.x * (self.x - 1))
+
+    def test_broadcastable_coefficient_array_2d(self):
+        x = np.linspace(0, 1, 9)
+        y = np.linspace(0, 1, 11)
+        X, Y = np.meshgrid(x, y, indexing="ij")
+        f = np.sin(X) * np.cos(Y)
+        d_dx = Diff(0, x[1] - x[0])
+
+        along_x = x[:, None] * d_dx
+        along_y = y * d_dx
+        full = X * d_dx
+
+        assert_array_almost_equal(along_x(f), full(f))
+        assert_array_almost_equal(along_x.matrix(f.shape).toarray(), full.matrix(f.shape).toarray())
+        assert_array_almost_equal(
+            along_y.matrix(f.shape) @ f.reshape(-1), (Y * d_dx(f)).reshape(-1)
+        )
+
+    def test_coefficient_array_of_wrong_shape_raises_in_matrix(self):
+        op = np.ones(5) * Diff(0, self.dx)
+        with pytest.raises(ValueError, match="does not fit the grid shape"):
+            op.matrix((self.n,))
+
+    def test_zero_dimensional_coefficient_is_printed_as_number(self):
+        assert str(FieldOperator(np.array(2.5))) == "2.5"
+        assert str(FieldOperator(np.ones(3))) == "f(x)"
+
+    def test_field_operator_applied_to_expression(self):
+        d = Diff(0, self.dx)
+        assert_array_almost_equal(
+            FieldOperator(self.x)(d, self.f), self.x * d(self.f)
+        )
+
+
+class TestOperatorAlgebra:
+
+    def setup_method(self):
+        self.x = np.linspace(0, 1, 31)
+        self.dx = self.x[1] - self.x[0]
+        self.f = np.exp(self.x)
+        self.d = Diff(0, self.dx)
+
+    def test_negation(self):
+        op = -self.d
+        assert_array_almost_equal(op(self.f), -self.d(self.f))
+        assert_array_almost_equal(
+            op.matrix(self.f.shape).toarray(), -self.d.matrix(self.f.shape).toarray()
+        )
+
+    def test_negation_of_expression(self):
+        op = -(self.d**2 + 2 * self.d)
+        assert_array_almost_equal(op(self.f), -(self.d**2)(self.f) - 2 * self.d(self.f))
+
+    def test_unary_plus(self):
+        assert +self.d is self.d
+
+    @pytest.mark.parametrize("divisor", [2, 2.0, np.float64(2), np.array(2.0)])
+    def test_division_by_number(self, divisor):
+        op = self.d / divisor
+        assert_array_almost_equal(op(self.f), self.d(self.f) / 2)
+        assert_array_almost_equal(op.matrix(self.f.shape) @ self.f, self.d(self.f) / 2)
+
+    def test_division_by_array(self):
+        op = (self.d**2) / (1 + self.x)
+        assert_array_almost_equal(op(self.f), (self.d**2)(self.f) / (1 + self.x))
+        assert_array_almost_equal(
+            op.matrix(self.f.shape) @ self.f, (self.d**2)(self.f) / (1 + self.x)
+        )
+
+    def test_division_by_operator_raises(self):
+        with pytest.raises(TypeError):
+            self.d / self.d
+        with pytest.raises(TypeError):
+            1 / self.d
+
+    def test_power_of_sum(self):
+        op = (self.d + Identity()) ** 2
+        expected = self.d(self.d(self.f)) + 2 * self.d(self.f) + self.f
+        assert_array_almost_equal(op(self.f), expected)
+        mat = (self.d.matrix(self.f.shape) + Identity().matrix(self.f.shape)).toarray()
+        assert_array_almost_equal(op.matrix(self.f.shape).toarray(), mat @ mat)
+
+    def test_power_of_product(self):
+        op = (self.x * self.d) ** 3
+        g = self.f
+        for _ in range(3):
+            g = self.x * self.d(g)
+        assert_array_almost_equal(op(self.f), g)
+
+    def test_power_zero_is_identity(self):
+        for op in (self.d, self.d**2, self.d + 1, 2 * self.d):
+            assert isinstance(op**0, Identity)
+            assert_array_almost_equal((op**0)(self.f), self.f)
+
+    def test_power_one(self):
+        assert (self.d**1).order == 1
+        op = self.d + 1
+        assert op**1 is op
+
+    def test_integral_float_power(self):
+        assert (self.d**2.0).order == 2
+        assert_array_almost_equal((self.d**2.0)(self.f), (self.d**2)(self.f))
+
+    @pytest.mark.parametrize("power", [-1, 0.5, "2", None, True])
+    def test_invalid_power_raises(self, power):
+        with pytest.raises(ValueError, match="non-negative integer"):
+            self.d**power
+        with pytest.raises(ValueError, match="non-negative integer"):
+            (self.d + 1) ** power
