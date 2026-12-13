@@ -42,6 +42,14 @@
   no longer merged into one higher derivative, but applied one after the other.
 - 0.16.2: Products and powers of compact operators no longer depend on the grouping, e.g.
   `d_dx**3 * d_dx` uses the same scheme as `d_dx**4`.
+- 0.16.2: Fix inaccurate finite difference coefficients of wide one-sided stencils. The
+  equation system for the coefficients is extremely ill-conditioned for such stencils and was
+  solved in floating point arithmetic; it is now solved exactly in rational arithmetic. This
+  affected the points near non-periodic boundaries of equidistant grids for high accuracy
+  orders and higher derivatives, for explicit as well as compact finite differences: e.g. the
+  error of `Diff(0, dx, acc=10)**4` applied to `sin(x)` on 41 points drops from 1e-2 to 6e-7,
+  that of `Diff(0, dx, compact=5, acc=8)**4` from 3e-2 to 3e-7. **Note:** results near the
+  boundary change (they become more accurate).
 - 0.16.2: Fix compact schemes for derivatives of order three and higher with a singular or
   indefinite left-hand side, e.g. `Diff(0, dx, compact=3, acc=4, periodic=True)**3` returned
   wrong values on periodic grids with an even number of points. `CompactScheme.from_accuracy`

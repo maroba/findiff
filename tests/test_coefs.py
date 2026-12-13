@@ -207,3 +207,33 @@ def test_vandermonde_matrix():
     actual = vandermonde_matrix([1, 2, 3])
     expected = [[1, 1, 1], [1, 2, 3], [1, 4, 9]]
     assert actual == expected
+
+
+@pytest.mark.parametrize("deriv, acc", [(1, 10), (2, 12), (3, 10), (4, 10)])
+def test_numeric_coefficients_of_wide_stencils_are_exact(deriv, acc):
+    # The Vandermonde system for wide one-sided stencils is too ill-conditioned
+    # to be solved in floating point arithmetic.
+    numeric = coefficients(deriv, acc)
+    exact = coefficients(deriv, acc, symbolic=True)
+
+    for side in ("center", "forward", "backward"):
+        expected = [float(c) for c in exact[side]["coefficients"]]
+        np.testing.assert_allclose(
+            numeric[side]["coefficients"], expected, rtol=1e-14, atol=0
+        )
+
+
+def test_calc_coefs_with_alphas_is_exact():
+    offsets = list(range(14))
+    alphas = {0: 1, 1: Rational(1, 2), 2: Rational(1, 16)}
+
+    numeric = calc_coefs(4, offsets, alphas={k: float(a) for k, a in alphas.items()})
+    exact = calc_coefs(4, offsets, symbolic=True, alphas=alphas)
+
+    expected = [float(c) for c in exact["coefficients"]]
+    np.testing.assert_allclose(numeric["coefficients"], expected, rtol=1e-14, atol=0)
+
+
+def test_calc_coefs_with_duplicate_offsets_raises():
+    with pytest.raises(np.linalg.LinAlgError):
+        calc_coefs(1, [0, 1, 1])

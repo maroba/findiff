@@ -11,6 +11,9 @@ order and given accuracy order to given offsets.
 """
 
 import math
+import numbers
+from fractions import Fraction
+from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
@@ -459,9 +462,7 @@ class Solver:
         self.acc = None
 
     def solve(self, deriv, offsets, alphas):
-        sol = np.linalg.solve(
-            self.lhs(deriv, offsets), self.rhs(deriv, offsets, alphas)
-        )
+        sol = _solve_exactly(deriv, offsets, alphas)
         self.acc = self.calc_accuracy(deriv, offsets, sol, alphas)
         return sol
 
@@ -509,6 +510,52 @@ class Solver:
                 raise Exception("Cannot compute accuracy.")
 
         return round(n_plus_s - deriv)
+
+
+def _solve_exactly(deriv, offsets, alphas):
+    """Solves the equation system for the finite difference coefficients in
+    rational arithmetic and returns the coefficients as floats.
+
+    The matrix of the system is a Vandermonde matrix, which is extremely
+    ill-conditioned for wide one-sided stencils: its condition number exceeds
+    1e16 from about 13 points on, so that floating point elimination loses all
+    digits. Rational arithmetic is exact for the given offsets and alphas.
+    """
+    nodes = tuple(_to_fraction(off) for off in offsets)
+    weights = tuple((_to_fraction(r), _to_fraction(a)) for r, a in alphas.items())
+    return np.array(_solve_exactly_cached(deriv, nodes, weights))
+
+
+@lru_cache(maxsize=1024)
+def _solve_exactly_cached(deriv, nodes, weights):
+    n = len(nodes)
+    if len(set(nodes)) < n:
+        raise np.linalg.LinAlgError("Singular matrix")
+
+    b = [Fraction(0)] * n
+    for j in range(deriv, n):
+        b[j] = (math.factorial(j) // math.factorial(j - deriv)) * sum(
+            r ** (j - deriv) * alpha for r, alpha in weights
+        )
+
+    # Bjoerck-Pereyra algorithm for the system sum_j c_j x_j^i = b_i
+    # (Golub, Van Loan: Matrix Computations, algorithm 4.6.2)
+    for k in range(n - 1):
+        for i in range(n - 1, k, -1):
+            b[i] -= nodes[k] * b[i - 1]
+    for k in range(n - 2, -1, -1):
+        for i in range(k + 1, n):
+            b[i] /= nodes[i] - nodes[i - k - 1]
+        for i in range(k, n - 1):
+            b[i] -= b[i + 1]
+
+    return tuple(float(c) for c in b)
+
+
+def _to_fraction(value):
+    if isinstance(value, numbers.Integral):
+        return Fraction(int(value))
+    return Fraction(float(value))
 
 
 class SymbolicSolver(Solver):

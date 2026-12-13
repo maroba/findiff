@@ -799,3 +799,16 @@ def test_singular_periodic_left_hand_side_gives_clear_error():
     x = np.linspace(0, 2 * np.pi, 101, endpoint=False)
     d3_dx3 = Diff(0, x[1] - x[0], periodic=True, scheme=scheme) ** 3
     np.testing.assert_allclose(d3_dx3(np.sin(x)), -np.cos(x), atol=1e-5)
+
+
+@pytest.mark.parametrize(
+    "deriv, compact, acc, atol", [(3, 7, 10, 1e-6), (4, 5, 8, 1e-5), (5, 3, 4, 1e-2)]
+)
+def test_nonperiodic_higher_derivatives_have_accurate_boundary_rows(
+    deriv, compact, acc, atol
+):
+    x = np.linspace(0, 2, 41)
+    d_dx = Diff(0, x[1] - x[0], compact=compact, acc=acc)
+
+    expected = np.sin(x + deriv * np.pi / 2)
+    np.testing.assert_allclose((d_dx**deriv)(np.sin(x)), expected, atol=atol)
