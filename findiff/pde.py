@@ -299,6 +299,8 @@ def _translate_tolerance(solve_func, options):
     """
     import inspect
 
+    if "tol" in options and "rtol" in options:
+        raise ValueError("Pass only one of `rtol` and `tol`.")
     try:
         params = inspect.signature(solve_func).parameters
     except (TypeError, ValueError):
@@ -306,8 +308,6 @@ def _translate_tolerance(solve_func, options):
     options = dict(options)
     for given, wanted in (("tol", "rtol"), ("rtol", "tol")):
         if given in options and given not in params and wanted in params:
-            if wanted in options:
-                raise ValueError("Pass only one of `rtol` and `tol`.")
             options[wanted] = options.pop(given)
     return options
 

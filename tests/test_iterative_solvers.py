@@ -446,6 +446,9 @@ class TestToleranceKeyword:
         assert _translate_tolerance(old_style, {"tol": 1e-3}) == {"tol": 1e-3}
         assert _translate_tolerance(both, {"tol": 1e-3}) == {"tol": 1e-3}
         assert _translate_tolerance(new_style, {"maxiter": 5}) == {"maxiter": 5}
+        for solver in (new_style, old_style, both):
+            with pytest.raises(ValueError, match="only one of"):
+                _translate_tolerance(solver, {"tol": 1e-3, "rtol": 1e-3})
 
     def test_both_spellings_at_once_raise(self):
         pde, _ = _make_1d_laplacian_problem(n=51)
