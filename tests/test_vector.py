@@ -226,3 +226,85 @@ def init_mesh(ndims, npoints):
     h = [x[1] - x[0] for x in axes]
     mesh = np.meshgrid(*axes, indexing="ij")
     return axes, h, mesh
+
+
+class TestVectorOperatorArguments:
+
+    def make_3d(self):
+        axes = [np.linspace(0, 1, n) for n in (11, 12, 13)]
+        h = [a[1] - a[0] for a in axes]
+        X, Y, Z = np.meshgrid(*axes, indexing="ij")
+        return axes, h, X, Y, Z
+
+    @pytest.mark.parametrize("cls", [Gradient, Divergence, Curl])
+    def test_neither_h_nor_coords_raises(self, cls):
+        with pytest.raises(ValueError, match="exactly one of 'h'"):
+            cls()
+
+    @pytest.mark.parametrize("cls", [Gradient, Divergence, Curl])
+    def test_h_and_coords_raises(self, cls):
+        with pytest.raises(ValueError, match="exactly one of 'h'"):
+            cls(h=[0.1, 0.1], coords=[np.linspace(0, 1, 5)] * 2)
+
+    def test_scalar_spacing_raises(self):
+        with pytest.raises(ValueError, match="one entry for each axis"):
+            Gradient(h=0.1)
+
+    def test_spacings_as_array(self):
+        axes, h, X, Y, Z = self.make_3d()
+        f = X**2 + Y**2 + Z**2
+
+        np.testing.assert_allclose(Gradient(h=np.array(h))(f), Gradient(h=h)(f))
+        np.testing.assert_allclose(Laplacian(h=np.array(h))(f), 6, atol=1e-8)
+        np.testing.assert_allclose(Laplacian(h=tuple(h))(f), 6, atol=1e-8)
+
+    def test_keyword_arguments_reach_the_derivatives_for_uniform_grids(self):
+        n = 32
+        x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        X, Y = np.meshgrid(x, x, indexing="ij")
+        f = np.sin(X) * np.cos(Y)
+
+        grad = Gradient(h=[x[1] - x[0]] * 2, acc=6, periodic=True)(f)
+
+        np.testing.assert_allclose(grad[0], np.cos(X) * np.cos(Y), atol=1e-5)
+        np.testing.assert_allclose(grad[1], -np.sin(X) * np.sin(Y), atol=1e-5)
+
+    def test_unknown_keyword_raises(self):
+        with pytest.raises(TypeError):
+            Gradient(h=[0.1, 0.1], accuracy=4)
+
+    def test_divergence_of_list_of_arrays(self):
+        axes, h, X, Y, Z = self.make_3d()
+        div = Divergence(h=h)
+
+        from_list = div([X**2, Y**2, Z**2])
+
+        np.testing.assert_allclose(from_list, 2 * (X + Y + Z), atol=1e-8)
+        np.testing.assert_allclose(from_list, div(np.array([X**2, Y**2, Z**2])))
+
+    def test_curl_of_list_of_arrays(self):
+        axes, h, X, Y, Z = self.make_3d()
+        curl = Curl(h=h)
+
+        result = curl([-Y, X, np.zeros_like(X)])
+
+        np.testing.assert_allclose(result[2], 2, atol=1e-8)
+        np.testing.assert_allclose(result[:2], 0, atol=1e-8)
+
+    @pytest.mark.parametrize("shape", [(3, 11, 12), (2, 11, 12, 13), (4, 11, 12, 13), (11, 12, 13)])
+    def test_divergence_rejects_fields_of_wrong_shape(self, shape):
+        axes, h, X, Y, Z = self.make_3d()
+        with pytest.raises(ValueError, match="vector functions of the same dimension"):
+            Divergence(h=h)(np.zeros(shape))
+
+    def test_divergence_rejects_non_arrays(self):
+        with pytest.raises(TypeError):
+            Divergence(h=[0.1, 0.1])(3.0)
+        with pytest.raises(TypeError):
+            Divergence(h=[0.1, 0.1])([1.0, 2.0])
+
+    def test_complex_fields(self):
+        axes, h, X, Y, Z = self.make_3d()
+        f = np.array([X**2, 1j * Y**2, Z**2])
+
+        np.testing.assert_allclose(Divergence(h=h)(f), 2 * (X + 1j * Y + Z), atol=1e-8)
