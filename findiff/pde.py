@@ -4,6 +4,8 @@ with Dirichlet, Neumann and Robin Boundary Conditions.
 """
 
 
+import numbers
+
 import numpy as np
 import scipy.sparse as sparse
 from scipy.sparse.linalg import spsolve
@@ -85,11 +87,19 @@ class PDE:
             passed with the direct solver.
         """
 
-        shape = self.bcs.shape
+        shape = tuple(self.bcs.shape)
         if getattr(self.bcs, "is_time_dependent", False):
             raise ValueError(
                 "Time-dependent boundary conditions are only supported by "
                 "TimeDependentPDE."
+            )
+        rhs = np.asarray(self.rhs)
+        if rhs.ndim == 0:
+            rhs = np.full(shape, rhs)
+        elif rhs.shape != shape:
+            raise ValueError(
+                f"The right hand side has shape {rhs.shape}, but the grid of "
+                f"the boundary conditions has shape {shape}."
             )
         if self._L is None:
             self._L = self.lhs.matrix(shape)  # expensive operation, so cache it
@@ -97,7 +107,7 @@ class PDE:
         L = sparse.lil_matrix(self._L)
         # Boundary values may require a wider dtype; keep the caller's rhs intact.
         f = np.array(
-            self.rhs, dtype=np.result_type(self.rhs.dtype, self.bcs.rhs.dtype), copy=True
+            rhs, dtype=np.result_type(rhs.dtype, self.bcs.rhs.dtype, float), copy=True
         ).reshape(-1, 1)
 
         nz = list(self.bcs.row_inds())
@@ -228,9 +238,12 @@ class BoundaryConditions:
 
         """
 
+        if isinstance(shape, numbers.Integral):
+            shape = (shape,)
+        shape = tuple(int(n) for n in shape)
         self.shape = shape
-        siz = np.prod(shape)
-        self.long_indices = np.array(list(range(siz))).reshape(shape)
+        siz = int(np.prod(shape))
+        self.long_indices = np.arange(siz).reshape(shape)
         self.lhs = sparse.lil_matrix((siz, siz))
         self.rhs = sparse.lil_matrix((siz, 1))
         # time-dependent values: list of (flat row indices, callable g(t))
@@ -249,7 +262,10 @@ class BoundaryConditions:
         value:
             The boundary condition to apply.
 
-            - **Dirichlet**: a scalar or array — ``bc[idx] = g``
+            - **Dirichlet**: a scalar or array — ``bc[idx] = g``. An array
+              either has the shape of the selected grid points (or can be
+              broadcast to it), or the shape of the whole grid, in which
+              case the values at the selected points are used.
             - **Neumann**: a 2-tuple ``(diff_op, g)`` — ``bc[idx] = (Diff(0, dx), g)``
             - **Robin**: a 4-tuple ``(alpha, diff_op, beta, g)`` representing
               :math:`\\alpha u + \\beta \\frac{\\partial u}{\\partial n} = g`.
@@ -259,6 +275,9 @@ class BoundaryConditions:
         from findiff.operators import Identity
 
         lng_inds = self.long_indices[key]
+        selection_shape = np.shape(lng_inds)
+        # Always address the grid points by a flat list of row indices. That
+        # works for points, edges, faces and boolean masks alike.
         flat_inds = np.atleast_1d(lng_inds).reshape(-1)
         # a new assignment overrides earlier time-dependent values on these rows
         self._time_dependent = [
@@ -271,28 +290,72 @@ class BoundaryConditions:
             # Robin BC: (alpha, diff_op, beta, rhs_value)
             alpha, diff_op, beta, rhs_value = value
             robin_op = alpha * Identity() + beta * diff_op
-            mat = sparse.lil_matrix(robin_op.matrix(self.shape))
-            self.lhs[lng_inds, :] = mat[lng_inds, :]
+            self._set_lhs_rows(flat_inds, robin_op.matrix(self.shape))
             value = rhs_value
-        elif isinstance(value, tuple):
+        elif isinstance(value, tuple) and len(value) == 2:
             # Neumann BC: (diff_op, rhs_value)
             op, value = value
-            mat = sparse.lil_matrix(op.matrix(self.shape))
-            self.lhs[lng_inds, :] = mat[lng_inds, :]
+            if not hasattr(op, "matrix"):
+                raise TypeError(
+                    "A boundary condition given as a 2-tuple must be "
+                    "(operator, value), got %r as operator." % (op,)
+                )
+            self._set_lhs_rows(flat_inds, op.matrix(self.shape))
+        elif isinstance(value, tuple):
+            raise ValueError(
+                "A boundary condition must be a value (Dirichlet), a 2-tuple "
+                "(operator, value) or a 4-tuple (alpha, operator, beta, value), "
+                "got a tuple of length %d. Pass several boundary values as "
+                "an array." % len(value)
+            )
         else:
             # Dirichlet BC: scalar or array
-            self.lhs[lng_inds, :] = 0
-            self.lhs[lng_inds, lng_inds] = 1
+            self.lhs[flat_inds, :] = 0
+            self.lhs[flat_inds, flat_inds] = 1
 
         if callable(value):
             self._time_dependent.append((flat_inds, value))
-            self.rhs[lng_inds] = 0
-        elif isinstance(value, np.ndarray):
-            value = value.reshape(-1)[lng_inds]
-            for i, v in zip(lng_inds, value):
-                self.rhs[i] = v
+            self.rhs[flat_inds, 0] = 0
         else:
-            self.rhs[lng_inds] = value
+            values = self._values_on_selection(value, selection_shape, flat_inds)
+            if np.iscomplexobj(values) and self.rhs.dtype.kind != "c":
+                self.rhs = self.rhs.astype(complex).tolil()
+            self.rhs[flat_inds, 0] = values
+
+    def _set_lhs_rows(self, flat_inds, matrix):
+        matrix = sparse.csr_matrix(matrix)
+        if matrix.dtype.kind == "c" and self.lhs.dtype.kind != "c":
+            self.lhs = self.lhs.astype(complex).tolil()
+        self.lhs[flat_inds, :] = matrix[flat_inds, :]
+
+    def _values_on_selection(self, value, selection_shape, flat_inds):
+        """Returns one boundary value for each of the selected grid points.
+
+        The value may be a scalar, an array on the whole grid (the selected
+        points are picked from it) or an array that can be broadcast to the
+        shape of the selection.
+        """
+        values = np.asarray(value)
+        if values.dtype.kind not in "biufc":
+            raise TypeError(
+                "Boundary values must be numbers or arrays of numbers, got %r."
+                % (value,)
+            )
+        if values.size == 1:
+            return np.full(len(flat_inds), values.reshape(-1)[0])
+        grid_size = self.long_indices.size
+        if values.shape == self.shape or (
+            values.size == grid_size and len(flat_inds) != grid_size
+        ):
+            return values.reshape(-1)[flat_inds]
+        try:
+            return np.broadcast_to(values, selection_shape).reshape(-1)
+        except ValueError:
+            raise ValueError(
+                f"Boundary values of shape {values.shape} fit neither the "
+                f"selected grid points (shape {tuple(selection_shape)}) nor "
+                f"the grid (shape {self.shape})."
+            ) from None
 
     def row_inds(self):
         nz_rows, nz_cols = self.lhs.nonzero()
