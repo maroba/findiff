@@ -82,12 +82,14 @@ class TestIterativeSolvers1D:
     preconditioning is needed for reliable iterative convergence.
     """
 
+    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
     @pytest.mark.parametrize('solver', ['cg', 'gmres', 'bicgstab', 'lgmres'])
     def test_solvers_with_ilu_1d_dirichlet(self, solver):
         pde, expected = _make_1d_laplacian_problem()
         u = pde.solve(solver=solver, preconditioner='ilu')
         assert_array_almost_equal(u, expected, decimal=4)
 
+    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
     def test_minres_available(self):
         """minres is available as a solver name (requires symmetric system)."""
         pde, expected = _make_1d_laplacian_problem()
@@ -512,3 +514,45 @@ class TestRestartAfterBreakdown:
         with pytest.raises(RuntimeError, match="breakdown"):
             _solve_iteratively("fake", solver, self.A, self.b, {})
         assert len(calls) == _MAX_RESTARTS + 1
+
+
+class TestSymmetricSolversOnNonSymmetricSystems:
+    """The rows of the boundary conditions make the system non-symmetric,
+    for which CG and MINRES are not defined."""
+
+    @pytest.mark.parametrize("solver", ["cg", "minres"])
+    def test_warning_for_non_symmetric_system(self, solver):
+        pde, expected = _make_1d_laplacian_problem(n=21)
+
+        with pytest.warns(RuntimeWarning, match="requires a symmetric matrix"):
+            pde.solve(solver=solver, x0=expected, maxiter=5)
+
+    @pytest.mark.parametrize("solver", ["cg", "minres"])
+    def test_no_warning_for_symmetric_system(self, solver):
+        import warnings
+
+        n = 32
+        dx = 2 * np.pi / n
+        x = np.arange(n) * dx
+        # periodic and without boundary conditions: -u'' + u = f is symmetric
+        L = Identity() - Diff(0, dx, periodic=True) ** 2
+        pde = PDE(L, 2 * np.sin(x), BoundaryConditions((n,)))
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            u = pde.solve(solver=solver, rtol=1e-12)
+
+        np.testing.assert_allclose(u, np.sin(x), atol=1e-2)
+        np.testing.assert_allclose(u, pde.solve(), atol=1e-8)
+
+    @pytest.mark.parametrize("solver", ["gmres", "bicgstab", "lgmres"])
+    def test_no_warning_for_general_solvers(self, solver):
+        import warnings
+
+        pde, expected = _make_1d_laplacian_problem(n=21)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-10)
+
+        np.testing.assert_allclose(u, expected, atol=1e-7)

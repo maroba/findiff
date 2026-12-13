@@ -5,6 +5,7 @@ with Dirichlet, Neumann and Robin Boundary Conditions.
 
 
 import numbers
+import warnings
 
 import numpy as np
 import scipy.sparse as sparse
@@ -50,7 +51,9 @@ class PDE:
             - ``None`` or ``'direct'``: use ``scipy.sparse.linalg.spsolve``
               (default, backward compatible).
             - ``'cg'``: Conjugate Gradient (requires symmetric positive
-              definite system).
+              definite system). Note that the rows of the boundary
+              conditions usually make the system non-symmetric; a
+              warning is issued then.
             - ``'gmres'``: Generalized Minimal Residual (general systems).
             - ``'bicgstab'``: BiConjugate Gradient Stabilized (general
               non-symmetric systems).
@@ -232,10 +235,26 @@ def _set_initial_guess(options, b):
 
 
 _MAX_RESTARTS = 5
+_SYMMETRIC_SOLVERS = ("cg", "minres")
+
+
+def _is_hermitian(A, rtol=1.0e-10):
+    A = sparse.csr_matrix(A)
+    asymmetry = abs(A - A.getH())
+    return asymmetry.nnz == 0 or asymmetry.max() <= rtol * abs(A).max()
 
 
 def _solve_iteratively(name, solve_func, A, b, options):
     """Runs a SciPy Krylov solver and turns its status into exceptions."""
+    if name in _SYMMETRIC_SOLVERS and not _is_hermitian(A):
+        warnings.warn(
+            f"Solver '{name}' requires a symmetric matrix, but the matrix of "
+            f"this problem is not symmetric (the rows of the boundary "
+            f"conditions usually break the symmetry of the operator). The "
+            f"result may be wrong. Use 'gmres' or 'bicgstab' instead.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
     options = _translate_tolerance(solve_func, options)
     x0 = options.get("x0")
     residual = np.linalg.norm(b if x0 is None else b - A @ x0)

@@ -161,7 +161,10 @@ iterative solvers can be more memory-efficient and faster.  Pass the
 
 .. code:: python
 
-    u = pde.solve(solver='gmres')
+    u = pde.solve(solver='gmres', preconditioner='ilu')
+
+Without a preconditioner (see below), iterative solvers converge slowly or
+not at all on all but very small grids.
 
 The following solver names are supported:
 
@@ -177,7 +180,9 @@ The following solver names are supported:
      - Default. Reliable for small to medium problems.
    * - ``'cg'``
      - Conjugate Gradient
-     - Symmetric positive definite systems only.
+     - Symmetric positive definite systems only. The rows of the boundary
+       conditions usually make the system non-symmetric; a warning is
+       issued then.
    * - ``'gmres'``
      - Generalized Minimal Residual
      - General (non-symmetric) systems. Good default iterative choice.
@@ -189,14 +194,14 @@ The following solver names are supported:
      - Variant of GMRES with improved convergence in some cases.
    * - ``'minres'``
      - Minimal Residual
-     - Symmetric indefinite systems.
+     - Symmetric indefinite systems (see the remark for ``'cg'``).
 
 **Solver options** such as tolerance, maximum iterations, and initial
 guess are passed as additional keyword arguments:
 
 .. code:: python
 
-    u = pde.solve(solver='gmres', rtol=1e-10, maxiter=1000)
+    u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10, maxiter=1000)
 
     # Provide an initial guess close to the expected solution
     u = pde.solve(solver='bicgstab', x0=u_previous)

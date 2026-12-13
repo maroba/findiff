@@ -254,6 +254,7 @@ class TestImplicitWithIterativeSolver:
         )
         assert_array_almost_equal(sol, expected, decimal=3)
 
+    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
     def test_cg_1d(self):
         problem, expected = _make_1d_heat_problem()
         sol = problem.solve(
