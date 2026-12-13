@@ -58,26 +58,28 @@ class StencilSet:
 
         if not hasattr(idx0, '__len__'):
             idx0 = (idx0,)
+        if len(idx0) != len(self.shape):
+            raise ValueError(
+                "Index %r does not match the %d-dimensional grid."
+                % (tuple(idx0), len(self.shape))
+            )
 
-        typ = []
-        for axis in range(len(self.shape)):
-            if idx0[axis] == 0:
-                typ.append('L')
-            elif idx0[axis] == self.shape[axis] - 1:
-                typ.append('H')
-            else:
-                typ.append('C')
-        typ = tuple(typ)
+        index = []
+        for axis, i in enumerate(idx0):
+            n = self.shape[axis]
+            if not -n <= i < n:
+                raise IndexError(
+                    "Index %d is out of bounds for axis %d with size %d."
+                    % (i, axis, n)
+                )
+            index.append(int(i) % n)
 
-        stl = self.data[typ]
-
-        idx0 = np.array(idx0)
-        du = 0.
-        for o, c in stl.items():
-            idx = idx0 + o
-            du += c * u[tuple(idx)]
-
-        return du
+        # The characteristic stencils in ``self.data`` only describe the
+        # corners, edges and the interior. Points close to the boundary
+        # have stencils of their own, so use the row of the operator matrix
+        # that belongs to this very grid point.
+        row = self._matrix[to_long_index(tuple(index), self.shape), :]
+        return (row @ np.asarray(u).reshape(-1))[0]
 
     def apply_all(self, u):
         """ Applies the stencil to all grid points.
@@ -89,29 +91,19 @@ class StencilSet:
             An array with the derivative.
         """
 
-        assert self.shape == u.shape
+        u = np.asarray(u)
+        if tuple(self.shape) != u.shape:
+            raise ValueError(
+                "Array of shape %r does not match the grid shape %r of the stencil set."
+                % (u.shape, tuple(self.shape))
+            )
 
-        ndims = len(u.shape)
-        if ndims == 1:
-            indices = list(range(len(u)))
-        else:
-            axes_indices = []
-            for axis in range(ndims):
-                axes_indices.append(list(range(u.shape[axis])))
-
-            axes_indices = tuple(axes_indices)
-            indices = list(product(*axes_indices))
-
-        du = np.zeros_like(u)
-
-        for idx in indices:
-            du[idx] = self.apply(u, idx)
-
-        return du
+        return (self._matrix @ u.reshape(-1)).reshape(u.shape)
 
     def _create_stencil(self):
 
-        matrix = self.diff_op.matrix(self.shape)
+        matrix = self.diff_op.matrix(self.shape).tocsr()
+        self._matrix = matrix
 
         for pt in self.char_pts:
 
@@ -170,14 +162,15 @@ class Stencil:
         self.sol, self.sol_as_dict = self._make_stencil()
 
     def __call__(self, f, at=None, on=None):
-        if at is not None and on is None:
+        if (at is None) == (on is None):
+            raise ValueError("Specify exactly one of the parameters *at* and *on*.")
+        if at is not None:
             return self._apply_at_single_point(f, at)
-        if at is None and on is not None:
-            if isinstance(on[0], slice):
-                return self._apply_on_multi_slice(f, on)
-            else:
-                return self._apply_on_mask(f, on)
-        raise Exception('Cannot specify both *at* and *on* parameters.')
+        if isinstance(on, slice):
+            on = (on,)
+        if isinstance(on, (tuple, list)) and all(isinstance(sl, slice) for sl in on):
+            return self._apply_on_multi_slice(f, tuple(on))
+        return self._apply_on_mask(f, on)
 
     def __str__(self):
         return str(self.values)
@@ -186,55 +179,80 @@ class Stencil:
         return str(self.values)
 
     def _apply_on_mask(self, f, mask):
-        result = np.zeros_like(f)
+        mask = np.asarray(mask)
+        if mask.dtype != bool or mask.shape != f.shape:
+            raise ValueError(
+                "*on* must be a tuple of slices or a boolean mask with the shape "
+                "%r of the array." % (f.shape,)
+            )
+        result = np.zeros_like(f, dtype=np.result_type(f, float))
+        num_points = np.count_nonzero(mask)
         for offset, coeff in self.values.items():
             offset_mask = self._make_offset_mask(mask, offset)
+            if np.count_nonzero(offset_mask) != num_points:
+                raise IndexError("Cannot evaluate outside of grid.")
             result[mask] += coeff * f[offset_mask]
         return result
 
     def _apply_on_multi_slice(self, f, on):
-        result = np.zeros_like(f)
+        if len(on) != f.ndim:
+            raise ValueError(
+                "*on* needs one slice for each of the %d axes of the array." % f.ndim
+            )
+        result = np.zeros_like(f, dtype=np.result_type(f, float))
         base_mslice = [self._canonic_slice(sl, f.shape[axis]) for axis, sl in enumerate(on)]
         for off, coeff in self.values.items():
             off_mslice = list(base_mslice)
             for axis, off_ in enumerate(off):
                 start = base_mslice[axis].start + off_
                 stop = base_mslice[axis].stop + off_
+                if start < 0 or stop > f.shape[axis]:
+                    raise IndexError("Cannot evaluate outside of grid.")
                 off_mslice[axis] = slice(start, stop)
             result[tuple(base_mslice)] += coeff * f[tuple(off_mslice)]
         return result
 
     def _apply_at_single_point(self, f, at):
         result = 0.
-        at = np.array(at)
+        at = np.atleast_1d(np.array(at))
+        if len(at) != f.ndim:
+            raise ValueError(
+                "*at* needs one index for each of the %d axes of the array." % f.ndim
+            )
         for off, coeff in self.values.items():
             off = np.array(off)
             eval_at = at + off
             if np.any(eval_at < 0) or not np.all(eval_at < f.shape):
-                raise Exception('Cannot evaluate outside of grid.')
+                raise IndexError('Cannot evaluate outside of grid.')
             result += coeff * f[tuple(eval_at)]
         return result
 
     def _make_offset_mask(self, mask, offset):
-        offset_mask = np.full_like(mask, fill_value=False, dtype=bool)
-        mslice_off = []
+        """Returns the mask shifted by the offset.
+
+        Mask points whose shifted position is outside of the grid are dropped.
+        """
+        offset_mask = np.zeros_like(mask, dtype=bool)
+        mslice_shifted = []
         mslice_base = []
         for off_ in offset:
             if off_ == 0:
-                sl_off = slice(None, None)
+                sl_shifted = slice(None, None)
                 sl_base = slice(None, None)
             elif off_ > 0:
-                sl_off = slice(off_, None)
+                sl_shifted = slice(off_, None)
                 sl_base = slice(None, -off_)
             else:
-                sl_off = slice(None, off_)
+                sl_shifted = slice(None, off_)
                 sl_base = slice(-off_, None)
-            mslice_off.append(sl_off)
+            mslice_shifted.append(sl_shifted)
             mslice_base.append(sl_base)
-        offset_mask[tuple(mslice_base)] = mask[tuple(mslice_off)]
+        offset_mask[tuple(mslice_shifted)] = mask[tuple(mslice_base)]
         return offset_mask
 
     def _canonic_slice(self, sl, length):
+        if sl.step not in (None, 1):
+            raise ValueError("Slices with a step are not supported.")
         start = sl.start
         if start is None:
             start = 0

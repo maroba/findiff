@@ -33,6 +33,7 @@ from .interface import Diff
 from .ivp import MOLSolution, TimeDependentPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
+from .stencils import Stencil, StencilSet
 from .symbolic import SymbolicDiff, SymbolicMesh
 from .vector import Curl, Divergence, Gradient, Laplacian
 
@@ -50,6 +51,8 @@ __all__ = [
     "PDE",
     "BoundaryConditions",
     "TimeDependentPDE",
+    "Stencil",
+    "StencilSet",
     "SymbolicDiff",
     "SymbolicMesh",
     "Curl",

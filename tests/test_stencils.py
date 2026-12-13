@@ -392,3 +392,157 @@ class TestStencilSystemMatrix:
     def test_duplicate_offsets_raise(self):
         with pytest.raises(Exception, match="Not enough terms"):
             Stencil([(0,), (0,), (1,)], {(1,): 1})
+
+
+class TestStencilOnMask:
+    """The symmetric stencils used above are blind to the sign of the offsets."""
+
+    def test_first_derivative_on_mask_has_correct_sign(self):
+        x = np.linspace(0, 1, 21)
+        dx = x[1] - x[0]
+        f = x**2
+        stencil = Stencil([-1, 0, 1], {(1,): 1}, spacings=dx)
+
+        mask = np.zeros_like(x, dtype=bool)
+        mask[1:-1] = True
+        actual = stencil(f, on=mask)
+
+        np.testing.assert_allclose(actual[mask], 2 * x[mask])
+        np.testing.assert_array_equal(actual[~mask], 0)
+
+    def test_one_sided_stencil_on_mask(self):
+        x = np.linspace(0, 1, 21)
+        dx = x[1] - x[0]
+        f = x**2
+        stencil = Stencil([0, 1, 2], {(1,): 1}, spacings=dx)
+
+        mask = np.zeros_like(x, dtype=bool)
+        mask[:-2] = True
+        actual = stencil(f, on=mask)
+
+        np.testing.assert_allclose(actual[mask], 2 * x[mask], atol=1e-12)
+
+    def test_asymmetric_2d_stencil_on_scattered_mask(self):
+        x = y = np.linspace(0, 1, 15)
+        dx = x[1] - x[0]
+        X, Y = np.meshgrid(x, y, indexing="ij")
+        f = X**2 * Y + 3 * Y**2
+        offsets = [(0, 0), (1, 0), (2, 0), (0, -1), (0, -2)]
+        stencil = Stencil(offsets, {(1, 0): 1, (0, 1): 2}, spacings=[dx, dx])
+
+        rng = np.random.default_rng(0)
+        mask = np.zeros_like(X, dtype=bool)
+        mask[:-2, 2:] = rng.random((13, 13)) < 0.3
+        actual = stencil(f, on=mask)
+
+        expected = 2 * X * Y + 2 * (X**2 + 6 * Y)
+        np.testing.assert_allclose(actual[mask], expected[mask], atol=1e-10)
+
+    def test_mask_agrees_with_slices_and_single_points(self):
+        rng = np.random.default_rng(1)
+        f = rng.random((9, 8))
+        offsets = [(0, 0), (1, 0), (-1, 1), (0, -1), (1, 1)]
+        stencil = Stencil(offsets, {(1, 0): 1, (0, 1): 1})
+
+        mask = np.zeros_like(f, dtype=bool)
+        mask[1:-1, 1:-1] = True
+        on_mask = stencil(f, on=mask)
+        on_slices = stencil(f, on=(slice(1, -1), slice(1, -1)))
+
+        np.testing.assert_allclose(on_mask, on_slices)
+        for at in [(1, 1), (4, 3), (7, 6)]:
+            np.testing.assert_allclose(on_mask[at], stencil(f, at=at))
+
+    def test_mask_reaching_outside_of_grid_raises(self):
+        f = np.arange(10.0)
+        stencil = Stencil([-1, 0, 1], {(1,): 1})
+        mask = np.ones_like(f, dtype=bool)
+
+        with pytest.raises(IndexError, match="outside of grid"):
+            stencil(f, on=mask)
+
+    def test_slices_reaching_outside_of_grid_raise(self):
+        f = np.arange(10.0)
+        stencil = Stencil([-1, 0, 1], {(1,): 1})
+
+        with pytest.raises(IndexError, match="outside of grid"):
+            stencil(f, on=(slice(0, 5),))
+        with pytest.raises(IndexError, match="outside of grid"):
+            stencil(f, on=(slice(5, None),))
+
+    def test_single_slice_is_accepted_in_1d(self):
+        f = np.arange(10.0) ** 2
+        stencil = Stencil([-1, 0, 1], {(2,): 1})
+
+        np.testing.assert_allclose(stencil(f, on=slice(1, -1))[1:-1], 2)
+
+    def test_mask_with_wrong_shape_raises(self):
+        stencil = Stencil([-1, 0, 1], {(1,): 1})
+        with pytest.raises(ValueError, match="boolean mask"):
+            stencil(np.arange(10.0), on=np.ones(9, dtype=bool))
+
+    @pytest.mark.parametrize("kwargs", [{}, {"at": (2,), "on": (slice(1, -1),)}])
+    def test_needs_exactly_one_of_at_and_on(self, kwargs):
+        stencil = Stencil([-1, 0, 1], {(1,): 1})
+        with pytest.raises(ValueError, match="exactly one"):
+            stencil(np.arange(10.0), **kwargs)
+
+    def test_integer_arrays_are_not_truncated(self):
+        f = np.arange(10) ** 2
+        stencil = Stencil([-1, 0, 1], {(1,): 1})
+
+        actual = stencil(f, on=(slice(1, -1),))
+
+        np.testing.assert_allclose(actual[1:-1], 2 * np.arange(1, 9))
+
+    def test_stencil_is_exported(self):
+        import findiff
+
+        assert findiff.Stencil is Stencil
+
+
+class TestStencilSet:
+
+    @pytest.mark.parametrize("acc", [2, 4, 6])
+    @pytest.mark.parametrize("order", [1, 2, 3])
+    def test_apply_matches_operator_at_every_point_1d(self, order, acc):
+        from findiff import Diff
+
+        x = np.linspace(0, 1, 25)
+        f = np.exp(x)
+        op = Diff(0, x[1] - x[0], acc=acc) ** order
+        stencils = op.stencil(f.shape)
+        expected = op(f)
+
+        actual = np.array([stencils.apply(f, i) for i in range(len(x))])
+
+        np.testing.assert_allclose(actual, expected, rtol=1e-8, atol=1e-8 * np.abs(expected).max())
+        np.testing.assert_allclose(stencils.apply_all(f), expected, rtol=1e-8, atol=1e-8 * np.abs(expected).max())
+
+    def test_apply_matches_operator_near_boundary_2d(self):
+        from findiff import Diff
+
+        x = np.linspace(0, 1, 12)
+        y = np.linspace(0, 2, 14)
+        X, Y = np.meshgrid(x, y, indexing="ij")
+        f = np.sin(X) * np.cos(Y)
+        op = Diff(0, x[1] - x[0], acc=4) ** 2 + Diff(1, y[1] - y[0], acc=4) ** 2
+        stencils = op.stencil(f.shape)
+        expected = op(f)
+
+        for idx in [(0, 0), (1, 1), (1, 6), (5, 12), (10, 12), (11, 13), (-1, -2)]:
+            np.testing.assert_allclose(stencils.apply(f, idx), expected[idx], rtol=1e-9, atol=1e-11)
+        np.testing.assert_allclose(stencils.apply_all(f), expected, rtol=1e-9, atol=1e-11)
+
+    def test_apply_rejects_bad_index(self):
+        from findiff import Diff
+
+        stencils = (Diff(0, 0.1) ** 2).stencil((10,))
+        f = np.arange(10.0)
+
+        with pytest.raises(IndexError):
+            stencils.apply(f, 10)
+        with pytest.raises(ValueError):
+            stencils.apply(f, (1, 2))
+        with pytest.raises(ValueError):
+            stencils.apply_all(np.arange(11.0))
