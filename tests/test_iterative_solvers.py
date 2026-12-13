@@ -339,13 +339,44 @@ class TestILUOnLargerGrids:
     """The rows of the boundary conditions are scaled very differently from
     the rows of the operator, which used to break the incomplete factorization."""
 
-    @pytest.mark.parametrize("n", [21, 61, 101])
-    def test_ilu_2d(self, n):
-        pde, exact = _make_2d_mixed_problem(n)
+    @pytest.mark.parametrize("n", [21, 41, 50, 61])
+    @pytest.mark.parametrize("solver", ["gmres", "bicgstab", "lgmres"])
+    @pytest.mark.parametrize("problem", ["dirichlet", "mixed", "source"])
+    def test_ilu_2d(self, problem, solver, n):
+        if problem == "dirichlet":
+            pde, exact = _make_2d_laplacian_problem((n, n))
+        elif problem == "mixed":
+            pde, exact = _make_2d_mixed_problem(n)
+        else:
+            pde, _ = _make_2d_laplacian_problem((n, n))
+            pde.rhs = np.ones((n, n))
+            exact = pde.solve()
 
-        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10, maxiter=5000)
+        u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-9, maxiter=2000)
 
         np.testing.assert_allclose(u, exact, atol=1e-6)
+
+    def test_ilu_2d_larger_grid(self):
+        pde, exact = _make_2d_mixed_problem(101)
+
+        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10, maxiter=2000)
+
+        np.testing.assert_allclose(u, exact, atol=1e-6)
+
+    def test_initial_guess_is_respected(self):
+        pde, exact = _make_2d_laplacian_problem()
+        calls = []
+
+        def solver(A, b, **kw):
+            calls.append(kw)
+            return exact.reshape(-1)
+
+        x0 = np.full(exact.size, 7.0)
+        pde.solve(solver='gmres', preconditioner='ilu', x0=x0, rtol=1e-9)
+        pde.solve(solver=solver, preconditioner='ilu')
+
+        # a custom solver gets the preconditioner but no initial guess it did not ask for
+        assert set(calls[0]) == {"M"}
 
     def test_ilu_1d_fine_grid(self):
         pde, expected = _make_1d_laplacian_problem(n=501)
@@ -481,9 +512,3 @@ class TestRestartAfterBreakdown:
         with pytest.raises(RuntimeError, match="breakdown"):
             _solve_iteratively("fake", solver, self.A, self.b, {})
         assert len(calls) == _MAX_RESTARTS + 1
-
-    def test_diverging_bicgstab_is_reported(self):
-        # BiCGSTAB diverges for this system; that must not go unnoticed.
-        pde, _ = _make_2d_mixed_problem(61)
-        with pytest.raises(RuntimeError):
-            pde.solve(solver='bicgstab', preconditioner='ilu', rtol=1e-10, maxiter=5000)

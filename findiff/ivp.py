@@ -15,7 +15,12 @@ import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
 
-from findiff.pde import _make_preconditioner, _solve_factorized, _solve_iteratively
+from findiff.pde import (
+    _make_preconditioner,
+    _set_initial_guess,
+    _solve_factorized,
+    _solve_iteratively,
+)
 
 
 class MOLSolution:
@@ -306,6 +311,8 @@ class _ImplicitStepper:
             if self._preconditioner is None:
                 self._preconditioner = _make_preconditioner(A, preconditioner)
             opts['M'] = self._preconditioner
+            if isinstance(self.solver, str):
+                _set_initial_guess(opts, b)
         elif preconditioner is not None:
             opts['M'] = preconditioner
 

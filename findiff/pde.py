@@ -71,8 +71,6 @@ class PDE:
             - ``x0`` (ndarray): Initial guess for the solution.
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
               an incomplete LU preconditioner is built automatically.
-              On larger grids, ``'gmres'`` is the most reliable solver to
-              combine it with.
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
               to use as the preconditioner ``M``.
 
@@ -135,6 +133,8 @@ class PDE:
         preconditioner = solver_options.pop('preconditioner', None)
         if isinstance(preconditioner, str):
             solver_options['M'] = _make_preconditioner(L, preconditioner)
+            if isinstance(solver, str):
+                _set_initial_guess(solver_options, f_flat)
         elif preconditioner is not None:
             solver_options['M'] = preconditioner
 
@@ -200,20 +200,16 @@ def _make_preconditioner(A, name):
         )
     from scipy.sparse.linalg import LinearOperator, spilu
 
+    # The rows of the boundary conditions have entries of order one, while
+    # the rows of the differential operator scale with a negative power of
+    # the grid spacing. On such a badly scaled matrix the incomplete
+    # factorization is useless on medium-sized grids and breaks down on
+    # finer ones ("Factor is exactly singular"). So scale all rows to unit
+    # maximum first: (D A)^-1 D = A^-1.
     A = sparse.csr_matrix(A)
-    scale = np.ones(A.shape[0])
-    try:
-        ilu = spilu(sparse.csc_matrix(A))
-    except RuntimeError:
-        # The rows of the boundary conditions have entries of order one,
-        # while the rows of the differential operator scale with a negative
-        # power of the grid spacing. On finer grids the incomplete
-        # factorization breaks down on such a badly scaled matrix ("Factor
-        # is exactly singular"). Scale all rows to unit maximum then:
-        # (D A)^-1 D = A^-1.
-        row_max = np.asarray(abs(A).max(axis=1).todense()).ravel()
-        scale = 1.0 / np.where(row_max > 0, row_max, 1.0)
-        ilu = spilu(sparse.csc_matrix(sparse.diags(scale) @ A))
+    row_max = np.asarray(abs(A).max(axis=1).todense()).ravel()
+    scale = 1.0 / np.where(row_max > 0, row_max, 1.0)
+    ilu = spilu(sparse.csc_matrix(sparse.diags(scale) @ A))
     real_factors = A.dtype.kind != "c"
 
     def apply(v):
@@ -221,6 +217,18 @@ def _make_preconditioner(A, name):
 
     dtype = None if real_factors else A.dtype
     return LinearOperator(A.shape, matvec=apply, dtype=dtype)
+
+
+def _set_initial_guess(options, b):
+    """Starts the iteration from the preconditioned right hand side.
+
+    The right hand side often vanishes except in the rows of the boundary
+    conditions, and these rows are solved exactly in the first iteration.
+    Starting from zero, BiCGSTAB then breaks down, because the residual
+    becomes orthogonal to the initial one.
+    """
+    if "x0" not in options:
+        options["x0"] = options["M"].matvec(b)
 
 
 _MAX_RESTARTS = 5

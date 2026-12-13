@@ -196,7 +196,7 @@ guess are passed as additional keyword arguments:
 
 .. code:: python
 
-    u = pde.solve(solver='gmres', tol=1e-10, maxiter=1000)
+    u = pde.solve(solver='gmres', rtol=1e-10, maxiter=1000)
 
     # Provide an initial guess close to the expected solution
     u = pde.solve(solver='bicgstab', x0=u_previous)
