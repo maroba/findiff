@@ -701,3 +701,155 @@ def test_second_order_invalid_input():
         TimeDependentPDE(L, np.zeros(n), bc, [0, 1]).solve(method="verlet")
     with pytest.raises(ValueError, match="v0 shape"):
         TimeDependentPDE(L, np.zeros(n), bc, [0, 1], v0=np.zeros(n + 1))
+
+
+# ---------------------------------------------------------------------------
+# Complex data
+# ---------------------------------------------------------------------------
+
+ALL_METHODS = ["forward-euler", "rk4", "backward-euler", "crank-nicolson"]
+
+
+def _complex_heat_problem(nx=41):
+    x = np.linspace(0, 1, nx)
+    L = 0.05 * Diff(0, x[1] - x[0]) ** 2
+    u0 = np.sin(np.pi * x) + 1j * np.sin(2 * np.pi * x)
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 0
+    bc[-1] = 0
+    t = np.linspace(0, 0.05, 201)
+    return x, L, u0, bc, t
+
+
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_complex_initial_condition_keeps_imaginary_part(method):
+    """A real operator evolves real and imaginary part independently."""
+    x, L, u0, bc, t = _complex_heat_problem()
+
+    u = TimeDependentPDE(L, u0, bc, t).solve(method=method)
+    u_real = TimeDependentPDE(L, u0.real, bc, t).solve(method=method)
+    u_imag = TimeDependentPDE(L, u0.imag, bc, t).solve(method=method)
+
+    assert np.iscomplexobj(u)
+    assert np.abs(u_imag).max() > 0.1
+    np.testing.assert_allclose(u, u_real + 1j * u_imag, atol=1e-12)
+
+
+@pytest.mark.parametrize("options", [
+    {"solver": "gmres", "rtol": 1e-12},
+    {"solver": "gmres", "rtol": 1e-12, "preconditioner": "ilu"},
+    {"solver": "bicgstab", "rtol": 1e-12, "preconditioner": "ilu"},
+])
+def test_complex_initial_condition_with_iterative_solver(options):
+    x, L, u0, bc, t = _complex_heat_problem()
+
+    expected = TimeDependentPDE(L, u0, bc, t).solve()
+    actual = TimeDependentPDE(L, u0, bc, t).solve(**options)
+
+    np.testing.assert_allclose(actual, expected, atol=1e-8)
+
+
+@pytest.mark.parametrize("method, atol", [("rk4", 1e-5), ("crank-nicolson", 2e-3)])
+def test_free_schroedinger_equation(method, atol):
+    """i u_t = -u_xx / 2 with a plane wave on a periodic grid."""
+    n, k = 64, 2
+    x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    L = 0.5j * Diff(0, x[1] - x[0], periodic=True, acc=6) ** 2
+    u0 = np.exp(1j * k * x)
+    t = np.linspace(0, 1, 2001)
+
+    u = TimeDependentPDE(L, u0, BoundaryConditions(x.shape), t).solve(method=method)
+
+    np.testing.assert_allclose(u, np.exp(1j * (k * x - k**2 * t[-1] / 2)), atol=atol)
+
+
+@pytest.mark.parametrize("method", ["rk4", "crank-nicolson"])
+def test_complex_operator_with_real_initial_condition(method):
+    n = 64
+    x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    L = 0.5j * Diff(0, x[1] - x[0], periodic=True, acc=6) ** 2
+    t = np.linspace(0, 1, 2001)
+
+    u = TimeDependentPDE(L, np.cos(x), BoundaryConditions(x.shape), t).solve(method=method)
+
+    np.testing.assert_allclose(u, np.exp(-0.5j * t[-1]) * np.cos(x), atol=1e-3)
+
+
+@pytest.mark.parametrize("method", ALL_METHODS)
+def test_complex_boundary_values_and_source(method):
+    """u_t = D u_xx + s with the stationary solution u = (1 + 2j) x + 1j."""
+    nx = 21
+    x = np.linspace(0, 1, nx)
+    L = Diff(0, x[1] - x[0]) ** 2
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 1j
+    bc[-1] = lambda t: 1 + 3j
+    exact = (1 + 2j) * x + 1j
+    t = np.linspace(0, 0.01, 101)
+
+    pde = TimeDependentPDE(L, exact.real, bc, t, source=lambda t: 1j * np.zeros(nx))
+    u = pde.solve(method=method)
+
+    assert np.iscomplexobj(u)
+    np.testing.assert_allclose(u[[0, -1]], [1j, 1 + 3j], atol=1e-14)
+    # the imaginary part relaxes from 0 towards 2 x + 1
+    assert np.all(u.imag[1:-1] > 0)
+
+
+@pytest.mark.parametrize("method", ["verlet", "rk4", "crank-nicolson"])
+def test_complex_wave_equation(method):
+    """u_tt = u_xx with u = exp(i (k x - k t)) on a periodic grid."""
+    n, k = 64, 2
+    x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    L = Diff(0, x[1] - x[0], periodic=True, acc=6) ** 2
+    u0 = np.exp(1j * k * x)
+    v0 = -1j * k * u0
+    t = np.linspace(0, 1, 2001)
+
+    u = TimeDependentPDE(L, u0, BoundaryConditions(x.shape), t, v0=v0).solve(method=method)
+
+    np.testing.assert_allclose(u, np.exp(1j * k * (x - t[-1])), atol=1e-3)
+
+
+def test_complex_solution_history():
+    x, L, u0, bc, t = _complex_heat_problem()
+
+    sol = TimeDependentPDE(L, u0, bc, t).solve(store_every=50)
+
+    assert np.iscomplexobj(sol.u)
+    np.testing.assert_allclose(sol.u[0], u0, atol=1e-15)
+
+
+def test_non_numeric_initial_condition_raises():
+    bc = BoundaryConditions((3,))
+    with pytest.raises(TypeError, match="u0 must be a numeric array"):
+        TimeDependentPDE(Diff(0, 0.1) ** 2, np.array(["a", "b", "c"]), bc, [0, 1])
+
+
+def test_source_of_wrong_shape_raises():
+    x, L, u0, bc, t = _complex_heat_problem()
+    with pytest.raises(ValueError, match="source term has shape"):
+        TimeDependentPDE(L, u0, bc, t, source=np.zeros(len(x) + 1))
+
+
+@pytest.mark.parametrize("store_every", [0, -1, 1.5, "2", True])
+def test_invalid_store_every_raises(store_every):
+    x, L, u0, bc, t = _complex_heat_problem()
+    with pytest.raises(ValueError, match="store_every must be"):
+        TimeDependentPDE(L, u0, bc, t).solve(store_every=store_every)
+
+
+def test_ilu_preconditioner_is_built_once_per_time_step_size(monkeypatch):
+    import findiff.ivp as ivp
+
+    calls = []
+    original = ivp._make_preconditioner
+    monkeypatch.setattr(
+        ivp, "_make_preconditioner",
+        lambda A, name: calls.append(name) or original(A, name),
+    )
+    x, L, u0, bc, t = _complex_heat_problem()
+
+    TimeDependentPDE(L, u0.real, bc, t).solve(solver="gmres", preconditioner="ilu")
+
+    assert calls == ["ilu"]

@@ -65,11 +65,14 @@ class PDE:
             Additional keyword arguments passed to the iterative solver.
             Common options include:
 
-            - ``rtol`` (float): Relative convergence tolerance.
+            - ``rtol`` (float): Relative convergence tolerance. The older
+              name ``tol`` is translated for the installed SciPy version.
             - ``maxiter`` (int): Maximum number of iterations.
             - ``x0`` (ndarray): Initial guess for the solution.
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
               an incomplete LU preconditioner is built automatically.
+              On larger grids, ``'gmres'`` is the most reliable solver to
+              combine it with.
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
               to use as the preconditioner ``M``.
 
@@ -130,10 +133,8 @@ class PDE:
 
         # Handle preconditioner shorthand
         preconditioner = solver_options.pop('preconditioner', None)
-        if preconditioner == 'ilu':
-            from scipy.sparse.linalg import spilu, LinearOperator
-            ilu = spilu(sparse.csc_matrix(L))
-            solver_options['M'] = LinearOperator(L.shape, matvec=ilu.solve)
+        if isinstance(preconditioner, str):
+            solver_options['M'] = _make_preconditioner(L, preconditioner)
         elif preconditioner is not None:
             solver_options['M'] = preconditioner
 
@@ -150,18 +151,9 @@ class PDE:
             return x.reshape(shape)
 
         if isinstance(solver, str):
-            solve_func = self._get_iterative_solver(solver)
-            x, info = solve_func(L, f_flat, **solver_options)
-            if info > 0:
-                raise RuntimeError(
-                    f"Solver '{solver}' did not converge within "
-                    f"the maximum number of iterations"
-                )
-            elif info < 0:
-                raise RuntimeError(
-                    f"Solver '{solver}' encountered an illegal input "
-                    f"or breakdown (info={info})"
-                )
+            x = _solve_iteratively(
+                solver, self._get_iterative_solver(solver), L, f_flat, solver_options
+            )
             return x.reshape(shape)
 
         raise ValueError(
@@ -197,6 +189,100 @@ class PDE:
                 f"Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
+
+
+def _make_preconditioner(A, name):
+    """Builds a preconditioner for the sparse matrix A from its name."""
+    if name != 'ilu':
+        raise ValueError(
+            f"Unknown preconditioner '{name}'. Use 'ilu' or pass a "
+            f"scipy.sparse.linalg.LinearOperator."
+        )
+    from scipy.sparse.linalg import LinearOperator, spilu
+
+    A = sparse.csr_matrix(A)
+    scale = np.ones(A.shape[0])
+    try:
+        ilu = spilu(sparse.csc_matrix(A))
+    except RuntimeError:
+        # The rows of the boundary conditions have entries of order one,
+        # while the rows of the differential operator scale with a negative
+        # power of the grid spacing. On finer grids the incomplete
+        # factorization breaks down on such a badly scaled matrix ("Factor
+        # is exactly singular"). Scale all rows to unit maximum then:
+        # (D A)^-1 D = A^-1.
+        row_max = np.asarray(abs(A).max(axis=1).todense()).ravel()
+        scale = 1.0 / np.where(row_max > 0, row_max, 1.0)
+        ilu = spilu(sparse.csc_matrix(sparse.diags(scale) @ A))
+    real_factors = A.dtype.kind != "c"
+
+    def apply(v):
+        return _solve_factorized(ilu, scale * v, real_factors)
+
+    dtype = None if real_factors else A.dtype
+    return LinearOperator(A.shape, matvec=apply, dtype=dtype)
+
+
+_MAX_RESTARTS = 5
+
+
+def _solve_iteratively(name, solve_func, A, b, options):
+    """Runs a SciPy Krylov solver and turns its status into exceptions."""
+    options = _translate_tolerance(solve_func, options)
+    x0 = options.get("x0")
+    residual = np.linalg.norm(b if x0 is None else b - A @ x0)
+    for _ in range(_MAX_RESTARTS + 1):
+        x, info = solve_func(A, b, **options)
+        if info >= 0:
+            break
+        # A breakdown of the recurrence happens in particular with a very
+        # good preconditioner and is cured by restarting from the current
+        # iterate. Only do so if that iterate is an improvement: after a
+        # divergence the solver must not be trusted any further.
+        with np.errstate(all="ignore"):
+            new_residual = np.linalg.norm(b - A @ x)
+        if not new_residual < residual:
+            break
+        residual = new_residual
+        options = dict(options, x0=x)
+    if info > 0:
+        raise RuntimeError(
+            f"Solver '{name}' did not converge within "
+            f"the maximum number of iterations"
+        )
+    elif info < 0:
+        raise RuntimeError(
+            f"Solver '{name}' encountered an illegal input "
+            f"or breakdown (info={info})"
+        )
+    return x
+
+
+def _solve_factorized(factorization, b, real_factors):
+    """Solves with a SuperLU factorization, also for real factors and complex b."""
+    if real_factors and np.iscomplexobj(b):
+        return factorization.solve(b.real.copy()) + 1j * factorization.solve(b.imag.copy())
+    return factorization.solve(b)
+
+
+def _translate_tolerance(solve_func, options):
+    """Renames the tolerance keyword to the one the SciPy solver understands.
+
+    SciPy 1.12 renamed ``tol`` to ``rtol`` and later removed ``tol``.
+    """
+    import inspect
+
+    try:
+        params = inspect.signature(solve_func).parameters
+    except (TypeError, ValueError):
+        return options
+    options = dict(options)
+    for given, wanted in (("tol", "rtol"), ("rtol", "tol")):
+        if given in options and given not in params and wanted in params:
+            if wanted in options:
+                raise ValueError("Pass only one of `rtol` and `tol`.")
+            options[wanted] = options.pop(given)
+    return options
 
 
 class BoundaryConditions:
@@ -369,14 +455,22 @@ class BoundaryConditions:
     def values_at(self, rows, t):
         """Returns the boundary values for the flat row indices `rows` at time `t`."""
         rows = np.asarray(rows, dtype=int)
-        values = np.asarray(self.rhs.tocsr()[rows].toarray(), dtype=float).ravel()
+        values = np.asarray(self.rhs.tocsr()[rows].toarray()).ravel()
+        values = values.astype(np.result_type(values.dtype, float))
         if not self._time_dependent:
             return values
         position = {row: i for i, row in enumerate(rows)}
         for td_rows, func in self._time_dependent:
-            g = np.asarray(func(t), dtype=float)
+            g = np.asarray(func(t))
+            if g.dtype.kind not in "biufc":
+                raise TypeError(
+                    "Time-dependent boundary values must be numbers or arrays "
+                    f"of numbers, got {g.dtype}."
+                )
+            if np.iscomplexobj(g) and not np.iscomplexobj(values):
+                values = values.astype(complex)
             if g.size == 1:
-                g = np.full(len(td_rows), float(g))
+                g = np.full(len(td_rows), g.reshape(-1)[0])
             elif g.size == len(td_rows):
                 g = g.reshape(-1)
             elif g.shape == tuple(self.shape):

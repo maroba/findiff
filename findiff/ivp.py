@@ -9,9 +9,13 @@ optional source term.
 
 import warnings
 
+import numbers
+
 import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
+
+from findiff.pde import _make_preconditioner, _solve_factorized, _solve_iteratively
 
 
 class MOLSolution:
@@ -101,15 +105,36 @@ def _make_source(source, shape):
     if source is None:
         return None
     if callable(source):
-        return lambda t: np.broadcast_to(np.asarray(source(t), dtype=float), shape)
-    values = np.broadcast_to(np.asarray(source, dtype=float), shape)
+        return lambda t: _broadcast_source(source(t), shape)
+    values = _broadcast_source(source, shape)
     return lambda t: values
+
+
+def _broadcast_source(values, shape):
+    values = _as_numeric_array(values, "The source term")
+    try:
+        return np.broadcast_to(values, shape)
+    except ValueError:
+        raise ValueError(
+            f"The source term has shape {values.shape}, which cannot be "
+            f"broadcast to the grid shape {tuple(shape)}."
+        ) from None
+
+
+def _as_numeric_array(values, name):
+    """Returns values as a float or complex array."""
+    arr = np.asarray(values)
+    if arr.dtype.kind not in "biufc":
+        raise TypeError(f"{name} must be a numeric array, got dtype {arr.dtype}.")
+    return arr.astype(np.result_type(arr.dtype, float))
 
 
 def _apply_dirichlet(u, dirichlet_inds, dirichlet_vals):
     """Overwrite Dirichlet boundary values in *u* (in-place)."""
     if len(dirichlet_inds) == 0:
         return u
+    if np.iscomplexobj(dirichlet_vals) and not np.iscomplexobj(u):
+        u = u.astype(complex)
     shape = u.shape
     u_flat = u.reshape(-1)
     u_flat[dirichlet_inds] = dirichlet_vals
@@ -222,6 +247,7 @@ class _ImplicitStepper:
         self._A = None   # (I - theta*dt*L) with BCs
         self._B = None   # (I + (1-theta)*dt*L)
         self._lu = None  # LU factorization of A for the direct solver
+        self._preconditioner = None  # preconditioner built from A by name
 
     def step(self, u, t, dt):
         if self._cached_dt is None or not np.isclose(
@@ -235,13 +261,20 @@ class _ImplicitStepper:
             s_new = self.source(t + dt).reshape(-1)
             if self.theta < 1.0:
                 s_old = self.source(t).reshape(-1)
-                rhs += dt * (self.theta * s_new + (1.0 - self.theta) * s_old)
+                rhs = rhs + dt * (self.theta * s_new + (1.0 - self.theta) * s_old)
             else:
-                rhs += dt * s_new
-        rhs[self._bc_rows] = self._bc_values(t + dt)
+                rhs = rhs + dt * s_new
+        rhs = self._set_bc_values(rhs, t + dt)
 
         x = self._solve_linear_system(self._A, rhs)
         return x.reshape(self.shape)
+
+    def _set_bc_values(self, rhs, t):
+        values = self._bc_values(t)
+        if np.iscomplexobj(values) and not np.iscomplexobj(rhs):
+            rhs = rhs.astype(complex)
+        rhs[self._bc_rows] = values
+        return rhs
 
     def _build_system(self, dt):
         N = self._L_mat.shape[0]
@@ -251,6 +284,7 @@ class _ImplicitStepper:
         A = I - self.theta * dt * self._L_mat
         self._A = _inject_bc_rows(A, self.bcs.lhs, self._bc_rows)
         self._lu = None
+        self._preconditioner = None
 
         # RHS matrix: I + (1-theta)*dt*L
         if self.theta < 1.0:
@@ -262,16 +296,16 @@ class _ImplicitStepper:
         if self.solver is None or self.solver == 'direct':
             if self._lu is None:
                 self._lu = splu(sparse.csc_matrix(A))
-            return self._lu.solve(b)
+            return _solve_factorized(self._lu, b, A.dtype.kind != "c")
 
         opts = dict(self.solver_options)
 
         # Preconditioner shorthand
         preconditioner = opts.pop('preconditioner', None)
-        if preconditioner == 'ilu':
-            from scipy.sparse.linalg import spilu, LinearOperator
-            ilu = spilu(sparse.csc_matrix(A))
-            opts['M'] = LinearOperator(A.shape, matvec=ilu.solve)
+        if isinstance(preconditioner, str):
+            if self._preconditioner is None:
+                self._preconditioner = _make_preconditioner(A, preconditioner)
+            opts['M'] = self._preconditioner
         elif preconditioner is not None:
             opts['M'] = preconditioner
 
@@ -286,19 +320,9 @@ class _ImplicitStepper:
                 return x
             return result
 
-        solve_func = self._get_iterative_solver(self.solver)
-        x, info = solve_func(A, b, **opts)
-        if info > 0:
-            raise RuntimeError(
-                f"Solver '{self.solver}' did not converge within "
-                f"the maximum number of iterations"
-            )
-        elif info < 0:
-            raise RuntimeError(
-                f"Solver '{self.solver}' encountered an illegal input "
-                f"or breakdown (info={info})"
-            )
-        return x
+        return _solve_iteratively(
+            self.solver, self._get_iterative_solver(self.solver), A, b, opts
+        )
 
     @staticmethod
     def _get_iterative_solver(name):
@@ -412,10 +436,13 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
             s_new = self.source(t + dt).reshape(-1)
             if self.theta < 1.0:
                 s_old = self.source(t).reshape(-1)
-                rhs[N:] += dt * (self.theta * s_new + (1.0 - self.theta) * s_old)
+                s_step = dt * (self.theta * s_new + (1.0 - self.theta) * s_old)
             else:
-                rhs[N:] += dt * s_new
-        rhs[self._bc_rows] = self._bc_values(t + dt)
+                s_step = dt * s_new
+            if np.iscomplexobj(s_step) and not np.iscomplexobj(rhs):
+                rhs = rhs.astype(complex)
+            rhs[N:] += s_step
+        rhs = self._set_bc_values(rhs, t + dt)
 
         y = self._solve_linear_system(self._A, rhs)
         return y[:N].reshape(self.shape), y[N:].reshape(self.shape)
@@ -433,6 +460,7 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
         )
         self._A = _inject_bc_rows(A, bc_lhs, self._bc_rows)
         self._lu = None
+        self._preconditioner = None
         self._B = sparse.bmat(
             [[I, (1 - th) * dt * I], [(1 - th) * dt * L, I]], format='csr'
         )
@@ -548,7 +576,8 @@ class TimeDependentPDE:
     lhs : Expression
         The spatial differential operator *L*.
     u0 : ndarray
-        Initial condition array with the spatial grid shape.
+        Initial condition array with the spatial grid shape. May be complex
+        (e.g. for the Schroedinger equation).
     bcs : BoundaryConditions
         Spatial boundary conditions applied at each time step. Boundary
         values may be callables ``g(t)`` for time-dependent conditions.
@@ -598,11 +627,11 @@ class TimeDependentPDE:
 
     def __init__(self, lhs, u0, bcs, t, source=None, v0=None):
         self.lhs = lhs
-        self.u0 = np.asarray(u0, dtype=float)
+        self.u0 = _as_numeric_array(u0, "u0")
         self.bcs = bcs
         self.t = np.asarray(t, dtype=float)
         self.source = _make_source(source, self.u0.shape)
-        self.v0 = None if v0 is None else np.asarray(v0, dtype=float)
+        self.v0 = None if v0 is None else _as_numeric_array(v0, "v0")
         if self.v0 is not None and self.v0.shape != self.u0.shape:
             raise ValueError(
                 f"v0 shape {self.v0.shape} does not match u0 shape {self.u0.shape}"
@@ -676,6 +705,15 @@ class TimeDependentPDE:
             raise ValueError(
                 f"Unknown method '{method}'. "
                 f"Supported: {sorted(methods.keys())}"
+            )
+
+        if store_every is not None and (
+            isinstance(store_every, bool)
+            or not isinstance(store_every, numbers.Integral)
+            or store_every < 1
+        ):
+            raise ValueError(
+                f"store_every must be None or a positive integer, got {store_every!r}"
             )
 
         shape = self.bcs.shape
