@@ -8,7 +8,7 @@ from scipy import sparse
 from findiff.backend import get_namespace, is_array
 from findiff.compact import CompactScheme
 from findiff.findiff import build_differentiator
-from findiff.grids import GridAxis, make_grid
+from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis, make_grid
 from findiff.stencils import StencilSet
 
 
@@ -541,23 +541,45 @@ class Diff(Expression):
 
     def __pow__(self, power):
         """Returns a Diff instance for a higher order derivative."""
-        new_order = self.order * power
-
-        if self.scheme:
-            new_scheme = self.scheme.for_deriv(new_order)
-        else:
-            new_scheme = None
-        new_diff = Diff(self.dim, self.axis, acc=self.acc, scheme=new_scheme,
-                        boundary=self.boundary)
-        new_diff._order = new_order
-        return new_diff
+        return self._with_order(self.order * power)
 
     def __mul__(self, other):
-        if isinstance(other, Diff) and self.dim == other.dim:
-            new_order = self.order + other.order
-            new_scheme = self.scheme.for_deriv(new_order) if self.scheme else None
-            new_diff = Diff(self.dim, self.axis, acc=self.acc, scheme=new_scheme,
-                            boundary=self.boundary)
-            new_diff._order = new_order
-            return new_diff
+        """Multiplies with another operator.
+
+        Derivatives along the same axis with the same settings are merged into
+        one higher derivative. Otherwise the operators are applied one after
+        the other, each with its own settings.
+        """
+        if isinstance(other, Diff) and self._has_same_settings(other):
+            return self._with_order(self.order + other.order)
         return super().__mul__(other)
+
+    def _with_order(self, order):
+        """Returns a Diff instance like this one for another derivative order."""
+        scheme = self.scheme.for_deriv(order) if self.scheme else None
+        new_diff = Diff(self.dim, self.axis, acc=self.acc, scheme=scheme,
+                        boundary=self.boundary)
+        new_diff._order = order
+        return new_diff
+
+    def _has_same_settings(self, other):
+        """Checks if `other` differs from this instance at most in the derivative order."""
+        if (self.dim, self.acc, self.boundary) != (other.dim, other.acc, other.boundary):
+            return False
+        if not _is_same_axis(self.axis, other.axis):
+            return False
+        if self.scheme is None or other.scheme is None:
+            return self.scheme is other.scheme
+        return self.scheme._family() == other.scheme._family()
+
+
+def _is_same_axis(axis, other):
+    if axis is other:
+        return True
+    if type(axis) is not type(other) or (axis.dim, axis.periodic) != (other.dim, other.periodic):
+        return False
+    if isinstance(axis, EquidistantAxis):
+        return axis.spacing == other.spacing
+    if isinstance(axis, NonEquidistantAxis):
+        return np.array_equal(axis.coords, other.coords)
+    return False

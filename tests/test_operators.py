@@ -2,7 +2,7 @@ import pytest
 import numpy as np
 from numpy.testing import assert_array_almost_equal
 
-from findiff.operators import Add, FieldOperator, ScalarOperator
+from findiff.operators import Add, FieldOperator, Mul, ScalarOperator
 from findiff import Diff, Identity
 
 
@@ -468,3 +468,61 @@ def test_mul_updates_compact_scheme():
 
     assert d2_mul.scheme.deriv == 2
     assert_array_almost_equal(d2_mul(f), d2_pow(f))
+
+
+def test_mul_merges_equal_operators_created_separately():
+    x = np.linspace(0, 1, 50)
+    dx = x[1] - x[0]
+
+    d2_dx2 = Diff(0, dx, acc=4) * Diff(0, dx, acc=4)
+
+    assert not isinstance(d2_dx2, Mul)
+    assert d2_dx2.order == 2
+    assert_array_almost_equal(d2_dx2(x**2), np.full_like(x, 2.0))
+
+
+@pytest.mark.parametrize(
+    "left, right",
+    [
+        (dict(acc=2), dict(acc=6)),
+        (dict(acc=6), dict(acc=2)),
+        (dict(acc=4), dict(acc=4, boundary="centered")),
+        (dict(acc=4), dict(acc=4, compact=3)),
+        (dict(acc=4, compact=3), dict(acc=4)),
+        (dict(acc=4, compact=3), dict(acc=6, compact=5)),
+        (dict(acc=4, compact=5), dict(acc=4, compact=5, spectral=True)),
+        (dict(acc=2), dict(acc=2, periodic=True)),
+    ],
+)
+def test_mul_keeps_settings_of_both_operators(left, right):
+    x = np.linspace(0, 1, 50)
+    dx = x[1] - x[0]
+    f = np.sin(x)
+    d_left, d_right = Diff(0, dx, **left), Diff(0, dx, **right)
+
+    product = d_left * d_right
+
+    assert isinstance(product, Mul)
+    assert_array_almost_equal(product(f), d_left(d_right(f)), decimal=12)
+
+
+def test_mul_does_not_merge_different_grids():
+    x = np.linspace(0, 1, 50)
+
+    assert isinstance(Diff(0, 0.1) * Diff(0, 0.2), Mul)
+    assert isinstance(Diff(0) * Diff(0, 0.1), Mul)
+    assert isinstance(Diff(0, x**2) * Diff(0, x**3), Mul)
+
+    assert (Diff(0) * Diff(0)).order == 2
+    assert (Diff(0, x**2) * Diff(0, x**2)).order == 2
+
+
+def test_compact_mul_does_not_depend_on_grouping():
+    x = np.linspace(0, 2 * np.pi, 100, endpoint=False)
+    d_dx = Diff(0, x[1] - x[0], periodic=True, compact=3, acc=4)
+    expected = (d_dx**4).scheme
+
+    for d4_dx4 in (d_dx * d_dx * d_dx * d_dx, (d_dx**3) * d_dx, (d_dx**2) ** 2):
+        assert d4_dx4.order == 4
+        assert d4_dx4.scheme.left == expected.left
+        assert d4_dx4.scheme.right == expected.right

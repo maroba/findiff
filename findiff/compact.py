@@ -60,6 +60,7 @@ class CompactScheme:
         self.right = right
         self.coefficients = None if coefficients is None else list(coefficients)
         self._spectral_options = None
+        self._max_order_family = None
 
     def rhs_coefficients(self, deriv=None):
         """Returns the RHS coefficients c_k (for unit grid spacing) for `deriv`."""
@@ -81,9 +82,22 @@ class CompactScheme:
             return self
         if self._spectral_options is not None:
             return CompactScheme.spectral(deriv, **self._spectral_options)
-        return CompactScheme.from_accuracy(
-            self.get_accuracy(self.deriv), deriv, len(self.left)
-        )
+        _, acc, num_left = self._family()
+        scheme = CompactScheme.from_accuracy(acc, deriv, num_left)
+        # The new scheme can be more accurate than `acc`. Remember where it
+        # comes from, so that going on to other derivatives does not depend on
+        # the derivatives visited on the way.
+        scheme._max_order_family = (acc, num_left)
+        return scheme
+
+    def _family(self):
+        """Identifies what `for_deriv` derives the schemes for other derivatives
+        from. Schemes of the same family yield the same scheme for a derivative."""
+        if self._spectral_options is not None:
+            return ("spectral", *sorted(self._spectral_options.items()))
+        if self._max_order_family is None:
+            self._max_order_family = (self.get_accuracy(self.deriv), len(self.left))
+        return ("max-order", *self._max_order_family)
 
     def modified_wavenumber(self, w):
         r"""Returns the modified wavenumber of the scheme for (scaled) wavenumbers

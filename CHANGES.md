@@ -34,6 +34,14 @@
   applied (also affected expressions, `matrix()` and operators after `estimate_error`) (#119).
 - 0.16.1: Fix wrong sign of `scalar - operator` expressions, e.g. `3 - Diff(0)` (#120).
 - 0.16.1: Faster application of derivatives to small NumPy arrays (#117, #118).
+- 0.16.2: Fix wrong derivative order of chained products such as `d_dx * d_dx * d_dx` or
+  `d_dx**2 * d_dx**2`, and `d_dx * d_dx` keeping the compact scheme of the first derivative
+  (#122).
+- 0.16.2: Fix `Diff * Diff` along the same axis silently using the settings of the left
+  operator for both. Operators that differ in `acc`, `boundary`, grid or compact scheme are
+  no longer merged into one higher derivative, but applied one after the other.
+- 0.16.2: Products and powers of compact operators no longer depend on the grouping, e.g.
+  `d_dx**3 * d_dx` uses the same scheme as `d_dx**4`.
 - 0.16.2: Fix compact schemes for derivatives of order three and higher with a singular or
   indefinite left-hand side, e.g. `Diff(0, dx, compact=3, acc=4, periodic=True)**3` returned
   wrong values on periodic grids with an even number of points. `CompactScheme.from_accuracy`
