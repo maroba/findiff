@@ -108,7 +108,7 @@ class _FinDiffBase:
                 % (self.axis, ndim, "" if ndim == 1 else "s")
             )
 
-    def _check_num_points(self, npts, required=None):
+    def _check_num_points(self, npts):
         """Makes sure the grid along the axis fits to this differentiator."""
 
     def apply_to_array(self, yd, y, weights, off_slices, ref_slice, dim):
@@ -177,7 +177,7 @@ class _FinDiffUniform(_FinDiffBase):
         self.backward = coef_schemes["backward"]
         self.center = coef_schemes["center"]
 
-    def _check_num_points(self, npts, required=None):
+    def _check_num_points(self, npts):
         # The one-sided stencils at the boundary must fit into the grid.
         num_bndry_points = len(self.center["coefficients"]) // 2
         required = num_bndry_points + int(max(self.forward["offsets"]))
@@ -395,7 +395,7 @@ class _FinDiffNonUniform(_FinDiffBase):
         self.backward = schemes["backward"]
         self.center = schemes["center"]
 
-    def _check_num_points(self, npts, required=None):
+    def _check_num_points(self, npts):
         if npts != len(self.coords):
             raise ValueError(
                 "The array has %d points along axis %d, but the coordinates of "

@@ -1,4 +1,5 @@
 import math
+import numbers
 import warnings
 
 import numpy as np
@@ -326,10 +327,20 @@ class _CompactDiffUniform:
         self._left_lu = None
 
     def _prepare(self, shape):
-        shape = tuple(shape)
+        shape = (shape,) if isinstance(shape, numbers.Integral) else tuple(shape)
+        if self.dim >= len(shape):
+            raise ValueError(
+                "Cannot differentiate along axis %d of an array with %d dimension%s."
+                % (self.dim, len(shape), "" if len(shape) == 1 else "s")
+            )
         if self._shape != shape:
             self._shape = shape
-            self._calculate_diff_matrix()
+            try:
+                self._calculate_diff_matrix()
+            except Exception:
+                # do not keep a shape whose matrices could not be built
+                self._shape = None
+                raise
 
     def __call__(self, f):
         f = np.asarray(f)

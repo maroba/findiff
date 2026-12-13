@@ -100,6 +100,27 @@ class TestArraysThatDoNotFitTheOperator:
         with pytest.raises(ValueError, match="axis 2 of an array with 2 dimensions"):
             d.matrix((5, 5))
 
+    def test_axis_beyond_array_dimensions_for_compact_schemes(self):
+        d = Diff(1, 0.1, compact=3, acc=4)
+        with pytest.raises(ValueError, match="axis 1 of an array with 1 dimension"):
+            d(np.zeros(9))
+        with pytest.raises(ValueError, match="axis 1 of an array with 1 dimension"):
+            d.matrix((9,))
+
+    @pytest.mark.parametrize("scheme", [{}, {"compact": 3, "acc": 4}], ids=["explicit", "compact"])
+    @pytest.mark.parametrize("n", [20, 22])
+    def test_array_length_differs_from_nonuniform_coordinates_any_scheme(self, n, scheme):
+        x = np.linspace(0, 1, 21) ** 2
+        d = Diff(0, x, **scheme)
+        with pytest.raises(ValueError, match="21"):
+            d(np.zeros(n))
+        with pytest.raises(ValueError, match="21"):
+            d.matrix((n,))
+        # a failed attempt must not leave the operator in a broken state
+        with pytest.raises(ValueError, match="21"):
+            d(np.zeros(n))
+        np.testing.assert_allclose(d(x**2), 2 * x, atol=1e-3)
+
     @pytest.mark.parametrize("n", [20, 22])
     def test_array_length_differs_from_nonuniform_coordinates(self, n):
         x = np.linspace(0, 1, 21) ** 2

@@ -101,6 +101,8 @@
   dimensions of the array, operators without a grid, boolean arrays (now differentiated like
   numbers), invalid accuracy and derivative orders, invalid grid spacings, `store_every=0`,
   and invalid arguments of the legacy `FinDiff`, which also rejected more than three tuples.
+- 0.16.2: Fix compact operators staying unusable after a failed call (e.g. with an array
+  whose length does not match the coordinates): later calls failed with an `AttributeError`.
 - 0.16.2: Vector operators: `Laplacian(h=np.array([...]))` no longer fails; `Divergence`
   rejects fields of the wrong shape (the check was ineffective) and, like `Curl`, accepts a
   list of arrays; keyword arguments such as `periodic=True` are no longer ignored for uniform
