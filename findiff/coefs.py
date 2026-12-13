@@ -358,13 +358,20 @@ def _build_matrix_non_uniform(p, q, coords, k):
 
 
 def _validate_acc(acc):
-    if acc % 2 == 1 or acc <= 0:
-        raise ValueError("Accuracy order acc must be positive EVEN integer")
+    if (
+        isinstance(acc, bool)
+        or not isinstance(acc, numbers.Integral)
+        or acc % 2 == 1
+        or acc <= 0
+    ):
+        raise ValueError(
+            "Accuracy order acc must be positive EVEN integer, got %r" % (acc,)
+        )
 
 
 def _validate_deriv(deriv):
-    if deriv < 0:
-        raise ValueError("Derive degree must be positive integer")
+    if isinstance(deriv, bool) or not isinstance(deriv, numbers.Integral) or deriv < 1:
+        raise ValueError("Derive degree must be positive integer, got %r" % (deriv,))
 
 
 class InverseVandermondeColumn:

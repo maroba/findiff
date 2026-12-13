@@ -1,3 +1,5 @@
+import numbers
+
 import numpy as np
 from scipy import sparse
 
@@ -22,6 +24,11 @@ BOUNDARY_CLOSURES = ("one-sided", "centered")
 
 def build_differentiator(order: int, axis: GridAxis, acc, scheme=None,
                          boundary="one-sided"):
+    if axis is None:
+        raise TypeError(
+            "No grid has been set for this derivative. Pass the grid spacing or "
+            "the coordinates when creating the Diff object, or call set_grid."
+        )
     if boundary not in BOUNDARY_CLOSURES:
         raise ValueError(
             f"Unknown boundary closure {boundary!r}; use one of {BOUNDARY_CLOSURES}."
@@ -65,6 +72,16 @@ def build_differentiator(order: int, axis: GridAxis, acc, scheme=None,
         raise TypeError("Unknown axis type.")
 
 
+def _as_shape(shape):
+    if isinstance(shape, numbers.Integral):
+        return (int(shape),)
+    return tuple(int(n) for n in shape)
+
+
+class GridSizeError(ValueError, IndexError):
+    """The grid does not fit to the finite difference scheme."""
+
+
 class _FinDiffBase:
 
     def __init__(self, axis, order):
@@ -73,15 +90,26 @@ class _FinDiffBase:
 
     def guard_valid_target(self, f):
         try:
-            f.shape[self.axis]
+            ndim = len(f.shape)
         except AttributeError as err:
             raise ValueError(
                 "Diff objects can only be applied to arrays or evaluated(!) functions returning arrays"
             ) from err
+        self._check_axis(ndim)
 
-        if np.issubdtype(f.dtype, np.integer):
+        if np.issubdtype(f.dtype, np.integer) or f.dtype == bool:
             f = f.astype(np.float64)
         return f
+
+    def _check_axis(self, ndim):
+        if self.axis >= ndim:
+            raise ValueError(
+                "Cannot differentiate along axis %d of an array with %d dimension%s."
+                % (self.axis, ndim, "" if ndim == 1 else "s")
+            )
+
+    def _check_num_points(self, npts, required=None):
+        """Makes sure the grid along the axis fits to this differentiator."""
 
     def apply_to_array(self, yd, y, weights, off_slices, ref_slice, dim):
         """Applies the finite differences only to slices along a given axis.
@@ -126,7 +154,10 @@ class _FinDiffBase:
         return slice(sl.start + off, sl.stop + off, sl.step)
 
     def matrix(self, shape):
-        siz = np.prod(shape)
+        shape = _as_shape(shape)
+        self._check_axis(len(shape))
+        self._check_num_points(shape[self.axis])
+        siz = int(np.prod(shape))
         mat = sparse.lil_matrix((siz, siz))
         self.write_matrix_entries(mat, shape)
         return sparse.csr_matrix(mat)
@@ -146,11 +177,24 @@ class _FinDiffUniform(_FinDiffBase):
         self.backward = coef_schemes["backward"]
         self.center = coef_schemes["center"]
 
+    def _check_num_points(self, npts, required=None):
+        # The one-sided stencils at the boundary must fit into the grid.
+        num_bndry_points = len(self.center["coefficients"]) // 2
+        required = num_bndry_points + int(max(self.forward["offsets"]))
+        if npts < required:
+            raise GridSizeError(
+                "The grid has only %d points along axis %d, but the derivative of "
+                "order %d with accuracy order %d needs at least %d. Use more grid "
+                "points or a lower accuracy order."
+                % (npts, self.axis, self.order, self.acc, required)
+            )
+
     def __call__(self, f):
         f = self.guard_valid_target(f)
         xp = get_namespace(f)
 
         npts = f.shape[self.axis]
+        self._check_num_points(npts)
         fd = xp.zeros_like(f)
         num_bndry_points = len(self.center["coefficients"]) // 2
 
@@ -301,12 +345,27 @@ class _FinDiffUniformPeriodic(_FinDiffBase):
         h_inv = 1.0 / self.spacing**self.order
         return fd * h_inv
 
-    def write_matrix_entries(self, mat, shape):
+    def matrix(self, shape):
+        shape = _as_shape(shape)
+        self._check_axis(len(shape))
         Is = get_long_indices_for_all_grid_points_as_1d_array(shape)
         h_inv = 1 / self.spacing**self.order
+        rows, cols, values = [], [], []
         for o, c in zip(self.coefs["offsets"], self.coefs["coefficients"]):
-            Is_off = self._get_offset_indices_long(o, shape)
-            mat[Is, Is_off] = c * h_inv
+            rows.append(Is)
+            cols.append(self._get_offset_indices_long(o, shape))
+            values.append(np.full(len(Is), c * h_inv))
+        siz = int(np.prod(shape))
+        # If the stencil is wider than the grid, several of its points wrap
+        # around to the same grid point. The COO format sums these entries.
+        mat = sparse.coo_matrix(
+            (np.concatenate(values), (np.concatenate(rows), np.concatenate(cols))),
+            shape=(siz, siz),
+        )
+        return sparse.csr_matrix(mat)
+
+    def write_matrix_entries(self, mat, shape):
+        mat[:, :] = sparse.lil_matrix(self.matrix(shape))
 
     def _get_offset_indices_long(self, o, shape):
         ndims = len(shape)
@@ -323,6 +382,12 @@ class _FinDiffNonUniform(_FinDiffBase):
         super().__init__(axis, order)
         self.coords = coords
         self.acc = acc
+        if len(coords) < order + acc:
+            raise GridSizeError(
+                "The non-uniform grid has only %d points along axis %d, but the "
+                "derivative of order %d with accuracy order %d needs at least %d."
+                % (len(coords), axis, order, acc, order + acc)
+            )
 
         schemes = calc_coefs_non_uni_batched(order, acc, coords)
         self.num_bndry = schemes["num_bndry"]
@@ -330,9 +395,17 @@ class _FinDiffNonUniform(_FinDiffBase):
         self.backward = schemes["backward"]
         self.center = schemes["center"]
 
+    def _check_num_points(self, npts, required=None):
+        if npts != len(self.coords):
+            raise ValueError(
+                "The array has %d points along axis %d, but the coordinates of "
+                "that axis have %d." % (npts, self.axis, len(self.coords))
+            )
+
     def __call__(self, y):
         """The core function to take a partial derivative on a non-uniform grid"""
         y = self.guard_valid_target(y)
+        self._check_num_points(y.shape[self.axis])
         xp = get_namespace(y)
 
         dim = self.axis

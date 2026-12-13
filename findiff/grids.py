@@ -20,7 +20,7 @@ class EquidistantAxis(GridAxis):
 
     def __init__(self, dim: int, spacing: float, periodic=False):
         super().__init__(dim, periodic)
-        if spacing <= 0:
+        if np.ndim(spacing) != 0 or not spacing > 0 or not np.isfinite(spacing):
             raise ValueError("Spacing must be > 0.")
         self.spacing = spacing
 
@@ -28,6 +28,20 @@ class EquidistantAxis(GridAxis):
 class NonEquidistantAxis(GridAxis):
     def __init__(self, dim: int, coords: np.ndarray, periodic=False):
         super().__init__(dim, periodic)
+        coords_np = np.asarray(coords)
+        if coords_np.ndim != 1:
+            raise ValueError(
+                "The coordinates of a non-uniform axis must be a 1D array, got "
+                "an array of shape %r. For a meshed grid pass the 1D coordinates "
+                "of each axis." % (coords_np.shape,)
+            )
+        if len(coords_np) < 2:
+            raise ValueError("A non-uniform axis needs at least two coordinates.")
+        steps = np.diff(coords_np)
+        if not (np.all(steps > 0) or np.all(steps < 0)):
+            raise ValueError(
+                "The coordinates of a non-uniform axis must be strictly monotonic."
+            )
         self.coords = coords
 
 
