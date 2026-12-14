@@ -4,9 +4,8 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
 
+from findiff import Curl, Diff, Divergence, Gradient, Identity, Laplacian
 from findiff.backend import add_at, get_namespace, is_array
-from findiff import Diff, Gradient, Divergence, Curl, Laplacian, Identity
-
 
 # ---------------------------------------------------------------------------
 # Unit tests for backend utilities
@@ -14,7 +13,6 @@ from findiff import Diff, Gradient, Divergence, Curl, Laplacian, Identity
 
 
 class TestGetNamespace:
-
     def test_numpy_array(self):
         assert get_namespace(np.array([1, 2, 3])) is np
 
@@ -27,7 +25,6 @@ class TestGetNamespace:
 
 
 class TestIsArray:
-
     def test_numpy_array(self):
         assert is_array(np.array([1, 2]))
 
@@ -49,7 +46,6 @@ class TestIsArray:
 
 
 class TestAddAt:
-
     def test_1d_slice(self):
         arr = np.zeros(5)
         result = add_at(arr, slice(1, 4), np.array([1.0, 2.0, 3.0]))
@@ -82,7 +78,6 @@ class TestAddAt:
 
 
 class TestNumpyRegression:
-
     def test_diff_1d(self):
         x = np.linspace(0, 2 * np.pi, 100)
         dx = x[1] - x[0]
@@ -94,7 +89,7 @@ class TestNumpyRegression:
     def test_diff_2d(self):
         x = np.linspace(0, 2 * np.pi, 50)
         y = np.linspace(0, 2 * np.pi, 50)
-        dx, dy = x[1] - x[0], y[1] - y[0]
+        dx = x[1] - x[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
         f = np.sin(X) * np.cos(Y)
         result = Diff(0, dx)(f)
@@ -153,7 +148,7 @@ class TestNumpyRegression:
         y = np.linspace(-1, 1, 50)
         dx, dy = x[1] - x[0], y[1] - y[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = X ** 2 + Y ** 2
+        f = X**2 + Y**2
         result = Gradient(h=[dx, dy], acc=2)(f)
         assert isinstance(result, np.ndarray)
         assert_array_almost_equal(result[0], 2 * X, decimal=2)
@@ -195,7 +190,7 @@ class TestNumpyRegression:
         y = np.linspace(-1, 1, 50)
         dx, dy = x[1] - x[0], y[1] - y[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = X ** 2 + Y ** 2
+        f = X**2 + Y**2
         result = Laplacian(h=[dx, dy])(f)
         assert isinstance(result, np.ndarray)
         assert_array_almost_equal(result, 4 * np.ones_like(X))
@@ -221,7 +216,6 @@ class TestNumpyRegression:
 
 
 class TestJAXBackend:
-
     @pytest.fixture(autouse=True)
     def _require_jax(self):
         jax = pytest.importorskip("jax")
@@ -259,7 +253,7 @@ class TestJAXBackend:
     def test_diff_2d(self):
         x = np.linspace(0, 2 * np.pi, 50)
         y = np.linspace(0, 2 * np.pi, 50)
-        dx, dy = x[1] - x[0], y[1] - y[0]
+        dx = x[1] - x[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
         f = self.jnp.array(np.sin(X) * np.cos(Y))
         result = Diff(0, dx)(f)
@@ -335,7 +329,7 @@ class TestJAXBackend:
         y = np.linspace(-1, 1, 50)
         dx, dy = x[1] - x[0], y[1] - y[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = self.jnp.array(X ** 2 + Y ** 2)
+        f = self.jnp.array(X**2 + Y**2)
         result = Gradient(h=[dx, dy], acc=2)(f)
         assert self._is_jax(result)
         assert_array_almost_equal(np.asarray(result[0]), 2 * X, decimal=2)
@@ -378,7 +372,7 @@ class TestJAXBackend:
         y = np.linspace(-1, 1, 50)
         dx, dy = x[1] - x[0], y[1] - y[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = self.jnp.array(X ** 2 + Y ** 2)
+        f = self.jnp.array(X**2 + Y**2)
         result = Laplacian(h=[dx, dy])(f)
         assert self._is_jax(result)
         assert_array_almost_equal(np.asarray(result), 4 * np.ones_like(X), decimal=2)
@@ -400,9 +394,7 @@ class TestJAXBackend:
         f = self.jnp.sin(x)
         result = Diff(0, dx)(f)
         assert self._is_jax(result)
-        assert_array_almost_equal(
-            np.asarray(result), np.cos(np.asarray(x)), decimal=3
-        )
+        assert_array_almost_equal(np.asarray(result), np.cos(np.asarray(x)), decimal=3)
 
 
 # ---------------------------------------------------------------------------
@@ -411,7 +403,6 @@ class TestJAXBackend:
 
 
 class TestCuPyBackend:
-
     @pytest.fixture(autouse=True)
     def _require_cupy(self):
         self.cp = pytest.importorskip("cupy")
@@ -472,7 +463,7 @@ class TestCuPyBackend:
         y = np.linspace(-1, 1, 50)
         dx, dy = x[1] - x[0], y[1] - y[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = self.cp.array(X ** 2 + Y ** 2)
+        f = self.cp.array(X**2 + Y**2)
         result = Laplacian(h=[dx, dy])(f)
         assert isinstance(result, self.cp.ndarray)
         assert_array_almost_equal(self._to_np(result), 4 * np.ones_like(X), decimal=2)
@@ -482,7 +473,7 @@ class TestCuPyBackend:
         y = np.linspace(-1, 1, 50)
         dx, dy = x[1] - x[0], y[1] - y[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = self.cp.array(X ** 2 + Y ** 2)
+        f = self.cp.array(X**2 + Y**2)
         result = Gradient(h=[dx, dy], acc=2)(f)
         assert isinstance(result, self.cp.ndarray)
         assert_array_almost_equal(self._to_np(result[0]), 2 * X, decimal=2)

@@ -11,6 +11,7 @@ import pytest
 
 import findiff
 from findiff import (
+    PDE,
     BoundaryConditions,
     Diff,
     Divergence,
@@ -18,7 +19,6 @@ from findiff import (
     Gradient,
     Identity,
     Laplacian,
-    PDE,
     Stencil,
     TimeDependentPDE,
 )
@@ -57,14 +57,18 @@ class TestSingularSystems:
 
     def test_no_boundary_conditions(self):
         pde = self.poisson(lambda bc, dx: None)
-        with pytest.warns(RuntimeWarning, match="80 of the 80 grid points on the boundary"):
+        with pytest.warns(
+            RuntimeWarning, match="80 of the 80 grid points on the boundary"
+        ):
             pde.solve()
 
     def test_boundary_conditions_on_one_edge_only(self):
         def one_edge(bc, dx):
             bc[0, :] = 0
 
-        with pytest.warns(RuntimeWarning, match="59 of the 80 grid points on the boundary"):
+        with pytest.warns(
+            RuntimeWarning, match="59 of the 80 grid points on the boundary"
+        ):
             self.poisson(one_edge).solve()
 
     def test_pure_neumann_problem(self):
@@ -94,7 +98,9 @@ class TestSingularSystems:
         x = np.linspace(0, 1, 21)
         bc = BoundaryConditions(21)
         bc[0] = 0
-        with pytest.warns(RuntimeWarning, match="1 of the 2 grid points on the boundary has no"):
+        with pytest.warns(
+            RuntimeWarning, match="1 of the 2 grid points on the boundary has no"
+        ):
             PDE(Diff(0, x[1] - x[0]) ** 2, np.ones(21), bc).solve()
 
     def test_message_names_the_condition_number(self):
@@ -150,7 +156,6 @@ class TestSingularSystems:
 
 
 class TestBoundaryConditionsHelpers:
-
     def test_set_boundary_equals_setting_all_faces(self):
         shape = (5, 6, 4)
         values = np.random.default_rng(0).random(shape)
@@ -185,7 +190,10 @@ class TestBoundaryConditionsHelpers:
 
     def test_repr_counts_the_conditions(self):
         bc = BoundaryConditions((4, 5))
-        assert repr(bc) == "BoundaryConditions(shape=(4, 5)): conditions on 0 of 20 grid points"
+        assert (
+            repr(bc)
+            == "BoundaryConditions(shape=(4, 5)): conditions on 0 of 20 grid points"
+        )
         bc.set_boundary(0)
         assert "conditions on 14 of 20" in repr(bc)
 
@@ -216,7 +224,6 @@ class TestBoundaryConditionsHelpers:
 
 
 class TestTimeStepStability:
-
     n = 41
 
     def heat(self, method, dt, t_end=0.02):
@@ -237,7 +244,9 @@ class TestTimeStepStability:
         assert np.abs(u).max() < 1
 
         pde, _ = self.heat(method, 1.2 * limit * dx**2)
-        with pytest.warns(RuntimeWarning, match="too large for the explicit method") as record:
+        with pytest.warns(
+            RuntimeWarning, match="too large for the explicit method"
+        ) as record:
             with np.errstate(all="ignore"):
                 pde.solve(method=method)
         message = str(record[0].message)
@@ -247,14 +256,20 @@ class TestTimeStepStability:
     def test_forward_euler_cannot_integrate_central_advection(self):
         x = np.linspace(0, 2 * np.pi, 64, endpoint=False)
         L = -1 * Diff(0, x[1] - x[0], periodic=True)
-        pde = TimeDependentPDE(L, np.sin(x), BoundaryConditions(64), np.linspace(0, 1, 101))
-        with pytest.warns(RuntimeWarning, match="No smaller time step makes 'forward-euler' stable"):
+        pde = TimeDependentPDE(
+            L, np.sin(x), BoundaryConditions(64), np.linspace(0, 1, 101)
+        )
+        with pytest.warns(
+            RuntimeWarning, match="No smaller time step makes 'forward-euler' stable"
+        ):
             pde.solve(method="forward-euler")
 
     def test_rk4_integrates_central_advection(self, strict):
         x = np.linspace(0, 2 * np.pi, 64, endpoint=False)
         L = -1 * Diff(0, x[1] - x[0], periodic=True)
-        pde = TimeDependentPDE(L, np.sin(x), BoundaryConditions(64), np.linspace(0, 1, 21))
+        pde = TimeDependentPDE(
+            L, np.sin(x), BoundaryConditions(64), np.linspace(0, 1, 21)
+        )
         u = pde.solve(method="rk4")
         np.testing.assert_allclose(u, np.sin(x - 1), atol=5e-3)
 
@@ -263,7 +278,10 @@ class TestTimeStepStability:
         bc = BoundaryConditions(self.n)
         bc.set_boundary(0)
         return TimeDependentPDE(
-            Diff(0, x[1] - x[0]) ** 2, np.sin(np.pi * x), bc, np.linspace(0, 1, nt),
+            Diff(0, x[1] - x[0]) ** 2,
+            np.sin(np.pi * x),
+            bc,
+            np.linspace(0, 1, nt),
             v0=np.zeros(self.n),
         )
 
@@ -276,7 +294,9 @@ class TestTimeStepStability:
     def test_rk4_for_the_wave_equation(self):
         with no_warning():
             self.wave(51).solve(method="rk4")
-        with pytest.warns(RuntimeWarning, match="too large for the explicit method 'rk4'"):
+        with pytest.warns(
+            RuntimeWarning, match="too large for the explicit method 'rk4'"
+        ):
             self.wave(21).solve(method="rk4")
 
     def test_implicit_methods_take_any_time_step(self, strict):
@@ -295,7 +315,9 @@ class TestTimeStepStability:
         x = np.linspace(0, 1, 6)
         bc = BoundaryConditions(6)
         bc.set_boundary(0)
-        pde = TimeDependentPDE(Diff(0, x[1] - x[0]) ** 2, np.sin(np.pi * x), bc, [0, 0.5, 1.0])
+        pde = TimeDependentPDE(
+            Diff(0, x[1] - x[0]) ** 2, np.sin(np.pi * x), bc, [0, 0.5, 1.0]
+        )
         with pytest.warns(RuntimeWarning, match="too large for the explicit method"):
             with np.errstate(all="ignore"):
                 pde.solve(method="forward-euler")
@@ -311,7 +333,6 @@ class TestTimeStepStability:
 
 
 class TestLaplacianIsAnOperator:
-
     def test_as_left_hand_side_of_a_pde(self):
         x, dx, X, Y = grid_2d()
         bc = BoundaryConditions(X.shape)
@@ -360,7 +381,9 @@ class TestLaplacianIsAnOperator:
         bc = BoundaryConditions(X.shape)
         bc.set_boundary(0)
         u0 = np.sin(np.pi * X) * np.sin(np.pi * Y)
-        u = TimeDependentPDE(0.1 * Laplacian(h=[dx, dx]), u0, bc, np.linspace(0, 0.1, 21)).solve()
+        u = TimeDependentPDE(
+            0.1 * Laplacian(h=[dx, dx]), u0, bc, np.linspace(0, 0.1, 21)
+        ).solve()
         np.testing.assert_allclose(u, u0 * np.exp(-0.02 * np.pi**2), atol=1e-3)
         estimate = Laplacian(h=[dx, dx]).estimate_error(u0)
         assert estimate.error.max() < 0.1
@@ -375,7 +398,6 @@ class TestLaplacianIsAnOperator:
 
 
 class TestAccuracyGivenInTheCall:
-
     def test_applies_to_that_call_only(self):
         x = np.linspace(0, 1, 21)
         d = Diff(0, x[1] - x[0])
@@ -416,16 +438,21 @@ class TestAccuracyGivenInTheCall:
 
 
 class TestInputs:
-
     def test_lists_are_accepted(self):
         d = Diff(0, 0.5)
-        np.testing.assert_allclose(d([0.0, 1.0, 4.0, 9.0]), d(np.array([0.0, 1.0, 4.0, 9.0])))
-        np.testing.assert_allclose(Diff(1, 0.5)([[0.0, 1.0, 2.0]] * 2), [[2.0, 2.0, 2.0]] * 2)
+        np.testing.assert_allclose(
+            d([0.0, 1.0, 4.0, 9.0]), d(np.array([0.0, 1.0, 4.0, 9.0]))
+        )
+        np.testing.assert_allclose(
+            Diff(1, 0.5)([[0.0, 1.0, 2.0]] * 2), [[2.0, 2.0, 2.0]] * 2
+        )
 
     def test_coordinates_given_as_list(self):
         coords = [0.0, 0.1, 0.3, 0.6, 1.0]
         values = np.array(coords) ** 2
-        np.testing.assert_allclose(Diff(0, coords)(values), Diff(0, np.array(coords))(values))
+        np.testing.assert_allclose(
+            Diff(0, coords)(values), Diff(0, np.array(coords))(values)
+        )
 
     @pytest.mark.parametrize("grid", ["0.1", True, {"h": 0.1}])
     def test_invalid_grid(self, grid):
@@ -434,7 +461,8 @@ class TestInputs:
 
     @pytest.mark.parametrize("dtype", [np.float32, np.complex64])
     @pytest.mark.parametrize(
-        "make", [
+        "make",
+        [
             lambda x: Diff(0, x[1] - x[0]),
             lambda x: Diff(0, x[1] - x[0], acc=4) ** 2 + Diff(0, x[1] - x[0]),
             lambda x: Diff(0, x[1] - x[0], periodic=True),
@@ -447,8 +475,12 @@ class TestInputs:
         f = np.sin(x).astype(dtype)
         result = make(x)(f)
         assert result.dtype == dtype
-        np.testing.assert_allclose(result, make(x)(f.astype(np.result_type(dtype, np.float64))),
-                                   rtol=2e-2, atol=2e-2)
+        np.testing.assert_allclose(
+            result,
+            make(x)(f.astype(np.result_type(dtype, np.float64))),
+            rtol=2e-2,
+            atol=2e-2,
+        )
 
     def test_half_precision_is_kept(self):
         assert Diff(0, 0.5)(np.arange(8, dtype=np.float16)).dtype == np.float16
@@ -461,15 +493,22 @@ class TestInputs:
 
 
 class TestNegativeAxes:
-
     @pytest.mark.parametrize(
-        "options", [{}, {"acc": 4}, {"periodic": True}, {"compact": 3, "acc": 4},
-                    {"boundary": "centered", "acc": 4}],
+        "options",
+        [
+            {},
+            {"acc": 4},
+            {"periodic": True},
+            {"compact": 3, "acc": 4},
+            {"boundary": "centered", "acc": 4},
+        ],
     )
     def test_last_axis(self, options):
         x, dx, X, Y = grid_2d()
         f = np.sin(X) * np.cos(2 * Y)
-        np.testing.assert_allclose(Diff(-1, dx, **options)(f), Diff(1, dx, **options)(f))
+        np.testing.assert_allclose(
+            Diff(-1, dx, **options)(f), Diff(1, dx, **options)(f)
+        )
         np.testing.assert_allclose(
             (Diff(-2, dx, **options) ** 2)(f), (Diff(0, dx, **options) ** 2)(f)
         )
@@ -504,7 +543,9 @@ class TestNegativeAxes:
         np.testing.assert_allclose(u, exact, atol=1e-10)
 
     def test_axis_beyond_the_array(self):
-        with pytest.raises(ValueError, match="along axis -3 of an array with 2 dimensions"):
+        with pytest.raises(
+            ValueError, match="along axis -3 of an array with 2 dimensions"
+        ):
             Diff(-3, 0.1)(np.zeros((5, 5)))
 
     def test_repr(self):
@@ -513,9 +554,10 @@ class TestNegativeAxes:
 
 
 class TestArgumentsOfDiff:
-
     def test_scheme_must_be_a_compact_scheme(self):
-        with pytest.raises(TypeError, match="scheme must be a CompactScheme or None, got 'forward'"):
+        with pytest.raises(
+            TypeError, match="scheme must be a CompactScheme or None, got 'forward'"
+        ):
             Diff(0, 0.1, scheme="forward")
         with pytest.raises(TypeError, match="scheme must be a CompactScheme"):
             Diff(0, 0.1).set_scheme("forward")
@@ -536,13 +578,16 @@ class TestArgumentsOfDiff:
 
     def test_valid_arguments_still_work(self):
         x = np.linspace(0, 1, 21)
-        for options in ({"compact": 3, "acc": 4}, {"compact": None}, {"compact": False},
-                        {"boundary": "centered"}):
+        for options in (
+            {"compact": 3, "acc": 4},
+            {"compact": None},
+            {"compact": False},
+            {"boundary": "centered"},
+        ):
             Diff(0, x[1] - x[0], **options)(np.sin(x))
 
 
 class TestReadableOutput:
-
     def test_stencils_hold_plain_numbers(self):
         stencils = (Diff(0, 0.5) ** 2).stencil((9,))
         assert repr(stencils.data[("C",)]) == "{(-1,): 4.0, (0,): -8.0, (1,): 4.0}"
@@ -553,7 +598,9 @@ class TestReadableOutput:
                 assert type(coefficient) is float
 
     def test_custom_stencil_holds_plain_numbers(self):
-        stencil = Stencil([(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)], {(2, 0): 1, (0, 2): 1})
+        stencil = Stencil(
+            [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)], {(2, 0): 1, (0, 2): 1}
+        )
         assert repr(stencil) == (
             "{(0, 0): -4.0, (1, 0): 1.0, (-1, 0): 1.0, (0, 1): 1.0, (0, -1): 1.0}"
         )
@@ -570,7 +617,6 @@ class TestReadableOutput:
 
 
 class TestPackaging:
-
     def test_sympy_is_not_imported_until_needed(self):
         code = (
             "import sys, numpy as np, findiff\n"
@@ -592,7 +638,7 @@ class TestPackaging:
     def test_symbolic_names_are_listed(self):
         assert {"SymbolicDiff", "SymbolicMesh", "Diff"} <= set(dir(findiff))
         with pytest.raises(AttributeError, match="has no attribute 'does_not_exist'"):
-            findiff.does_not_exist
+            _ = findiff.does_not_exist
 
     def test_package_is_marked_as_typed(self):
         assert (Path(findiff.__file__).parent / "py.typed").exists()
@@ -601,5 +647,7 @@ class TestPackaging:
         assert PDE.solve.__annotations__["return"] == "np.ndarray"
 
     def test_deprecation_warning_points_to_the_current_documentation(self):
-        with pytest.warns(DeprecationWarning, match="https://maroba.github.io/findiff/migration.html"):
+        with pytest.warns(
+            DeprecationWarning, match="https://maroba.github.io/findiff/migration.html"
+        ):
             FinDiff(0, 0.1)

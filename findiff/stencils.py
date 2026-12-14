@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence, Union
-
 import math
+from collections.abc import Sequence
 from itertools import product
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -50,8 +50,8 @@ class StencilSet:
     def __repr__(self):
         return str(self.data)
 
-    def apply(self, u: ArrayLike, idx0: Union[int, Sequence[int]]) -> Any:
-        """ Applies the stencil to a point in an equidistant grid.
+    def apply(self, u: ArrayLike, idx0: int | Sequence[int]) -> Any:
+        """Applies the stencil to a point in an equidistant grid.
 
         :param u: ndarray
             An array with the function to differentiate.
@@ -63,7 +63,7 @@ class StencilSet:
             The derivative at the given point.
         """
 
-        if not hasattr(idx0, '__len__'):
+        if not hasattr(idx0, "__len__"):
             idx0 = (idx0,)
         if len(idx0) != len(self.shape):
             raise ValueError(
@@ -76,8 +76,7 @@ class StencilSet:
             n = self.shape[axis]
             if not -n <= i < n:
                 raise IndexError(
-                    "Index %d is out of bounds for axis %d with size %d."
-                    % (i, axis, n)
+                    "Index %d is out of bounds for axis %d with size %d." % (i, axis, n)
                 )
             index.append(int(i) % n)
 
@@ -89,7 +88,7 @@ class StencilSet:
         return (row @ np.asarray(u).reshape(-1))[0]
 
     def apply_all(self, u: ArrayLike) -> np.ndarray:
-        """ Applies the stencil to all grid points.
+        """Applies the stencil to all grid points.
 
         :param u: ndarray
             An array with the function to differentiate.
@@ -113,7 +112,6 @@ class StencilSet:
         self._matrix = matrix
 
         for pt in self.char_pts:
-
             char_point_stencil = {}
             self.data[pt] = char_point_stencil
 
@@ -124,7 +122,9 @@ class StencilSet:
             long_row_inds, long_col_inds = row.nonzero()
 
             for long_offset_ind in long_col_inds:
-                offset_ind_tuple = np.array(to_index_tuple(long_offset_ind, self.shape), dtype=int)
+                offset_ind_tuple = np.array(
+                    to_index_tuple(long_offset_ind, self.shape), dtype=int
+                )
                 offset_ind_tuple -= np.array(index_tuple_for_char_pt, dtype=int)
                 # plain Python numbers print without NumPy type names
                 char_point_stencil[tuple(offset_ind_tuple.tolist())] = row[
@@ -134,9 +134,9 @@ class StencilSet:
     def _typical_index_tuple_for_char_point(self, pt):
         index_tuple_for_char_pt = []
         for axis, key in enumerate(pt):
-            if key == 'L':
+            if key == "L":
                 index_tuple_for_char_pt.append(0)
-            elif key == 'C':
+            elif key == "C":
                 index_tuple_for_char_pt.append(self.shape[axis] // 2)
             else:
                 index_tuple_for_char_pt.append(self.shape[axis] - 1)
@@ -185,8 +185,12 @@ class Stencil:
     parameters *at* and *on*, see :meth:`__call__`.
     """
 
-    def __init__(self, offsets: Sequence, partials: dict,
-                 spacings: Union[float, Sequence[float], None] = None) -> None:
+    def __init__(
+        self,
+        offsets: Sequence,
+        partials: dict,
+        spacings: float | Sequence[float] | None = None,
+    ) -> None:
 
         self.partials = partials
         self.max_order = 100
@@ -268,7 +272,9 @@ class Stencil:
                 "*on* needs one slice for each of the %d axes of the array." % f.ndim
             )
         result = np.zeros_like(f, dtype=np.result_type(f, float))
-        base_mslice = [self._canonic_slice(sl, f.shape[axis]) for axis, sl in enumerate(on)]
+        base_mslice = [
+            self._canonic_slice(sl, f.shape[axis]) for axis, sl in enumerate(on)
+        ]
         for off, coeff in self.values.items():
             off_mslice = list(base_mslice)
             for axis, off_ in enumerate(off):
@@ -281,7 +287,7 @@ class Stencil:
         return result
 
     def _apply_at_single_point(self, f, at):
-        result = 0.
+        result = 0.0
         at = np.atleast_1d(np.array(at))
         if len(at) != f.ndim:
             raise ValueError(
@@ -291,7 +297,7 @@ class Stencil:
             off = np.array(off)
             eval_at = at + off
             if np.any(eval_at < 0) or not np.all(eval_at < f.shape):
-                raise IndexError('Cannot evaluate outside of grid.')
+                raise IndexError("Cannot evaluate outside of grid.")
             result += coeff * f[tuple(eval_at)]
         return result
 
@@ -344,7 +350,7 @@ class Stencil:
         return self._calc_accuracy()
 
     def _calc_accuracy(self):
-        tol = 1.E-6
+        tol = 1.0e-6
         deriv_order = 0
         for pows in self.partials.keys():
             order = sum(pows)
@@ -402,7 +408,7 @@ class Stencil:
                     used_taylor_terms.append(term)
                 if len(rows) == len(self.offsets):
                     return np.array(rows), used_taylor_terms
-        raise Exception('Not enough terms. Try to increase max_order.')
+        raise Exception("Not enough terms. Try to increase max_order.")
 
     def _system_matrix_row(self, powers):
         row = []

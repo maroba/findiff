@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from findiff import Diff, BoundaryConditions, PDE, Identity
+from findiff import PDE, BoundaryConditions, Diff, Identity
 from tests.test_diff import make_grid
 
 
@@ -133,8 +133,9 @@ def test_2d_dirichlet_hom():
 def test_2d_dirichlet_periodic():
     shape = (101, 101)
 
-    x, y = np.linspace(0, 2 * np.pi, shape[0], endpoint=False), np.linspace(
-        0, 2 * np.pi, shape[1], endpoint=False
+    x, y = (
+        np.linspace(0, 2 * np.pi, shape[0], endpoint=False),
+        np.linspace(0, 2 * np.pi, shape[1], endpoint=False),
     )
     dx, dy = x[1] - x[0], y[1] - y[0]
     X, Y = np.meshgrid(x, y, indexing="ij")

@@ -31,7 +31,6 @@ def _fmt(label, t, reps):
 
 
 class TestBenchmarkDiff1D:
-
     @pytest.fixture(autouse=True)
     def setup(self):
         N = 100_000
@@ -72,7 +71,6 @@ class TestBenchmarkDiff1D:
 
 
 class TestBenchmarkPeriodicDiff1D:
-
     @pytest.fixture(autouse=True)
     def setup(self):
         N = 100_000
@@ -107,7 +105,6 @@ class TestBenchmarkPeriodicDiff1D:
 
 
 class TestBenchmarkLaplacian3D:
-
     @pytest.fixture(autouse=True)
     def setup(self):
         M = 100
@@ -147,7 +144,6 @@ class TestBenchmarkLaplacian3D:
 
 
 class TestBenchmarkDiff3D:
-
     @pytest.fixture(autouse=True)
     def setup(self):
         M = 100
@@ -184,7 +180,6 @@ class TestBenchmarkDiff3D:
 
 
 class TestBenchmarkSecondOrder3D:
-
     @pytest.fixture(autouse=True)
     def setup(self):
         M = 100

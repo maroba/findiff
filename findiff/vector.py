@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from .backend import get_namespace, is_array
-from .compatible import FinDiff
+from .compatible import FinDiff  # noqa: F401  (kept importable from here)
 from .interface import Diff as _Diff
 from .operators import Expression
 
@@ -291,8 +292,13 @@ class Laplacian(Expression):
     :class:`~findiff.PDE`.
     """
 
-    def __init__(self, h: ArrayLike | None = None, acc: int = 2,
-                 coords: Sequence[ArrayLike] | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        h: ArrayLike | None = None,
+        acc: int = 2,
+        coords: Sequence[ArrayLike] | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__()
         if h is not None and coords is not None:
             raise ValueError("Specify either 'h' or 'coords', not both.")
@@ -349,9 +355,7 @@ def _as_vector_field(f):
             )
         return get_namespace(*f).stack(list(f))
     if not is_array(f):
-        raise TypeError(
-            "Function to differentiate must be an array or list of arrays"
-        )
+        raise TypeError("Function to differentiate must be an array or list of arrays")
     return f
 
 

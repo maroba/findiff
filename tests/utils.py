@@ -22,7 +22,6 @@ def print_arrays(*arrs):
     while True:
         num_empty = 0
         for i, lines in enumerate(arr_strings_lines):
-
             if len(lines) > 0:
                 line = lines.pop(0)
                 print(line + "   ", end="")

@@ -1,0 +1,63 @@
+"""A script that uses the public interface as a user would.
+
+It is not run, but checked with mypy against the installed package (see the
+job "typing" in .github/workflows/check.yml): correct calls must pass, and
+each line marked with "type: ignore" must be reported as an error.
+"""
+
+from __future__ import annotations
+
+from typing import assert_type
+
+import numpy as np
+
+from findiff import (
+    PDE,
+    BoundaryConditions,
+    Diff,
+    ErrorEstimate,
+    Gradient,
+    Laplacian,
+    TimeDependentPDE,
+    coefficients,
+)
+from findiff.ivp import MOLSolution
+from findiff.operators import Expression
+
+x = np.linspace(0, 1, 21)
+dx = float(x[1] - x[0])
+f = np.sin(x)
+
+# derivatives
+d_dx = Diff(0, dx, acc=4)
+assert_type(d_dx(f), np.ndarray)
+assert_type(d_dx.estimate_error(f), ErrorEstimate)
+assert_type(d_dx**2 + 2 * d_dx - d_dx / 2, Expression)
+Diff(0, x, periodic=False, boundary="centered")
+Diff(-1, dx, compact=3, acc=4)
+
+# vector calculus
+laplace = Laplacian(h=[dx, dx], acc=4)
+assert_type(laplace + d_dx, Expression)
+Gradient(h=[dx, dx])
+
+# boundary value problems
+bc = BoundaryConditions((21,))
+bc.set_boundary(0)
+bc[0] = 1.0
+bc[-1] = (d_dx, 0.0)
+assert_type(PDE(d_dx**2, np.zeros(21), bc).solve(), np.ndarray)
+
+# time-dependent problems
+pde = TimeDependentPDE(d_dx**2, f, bc, np.linspace(0, 1, 5))
+solution = pde.solve(method="crank-nicolson", store_every=1)
+if isinstance(solution, MOLSolution):
+    assert_type(solution.u, np.ndarray)
+
+coefficients(deriv=1, acc=2)
+
+# wrong calls
+Diff("x", dx)  # type: ignore[arg-type]
+Diff(0, dx, acc="high")  # type: ignore[arg-type]
+PDE(d_dx, np.zeros(21))  # type: ignore[call-arg]
+bc.set_boundary()  # type: ignore[call-arg]

@@ -9,7 +9,6 @@ pytestmark = pytest.mark.functional
 
 @pytest.mark.one_dimensional
 class TestDiff_1D:
-
     @pytest.mark.grid_spec(shape=(101,), edges=(0, 1))
     def test_diff(self, grid_data):
         x, dx = grid_data

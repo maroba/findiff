@@ -15,7 +15,6 @@ def laplace_2d(nx=21, ny=26):
 
 
 class TestDirichletArrays:
-
     def test_boundary_shaped_arrays_2d(self):
         # u = x^2 - y^2 is harmonic and reproduced exactly by second order schemes.
         x, y, X, Y, L = laplace_2d()
@@ -111,7 +110,6 @@ class TestDirichletArrays:
 
 
 class TestNeumannAndRobinArrays:
-
     def test_neumann_with_boundary_shaped_array(self):
         # u = x^2 - y^2, du/dx = 2 at x = 1.
         x, y, X, Y, L = laplace_2d()
@@ -155,7 +153,6 @@ class TestNeumannAndRobinArrays:
 
 
 class TestThreeDimensions:
-
     def make(self):
         shape = (9, 10, 11)
         axes = [np.linspace(0, 1, n) for n in shape]
@@ -225,7 +222,6 @@ class TestThreeDimensions:
 
 
 class TestRightHandSide:
-
     def make(self):
         x = np.linspace(0, 1, 11)
         bc = BoundaryConditions(x.shape)

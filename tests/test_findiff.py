@@ -1,13 +1,13 @@
+import warnings
+
 import numpy as np
 import pytest
-import warnings
 from numpy.testing import assert_array_almost_equal, assert_array_equal
 
-from findiff import FinDiff, Coef, Identity, BoundaryConditions
+from findiff import BoundaryConditions, Coef, FinDiff, Identity
 
 
 class TestFinDiffDeprecationWarning:
-
     def test_findiff_emits_deprecation_warning(self):
         with pytest.warns(DeprecationWarning, match="FinDiff is deprecated"):
             FinDiff(0, 0.1)
@@ -27,13 +27,14 @@ class TestFinDiffDeprecationWarning:
             warnings.simplefilter("always")
             warnings.filterwarnings("ignore", message="FinDiff is deprecated")
             FinDiff(0, 0.1)
-            deprecation_warnings = [x for x in w if issubclass(x.category, DeprecationWarning)]
+            deprecation_warnings = [
+                x for x in w if issubclass(x.category, DeprecationWarning)
+            ]
             assert len(deprecation_warnings) == 0
 
 
 @pytest.mark.filterwarnings("ignore:FinDiff is deprecated:DeprecationWarning")
 class TestFinDiff:
-
     def test_partial_diff_1d(self):
         nx = 11
         x = np.linspace(0, 1, nx)
@@ -384,14 +385,13 @@ class TestFinDiff:
         bc[0] = 0
         bc[-1] = 0
 
-        vals, vecs = H.eigsh(shape, k=4, which='SA', bc=bc)
+        vals, vecs = H.eigsh(shape, k=4, which="SA", bc=bc)
         expected = np.array([0.5, 1.5, 2.5, 3.5])
         np.testing.assert_array_almost_equal(vals, expected, decimal=1)
 
 
 @pytest.mark.filterwarnings("ignore:FinDiff is deprecated:DeprecationWarning")
 class TestFinDiffNonUniform:
-
     def test_1d_different_accs(self):
         x = np.r_[np.arange(0, 4, 0.05), np.arange(4, 10, 1)]
         f = np.exp(-(x**2))
@@ -453,7 +453,7 @@ class TestFinDiffNonUniform:
 
     def test_accepts_not_more_than_three_args(self):
         x = np.linspace(0, 1, 10)
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             FinDiff(0, x, 2, 3)
 
     def test_matrix_1d_nonuni(self):

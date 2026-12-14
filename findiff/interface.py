@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Union
-
 import numbers
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -17,11 +16,10 @@ if TYPE_CHECKING:
 
 
 class Diff(_Diff):
-
     def __init__(
         self,
         axis: int = 0,
-        grid: Union[float, ArrayLike, GridAxis, None] = None,
+        grid: float | ArrayLike | GridAxis | None = None,
         periodic: bool = False,
         acc: int = _Diff.DEFAULT_ACC,
         scheme: CompactScheme | None = None,
@@ -98,11 +96,15 @@ class Diff(_Diff):
         """
         if not isinstance(periodic, (bool, np.bool_)):
             raise TypeError("`periodic` must be True or False, got %r" % (periodic,))
-        if compact is not None and compact is not False and (
-            isinstance(compact, bool)
-            or not isinstance(compact, numbers.Integral)
-            or compact < 3
-            or compact % 2 == 0
+        if (
+            compact is not None
+            and compact is not False
+            and (
+                isinstance(compact, bool)
+                or not isinstance(compact, numbers.Integral)
+                or compact < 3
+                or compact % 2 == 0
+            )
         ):
             raise ValueError(
                 "`compact` must be odd integer >= 3 (the number of points on "

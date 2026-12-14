@@ -20,10 +20,10 @@ from scipy.linalg import expm
 from findiff import BoundaryConditions, Diff, TimeDependentPDE
 from findiff.ivp import MOLSolution
 
-
 # ---------------------------------------------------------------------------
 # Helper functions
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "method", ["forward-euler", "rk4", "backward-euler", "crank-nicolson"]
@@ -42,10 +42,14 @@ def test_initial_dirichlet_values(method):
     initial[0], initial[-1] = 1.0, 0.25
     np.testing.assert_array_equal(solution.u[0], initial)
     # Exact evolution of the interior finite-difference heat equation.
-    matrix = diffusion / dx**2 * (
-        np.diag(np.full(n - 2, -2.0))
-        + np.diag(np.ones(n - 3), 1)
-        + np.diag(np.ones(n - 3), -1)
+    matrix = (
+        diffusion
+        / dx**2
+        * (
+            np.diag(np.full(n - 2, -2.0))
+            + np.diag(np.ones(n - 3), 1)
+            + np.diag(np.ones(n - 3), -1)
+        )
     )
     steady = np.linspace(1.0, 0.25, n)[1:-1]
     expected = steady + expm(dt * matrix) @ (initial[1:-1] - steady)
@@ -69,7 +73,7 @@ def _make_1d_heat_problem(nx=101, nt=200, D=0.01, t_final=0.1):
     bc[0] = 0
     bc[-1] = 0
     t = np.linspace(0, t_final, nt)
-    expected = np.sin(np.pi * x) * np.exp(-D * np.pi ** 2 * t_final)
+    expected = np.sin(np.pi * x) * np.exp(-D * np.pi**2 * t_final)
     return TimeDependentPDE(L, u0, bc, t), expected
 
 
@@ -84,7 +88,7 @@ def _make_2d_heat_problem(nx=31, ny=31, nt=50, D=0.01, t_final=0.05):
     x = np.linspace(0, 1, nx)
     y = np.linspace(0, 1, ny)
     dx, dy = x[1] - x[0], y[1] - y[0]
-    X, Y = np.meshgrid(x, y, indexing='ij')
+    X, Y = np.meshgrid(x, y, indexing="ij")
     L = D * (Diff(0, dx) ** 2 + Diff(1, dy) ** 2)
     u0 = np.sin(np.pi * X) * np.sin(np.pi * Y)
     bc = BoundaryConditions((nx, ny))
@@ -93,8 +97,9 @@ def _make_2d_heat_problem(nx=31, ny=31, nt=50, D=0.01, t_final=0.05):
     bc[:, 0] = 0
     bc[:, -1] = 0
     t = np.linspace(0, t_final, nt)
-    expected = (np.sin(np.pi * X) * np.sin(np.pi * Y)
-                * np.exp(-2 * D * np.pi ** 2 * t_final))
+    expected = (
+        np.sin(np.pi * X) * np.sin(np.pi * Y) * np.exp(-2 * D * np.pi**2 * t_final)
+    )
     return TimeDependentPDE(L, u0, bc, t), expected
 
 
@@ -102,8 +107,8 @@ def _make_2d_heat_problem(nx=31, ny=31, nt=50, D=0.01, t_final=0.05):
 # MOLSolution container
 # ---------------------------------------------------------------------------
 
-class TestMOLSolution:
 
+class TestMOLSolution:
     def test_attributes(self):
         t = np.array([0.0, 0.1, 0.2])
         u = np.random.rand(3, 10)
@@ -129,12 +134,12 @@ class TestMOLSolution:
 # Input validation
 # ---------------------------------------------------------------------------
 
-class TestValidation:
 
+class TestValidation:
     def test_invalid_method_raises(self):
         problem, _ = _make_1d_heat_problem()
         with pytest.raises(ValueError, match="Unknown method"):
-            problem.solve(method='invalid')
+            problem.solve(method="invalid")
 
     def test_t_must_be_1d(self):
         x = np.linspace(0, 1, 10)
@@ -169,26 +174,24 @@ class TestValidation:
     def test_solver_options_rejected_for_explicit(self):
         problem, _ = _make_1d_heat_problem()
         with pytest.raises(ValueError, match="not used with explicit"):
-            problem.solve(method='forward-euler', solver='gmres')
+            problem.solve(method="forward-euler", solver="gmres")
 
 
 # ---------------------------------------------------------------------------
 # Forward Euler
 # ---------------------------------------------------------------------------
 
-class TestForwardEuler1D:
 
+class TestForwardEuler1D:
     def test_heat_equation(self):
         # Forward Euler needs small dt for CFL stability
-        problem, expected = _make_1d_heat_problem(
-            nx=51, nt=5000, D=0.01, t_final=0.1
-        )
-        sol = problem.solve(method='forward-euler')
+        problem, expected = _make_1d_heat_problem(nx=51, nt=5000, D=0.01, t_final=0.1)
+        sol = problem.solve(method="forward-euler")
         assert_array_almost_equal(sol, expected, decimal=2)
 
     def test_returns_ndarray(self):
         problem, _ = _make_1d_heat_problem(nx=21, nt=500, D=0.01, t_final=0.01)
-        result = problem.solve(method='forward-euler')
+        result = problem.solve(method="forward-euler")
         assert isinstance(result, np.ndarray)
         assert result.shape == (21,)
 
@@ -197,13 +200,11 @@ class TestForwardEuler1D:
 # RK4
 # ---------------------------------------------------------------------------
 
-class TestRK4_1D:
 
+class TestRK4_1D:
     def test_heat_equation(self):
-        problem, expected = _make_1d_heat_problem(
-            nx=51, nt=2000, D=0.01, t_final=0.1
-        )
-        sol = problem.solve(method='rk4')
+        problem, expected = _make_1d_heat_problem(nx=51, nt=2000, D=0.01, t_final=0.1)
+        sol = problem.solve(method="rk4")
         assert_array_almost_equal(sol, expected, decimal=3)
 
 
@@ -211,11 +212,11 @@ class TestRK4_1D:
 # Backward Euler
 # ---------------------------------------------------------------------------
 
-class TestBackwardEuler1D:
 
+class TestBackwardEuler1D:
     def test_heat_equation(self):
         problem, expected = _make_1d_heat_problem(nx=101, nt=200)
-        sol = problem.solve(method='backward-euler')
+        sol = problem.solve(method="backward-euler")
         assert_array_almost_equal(sol, expected, decimal=2)
 
 
@@ -223,19 +224,18 @@ class TestBackwardEuler1D:
 # Crank-Nicolson
 # ---------------------------------------------------------------------------
 
-class TestCrankNicolson1D:
 
+class TestCrankNicolson1D:
     def test_heat_equation(self):
         problem, expected = _make_1d_heat_problem(nx=101, nt=200)
-        sol = problem.solve(method='crank-nicolson')
+        sol = problem.solve(method="crank-nicolson")
         assert_array_almost_equal(sol, expected, decimal=3)
 
 
 class TestCrankNicolson2D:
-
     def test_heat_equation(self):
         problem, expected = _make_2d_heat_problem()
-        sol = problem.solve(method='crank-nicolson')
+        sol = problem.solve(method="crank-nicolson")
         assert_array_almost_equal(sol, expected, decimal=2)
 
 
@@ -243,24 +243,26 @@ class TestCrankNicolson2D:
 # Iterative solvers
 # ---------------------------------------------------------------------------
 
-class TestImplicitWithIterativeSolver:
 
+class TestImplicitWithIterativeSolver:
     def test_gmres_1d(self):
         problem, expected = _make_1d_heat_problem()
         sol = problem.solve(
-            method='crank-nicolson',
-            solver='gmres',
-            preconditioner='ilu',
+            method="crank-nicolson",
+            solver="gmres",
+            preconditioner="ilu",
         )
         assert_array_almost_equal(sol, expected, decimal=3)
 
-    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
+    @pytest.mark.filterwarnings(
+        "ignore:Solver .* requires a symmetric matrix:RuntimeWarning"
+    )
     def test_cg_1d(self):
         problem, expected = _make_1d_heat_problem()
         sol = problem.solve(
-            method='backward-euler',
-            solver='cg',
-            preconditioner='ilu',
+            method="backward-euler",
+            solver="cg",
+            preconditioner="ilu",
         )
         assert_array_almost_equal(sol, expected, decimal=2)
 
@@ -269,8 +271,8 @@ class TestImplicitWithIterativeSolver:
 # Periodic BCs
 # ---------------------------------------------------------------------------
 
-class TestPeriodicBC:
 
+class TestPeriodicBC:
     def test_advection_rk4(self):
         """Advection equation u_t = -c * u_x with periodic BC."""
         nx = 101
@@ -289,7 +291,7 @@ class TestPeriodicBC:
         t = np.linspace(0, t_final, nt)
 
         problem = TimeDependentPDE(L, u0, bc, t)
-        sol = problem.solve(method='rk4')
+        sol = problem.solve(method="rk4")
 
         expected = np.sin(x - c * t_final)
         assert_array_almost_equal(sol, expected, decimal=2)
@@ -299,8 +301,8 @@ class TestPeriodicBC:
 # Callback
 # ---------------------------------------------------------------------------
 
-class TestCallback:
 
+class TestCallback:
     def test_callback_called(self):
         problem, _ = _make_1d_heat_problem(nt=10)
         calls = []
@@ -308,7 +310,7 @@ class TestCallback:
         def cb(step, t, u):
             calls.append(step)
 
-        problem.solve(method='crank-nicolson', callback=cb)
+        problem.solve(method="crank-nicolson", callback=cb)
         assert calls == list(range(1, 10))
 
     def test_callback_early_stop(self):
@@ -318,7 +320,7 @@ class TestCallback:
             if step >= 5:
                 return False
 
-        sol = problem.solve(method='crank-nicolson', callback=cb)
+        sol = problem.solve(method="crank-nicolson", callback=cb)
         # When store_every is None, early stop returns ndarray
         assert isinstance(sol, np.ndarray)
 
@@ -329,9 +331,7 @@ class TestCallback:
             if step >= 5:
                 return False
 
-        sol = problem.solve(
-            method='crank-nicolson', callback=cb, store_every=1
-        )
+        sol = problem.solve(method="crank-nicolson", callback=cb, store_every=1)
         assert isinstance(sol, MOLSolution)
         assert len(sol.t) <= 7  # 0..5 plus possibly the stop step
 
@@ -340,36 +340,36 @@ class TestCallback:
 # store_every
 # ---------------------------------------------------------------------------
 
-class TestStoreEvery:
 
+class TestStoreEvery:
     def test_store_every_none_returns_ndarray(self):
         problem, _ = _make_1d_heat_problem(nx=21, nt=20)
-        result = problem.solve(method='crank-nicolson')
+        result = problem.solve(method="crank-nicolson")
         assert isinstance(result, np.ndarray)
         assert result.shape == (21,)
 
     def test_store_every_1_returns_full_history(self):
         problem, _ = _make_1d_heat_problem(nx=21, nt=20)
-        sol = problem.solve(method='crank-nicolson', store_every=1)
+        sol = problem.solve(method="crank-nicolson", store_every=1)
         assert isinstance(sol, MOLSolution)
         assert sol.u.shape == (20, 21)
         assert sol.t.shape == (20,)
 
     def test_store_every_n(self):
         problem, _ = _make_1d_heat_problem(nx=21, nt=21)
-        sol = problem.solve(method='crank-nicolson', store_every=5)
+        sol = problem.solve(method="crank-nicolson", store_every=5)
         assert isinstance(sol, MOLSolution)
         # Steps 0, 5, 10, 15, 20 = 5 snapshots (plus final if not aligned)
         assert len(sol.t) >= 5
 
     def test_initial_condition_preserved(self):
         problem, _ = _make_1d_heat_problem(nx=21, nt=20)
-        sol = problem.solve(method='crank-nicolson', store_every=1)
+        sol = problem.solve(method="crank-nicolson", store_every=1)
         assert_array_almost_equal(sol[0], problem.u0)
 
     def test_final_property(self):
         problem, expected = _make_1d_heat_problem(nx=51, nt=100)
-        sol = problem.solve(method='crank-nicolson', store_every=1)
+        sol = problem.solve(method="crank-nicolson", store_every=1)
         # .final should match the last stored snapshot
         assert_array_almost_equal(sol.final, sol[-1])
 
@@ -377,6 +377,7 @@ class TestStoreEvery:
 # ---------------------------------------------------------------------------
 # Convergence rates
 # ---------------------------------------------------------------------------
+
 
 class TestConvergenceRates:
     """Verify temporal convergence order.
@@ -394,7 +395,7 @@ class TestConvergenceRates:
         bc = BoundaryConditions((nx,))
         bc[0] = 0
         bc[-1] = 0
-        exact = np.sin(np.pi * x) * np.exp(-D * np.pi ** 2 * t_final)
+        exact = np.sin(np.pi * x) * np.exp(-D * np.pi**2 * t_final)
 
         errors = []
         dts = []
@@ -409,24 +410,33 @@ class TestConvergenceRates:
     def test_forward_euler_first_order(self):
         # CFL: dt < dx^2/(2D) = (1/50)^2/0.02 = 0.02, so nt>=500 is safe
         dts, errors = self._compute_errors(
-            'forward-euler', [500, 1000, 2000],
-            nx=51, D=0.01, t_final=0.1,
+            "forward-euler",
+            [500, 1000, 2000],
+            nx=51,
+            D=0.01,
+            t_final=0.1,
         )
         slope = np.polyfit(np.log(dts), np.log(errors), 1)[0]
         assert slope > 0.8, f"Forward Euler slope = {slope}, expected ~1.0"
 
     def test_crank_nicolson_second_order(self):
         dts, errors = self._compute_errors(
-            'crank-nicolson', [20, 40, 80, 160],
-            nx=101, D=0.1, t_final=0.5,
+            "crank-nicolson",
+            [20, 40, 80, 160],
+            nx=101,
+            D=0.1,
+            t_final=0.5,
         )
         slope = np.polyfit(np.log(dts), np.log(errors), 1)[0]
         assert slope > 1.8, f"Crank-Nicolson slope = {slope}, expected ~2.0"
 
     def test_backward_euler_first_order(self):
         dts, errors = self._compute_errors(
-            'backward-euler', [20, 40, 80, 160],
-            nx=101, D=0.1, t_final=0.5,
+            "backward-euler",
+            [20, 40, 80, 160],
+            nx=101,
+            D=0.1,
+            t_final=0.5,
         )
         slope = np.polyfit(np.log(dts), np.log(errors), 1)[0]
         assert slope > 0.8, f"Backward Euler slope = {slope}, expected ~1.0"
@@ -501,7 +511,9 @@ def test_implicit_boundary_conditions_hold_every_step(method):
     )
 
     for u in sol.u[1:]:
-        np.testing.assert_allclose(u[0, :-1], 0, atol=1e-12)  # corner (0, -1) belongs to bc[:, -1]
+        np.testing.assert_allclose(
+            u[0, :-1], 0, atol=1e-12
+        )  # corner (0, -1) belongs to bc[:, -1]
         np.testing.assert_allclose(u[1:-1, -1], 1, atol=1e-12)
         np.testing.assert_allclose(d_dx(u)[-1, 1:-1], 0.5, atol=1e-8)
 
@@ -538,11 +550,15 @@ def _manufactured_error(method, nt, neumann=False):
     ],
 )
 def test_time_dependent_dirichlet_and_source_reach_method_order(method, nt, order):
-    measured = np.log2(_manufactured_error(method, nt) / _manufactured_error(method, 2 * nt))
+    measured = np.log2(
+        _manufactured_error(method, nt) / _manufactured_error(method, 2 * nt)
+    )
     assert measured == pytest.approx(order, abs=0.4)
 
 
-@pytest.mark.parametrize("method, order", [("backward-euler", 1), ("crank-nicolson", 2)])
+@pytest.mark.parametrize(
+    "method, order", [("backward-euler", 1), ("crank-nicolson", 2)]
+)
 def test_time_dependent_neumann_reaches_method_order(method, order):
     e1 = _manufactured_error(method, 40, neumann=True)
     e2 = _manufactured_error(method, 80, neumann=True)
@@ -552,10 +568,10 @@ def test_time_dependent_neumann_reaches_method_order(method, order):
 def test_time_dependent_bc_value_shapes():
     shape = (6, 5)
     bc = BoundaryConditions(shape)
-    bc[0, :] = lambda t: t                                  # scalar
-    bc[-1, :] = lambda t: t * np.arange(5)                  # shape of the boundary slice
-    bc[1:-1, 0] = lambda t: t * np.ones(shape)              # shape of the whole grid
-    bc[1:-1, -1] = 7.0                                      # static
+    bc[0, :] = lambda t: t  # scalar
+    bc[-1, :] = lambda t: t * np.arange(5)  # shape of the boundary slice
+    bc[1:-1, 0] = lambda t: t * np.ones(shape)  # shape of the whole grid
+    bc[1:-1, -1] = 7.0  # static
     rows = np.unique(np.fromiter(bc.row_inds(), dtype=int))
 
     values = dict(zip(rows, bc.values_at(rows, 2.0)))
@@ -589,8 +605,9 @@ def test_constant_array_source():
     bc[0] = 0
     bc[-1] = 0
     # steady state of u_t = u_xx + 2 with u(0) = u(1) = 0 is u = x (1 - x)
-    u = TimeDependentPDE(Diff(0, dx) ** 2, np.zeros(n), bc, np.linspace(0, 5, 201),
-                         source=2.0).solve(method="backward-euler")
+    u = TimeDependentPDE(
+        Diff(0, dx) ** 2, np.zeros(n), bc, np.linspace(0, 5, 201), source=2.0
+    ).solve(method="backward-euler")
 
     np.testing.assert_allclose(u, x * (1 - x), atol=1e-6)
 
@@ -621,8 +638,12 @@ def _wave_manufactured_error(method, nt, neumann=False):
     source = lambda t: -(x**2 + 2) * np.cos(t)  # noqa: E731
 
     u = TimeDependentPDE(
-        Diff(0, dx) ** 2, x**2, bc, np.linspace(0, 1, nt + 1),
-        source=source, v0=np.zeros(n),
+        Diff(0, dx) ** 2,
+        x**2,
+        bc,
+        np.linspace(0, 1, nt + 1),
+        source=source,
+        v0=np.zeros(n),
     ).solve(method=method)
     return np.abs(u - x**2 * np.cos(1.0)).max()
 
@@ -637,7 +658,9 @@ def test_second_order_in_time_reaches_method_order(method, order):
     assert np.log2(e1 / e2) == pytest.approx(order, abs=0.2)
 
 
-@pytest.mark.parametrize("method, order", [("crank-nicolson", 2), ("backward-euler", 1)])
+@pytest.mark.parametrize(
+    "method, order", [("crank-nicolson", 2), ("backward-euler", 1)]
+)
 def test_second_order_in_time_with_time_dependent_neumann(method, order):
     e1 = _wave_manufactured_error(method, 50, neumann=True)
     e2 = _wave_manufactured_error(method, 100, neumann=True)
@@ -736,11 +759,14 @@ def test_complex_initial_condition_keeps_imaginary_part(method):
     np.testing.assert_allclose(u, u_real + 1j * u_imag, atol=1e-12)
 
 
-@pytest.mark.parametrize("options", [
-    {"solver": "gmres", "rtol": 1e-12},
-    {"solver": "gmres", "rtol": 1e-12, "preconditioner": "ilu"},
-    {"solver": "bicgstab", "rtol": 1e-12, "preconditioner": "ilu"},
-])
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"solver": "gmres", "rtol": 1e-12},
+        {"solver": "gmres", "rtol": 1e-12, "preconditioner": "ilu"},
+        {"solver": "bicgstab", "rtol": 1e-12, "preconditioner": "ilu"},
+    ],
+)
 def test_complex_initial_condition_with_iterative_solver(options):
     x, L, u0, bc, t = _complex_heat_problem()
 
@@ -771,7 +797,9 @@ def test_complex_operator_with_real_initial_condition(method):
     L = 0.5j * Diff(0, x[1] - x[0], periodic=True, acc=6) ** 2
     t = np.linspace(0, 1, 2001)
 
-    u = TimeDependentPDE(L, np.cos(x), BoundaryConditions(x.shape), t).solve(method=method)
+    u = TimeDependentPDE(L, np.cos(x), BoundaryConditions(x.shape), t).solve(
+        method=method
+    )
 
     np.testing.assert_allclose(u, np.exp(-0.5j * t[-1]) * np.cos(x), atol=1e-3)
 
@@ -807,7 +835,9 @@ def test_complex_wave_equation(method):
     v0 = -1j * k * u0
     t = np.linspace(0, 1, 2001)
 
-    u = TimeDependentPDE(L, u0, BoundaryConditions(x.shape), t, v0=v0).solve(method=method)
+    u = TimeDependentPDE(L, u0, BoundaryConditions(x.shape), t, v0=v0).solve(
+        method=method
+    )
 
     np.testing.assert_allclose(u, np.exp(1j * k * (x - t[-1])), atol=1e-3)
 
@@ -846,7 +876,8 @@ def test_ilu_preconditioner_is_built_once_per_time_step_size(monkeypatch):
     calls = []
     original = ivp._make_preconditioner
     monkeypatch.setattr(
-        ivp, "_make_preconditioner",
+        ivp,
+        "_make_preconditioner",
         lambda A, name: calls.append(name) or original(A, name),
     )
     x, L, u0, bc, t = _complex_heat_problem()

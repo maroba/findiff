@@ -73,20 +73,28 @@ def create_cyclic_band_diagonal(size, offsets, band_values, mtype="csr"):
     for offset, value in zip(offsets, band_values):
         if offset > 0:  # Wrap from top rows to bottom
             band_matrix += diags(
-                [np.full(offset, value)],
+                [_band(offset, value)],
                 [offset - size],
                 shape=(size, size),
                 format=mtype,
             )
         elif offset < 0:  # Wrap from bottom rows to top
             band_matrix += diags(
-                [np.full(-offset, value)],
+                [_band(-offset, value)],
                 [offset + size],
                 shape=(size, size),
                 format=mtype,
             )
 
     return band_matrix
+
+
+def _band(length, value):
+    """A band of the given length, filled with value, as floating point numbers.
+
+    Integer values are converted explicitly; SciPy will stop doing that.
+    """
+    return np.full(length, value, dtype=np.result_type(value, float))
 
 
 def create_band_diagonal(size, offsets, band_values, mtype="csr"):
@@ -97,9 +105,8 @@ def create_band_diagonal(size, offsets, band_values, mtype="csr"):
         )
     # Create the diagonal values for each band
     diagonals = []
-    for offset, value in zip(offsets, band_values):
-        diag = np.full(size, value)
-        diagonals.append(diag)
+    for value in band_values:
+        diagonals.append(_band(size, value))
     # Build the band-diagonal matrix
     band_matrix = diags(diagonals, offsets, shape=(size, size), format=mtype)
     return band_matrix

@@ -1,40 +1,40 @@
-import pytest
 import numpy as np
+import pytest
 from numpy.testing import assert_array_almost_equal
 
+from findiff import PDE, BoundaryConditions, Diff, Identity
 from findiff.operators import Add, FieldOperator, Mul, ScalarOperator
-from findiff import BoundaryConditions, Diff, Identity, PDE
 
 
 def test_applying_identity():
 
     f = np.array([1, 2, 3])
-    I = Identity()
+    identity = Identity()
 
-    assert np.array_equal(I(f), f)
+    assert np.array_equal(identity(f), f)
 
 
 def test_add_identities():
 
     f = np.array([1, 2, 3])
-    I = Identity()
+    identity = Identity()
 
-    assert np.array_equal((I + I + I)(f), 3 * f)
+    assert np.array_equal((identity + identity + identity)(f), 3 * f)
 
 
 def test_add_scalar_to_identity():
 
     f = np.array([1, 2, 3])
-    I = Identity()
+    identity = Identity()
 
-    Ip1 = I + 2
+    Ip1 = identity + 2
 
     assert isinstance(Ip1, Add)
     assert isinstance(Ip1.left, Identity)
     assert isinstance(Ip1.right, FieldOperator)
     assert np.array_equal(Ip1(f), 3 * f)
 
-    Ip1 = 2 + I
+    Ip1 = 2 + identity
 
     assert isinstance(Ip1, Add)
     assert isinstance(Ip1.left, Identity)
@@ -268,7 +268,6 @@ def test_matrix_1d_coeffs():
 
 
 class TestRepr:
-
     def test_diff_first_order(self):
         d = Diff(0, 0.1)
         assert str(d) == "d/dx"
@@ -309,7 +308,7 @@ class TestRepr:
     def test_complex_expression_str(self):
         d_dx = Diff(0, 0.1)
         d_dy = Diff(1, 0.1)
-        op = d_dx ** 2 + d_dy ** 2
+        op = d_dx**2 + d_dy**2
         assert str(op) == "d2/dx2 + d2/dy2"
 
     def test_mul_with_add_parentheses(self):
@@ -324,7 +323,7 @@ def test_rsub_operator():
     d_dx = Diff(0, dx)
     result = 2 - d_dx
     x = np.linspace(0, 1, 30)
-    f = x ** 2
+    f = x**2
     val = result(f)
     assert val.shape == f.shape
 
@@ -378,7 +377,7 @@ def test_eigs_with_sigma():
     n = 20
     dx = 1.0 / (n - 1)
     L = Diff(0, dx) ** 2
-    vals, vecs = L.eigs((n,), k=3, which='LM', sigma=0)
+    vals, vecs = L.eigs((n,), k=3, which="LM", sigma=0)
     assert len(vals) == 3
 
 
@@ -389,14 +388,15 @@ def test_eigsh_with_sigma():
     bc = BoundaryConditions((n,))
     bc[0] = 0
     bc[-1] = 0
-    vals, vecs = L.eigsh((n,), k=3, which='LM', sigma=0, bc=bc)
+    vals, vecs = L.eigsh((n,), k=3, which="LM", sigma=0, bc=bc)
     assert len(vals) == 3
-    np.testing.assert_allclose(vals, -np.pi**2 * np.array([9, 4, 1]), rtol=0.05)
+    np.testing.assert_allclose(vals, -(np.pi**2) * np.array([9, 4, 1]), rtol=0.05)
 
 
 def test_diff_compact_and_scheme_raises():
     from findiff import Diff
     from findiff.compact import CompactScheme
+
     scheme = CompactScheme.from_accuracy(2, 1, 3)
     with pytest.raises(ValueError):
         Diff(0, compact=3, scheme=scheme)
@@ -572,7 +572,9 @@ class TestCoefficientTypes:
 
         mat = op.matrix(self.f.shape)
 
-        assert_array_almost_equal(mat @ self.f, self.dx**2 * (Diff(0, self.dx) ** 2)(self.f))
+        assert_array_almost_equal(
+            mat @ self.f, self.dx**2 * (Diff(0, self.dx) ** 2)(self.f)
+        )
 
     def test_numpy_scalar_coefficient_in_pde(self):
         bc = BoundaryConditions(self.x.shape)
@@ -596,7 +598,9 @@ class TestCoefficientTypes:
         full = X * d_dx
 
         assert_array_almost_equal(along_x(f), full(f))
-        assert_array_almost_equal(along_x.matrix(f.shape).toarray(), full.matrix(f.shape).toarray())
+        assert_array_almost_equal(
+            along_x.matrix(f.shape).toarray(), full.matrix(f.shape).toarray()
+        )
         assert_array_almost_equal(
             along_y.matrix(f.shape) @ f.reshape(-1), (Y * d_dx(f)).reshape(-1)
         )
@@ -612,13 +616,10 @@ class TestCoefficientTypes:
 
     def test_field_operator_applied_to_expression(self):
         d = Diff(0, self.dx)
-        assert_array_almost_equal(
-            FieldOperator(self.x)(d, self.f), self.x * d(self.f)
-        )
+        assert_array_almost_equal(FieldOperator(self.x)(d, self.f), self.x * d(self.f))
 
 
 class TestOperatorAlgebra:
-
     def setup_method(self):
         self.x = np.linspace(0, 1, 31)
         self.dx = self.x[1] - self.x[0]

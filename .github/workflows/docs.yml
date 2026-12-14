@@ -27,6 +27,8 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: pip
+          cache-dependency-path: docs/requirements.txt
 
       - name: Install pandoc
         run: sudo apt-get update && sudo apt-get install -y pandoc
@@ -41,7 +43,9 @@ jobs:
       - name: Build documentation
         run: |
           cp examples/*.ipynb docs/source/
-          sphinx-build -M html docs/source docs/build
+          # Warnings are errors (e.g. broken references); --keep-going
+          # reports all of them instead of stopping at the first one.
+          sphinx-build -M html docs/source docs/build -W --keep-going
 
       - name: Upload artifact
         if: github.event_name != 'pull_request'

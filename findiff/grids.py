@@ -6,7 +6,6 @@ from findiff.backend import is_array
 
 
 class GridAxis:
-
     def __init__(self, dim: int, periodic=False):
         if not isinstance(dim, numbers.Number) or int(dim) != dim:
             raise ValueError("Dimension must be an integer")
@@ -25,7 +24,6 @@ class GridAxis:
 
 
 class EquidistantAxis(GridAxis):
-
     def __init__(self, dim: int, spacing: float, periodic=False):
         super().__init__(dim, periodic)
         if np.ndim(spacing) != 0 or not spacing > 0 or not np.isfinite(spacing):
@@ -102,7 +100,9 @@ def make_axis(dim, config_or_axis, periodic=False):
 
     if isinstance(config_or_axis, GridAxis):
         return config_or_axis
-    if isinstance(config_or_axis, numbers.Number) and not isinstance(config_or_axis, bool):
+    if isinstance(config_or_axis, numbers.Number) and not isinstance(
+        config_or_axis, bool
+    ):
         return EquidistantAxis(dim, spacing=config_or_axis, periodic=periodic)
     elif is_array(config_or_axis):
         coords = np.asarray(config_or_axis)
@@ -110,7 +110,9 @@ def make_axis(dim, config_or_axis, periodic=False):
             return EquidistantAxis(dim, spacing=float(coords), periodic=periodic)
         return NonEquidistantAxis(dim, coords=coords, periodic=periodic)
     elif isinstance(config_or_axis, (list, tuple)):
-        return NonEquidistantAxis(dim, coords=np.asarray(config_or_axis), periodic=periodic)
+        return NonEquidistantAxis(
+            dim, coords=np.asarray(config_or_axis), periodic=periodic
+        )
     elif config_or_axis is None:
         return None
     raise TypeError(

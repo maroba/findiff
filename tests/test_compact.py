@@ -6,8 +6,8 @@ from findiff import Diff
 from findiff.coefs import calc_coefs
 from findiff.compact import (
     CompactScheme,
-    _CompactDiffUniformPeriodic,
     _CompactDiffUniformNonPeriodic,
+    _CompactDiffUniformPeriodic,
 )
 from tests.utils import print_arrays
 
@@ -144,7 +144,7 @@ def test_compact_differences_diff_apply_2d():
     x = y = np.linspace(0, 2 * np.pi, num_points, endpoint=False)
     X, Y = np.meshgrid(x, y, indexing="ij")
 
-    dx = dy = x[1] - x[0]
+    dx = x[1] - x[0]
 
     def get_diff(dim):
 
@@ -178,7 +178,7 @@ def test_compact_differences_diff_apply_2d_nonperiodic():
     x = y = np.linspace(0, 2 * np.pi, num_points)
     X, Y = np.meshgrid(x, y, indexing="ij")
 
-    dx = dy = x[1] - x[0]
+    dx = x[1] - x[0]
 
     def get_diff(dim):
 
@@ -448,7 +448,7 @@ def test_one_sided_compact_second_derivative():
     expected = -np.sin(x)
 
     d_dx = Diff(0, dx, scheme=scheme, periodic=False)
-    d2_dx2 = d_dx ** 2
+    d2_dx2 = d_dx**2
     actual = d2_dx2(f)
 
     np.testing.assert_allclose(actual, expected, atol=1e-4)
@@ -637,7 +637,10 @@ def test_nonuniform_compact_matrix_matches_call_3d(dim):
     X = np.meshgrid(*xs, indexing="ij")
     f = np.sin(X[0] + 2 * X[1] + X[2])
 
-    for d in (Diff(dim, xs[dim], compact=3, acc=4), Diff(dim, xs[dim], compact=3, acc=4) ** 2):
+    for d in (
+        Diff(dim, xs[dim], compact=3, acc=4),
+        Diff(dim, xs[dim], compact=3, acc=4) ** 2,
+    ):
         expected = d(f)
         actual = d.matrix(f.shape).dot(f.reshape(-1)).reshape(f.shape)
         np.testing.assert_allclose(actual, expected, atol=1e-9 * np.abs(expected).max())

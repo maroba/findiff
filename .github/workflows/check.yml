@@ -4,20 +4,45 @@ on:
   push:
     branches: [main, master]
   pull_request:
+  schedule:
+    # Every Monday morning, so that a new release of NumPy, SciPy or SymPy
+    # that breaks something is noticed without waiting for the next push.
+    - cron: '17 4 * * 1'
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: test-${{ github.head_ref }}
-  cancel-in-progress: true
+  # One group per branch or pull request: a new push to a pull request
+  # cancels the superseded run, runs on master always complete.
+  group: checks-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHONUNBUFFERED: "1"
   FORCE_COLOR: "1"
 
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Check formatting and lint rules
+        run: |
+          python -m pip install --upgrade pip tox
+          tox run -e fmt,lint
+
   build:
     runs-on: ${{ matrix.os }}
     strategy:
+      # A failure on one platform does not stop the others, so it is visible
+      # whether a problem is specific to a platform or a Python version.
+      fail-fast: false
       matrix:
         python-version: [ '3.11', '3.12', '3.13', '3.14', '3.15' ]
         os: [ ubuntu-latest, windows-latest, macos-latest ]
@@ -28,6 +53,8 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -49,6 +76,7 @@ jobs:
   older-pythons:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - python-version: '3.9'
@@ -61,6 +89,8 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
@@ -70,7 +100,32 @@ jobs:
       - name: Show installed packages
         run: pip freeze
       - name: Test with pytest
-        run: pytest --showlocals
+        # Old releases of the dependencies warn about things that newer
+        # ones have settled, so warnings are not errors here.
+        run: pytest --showlocals -W default
+
+  # The oldest versions of the dependencies that pyproject.toml allows, on
+  # the oldest supported Python.
+  minimum-versions:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.9'
+      - name: Install the package with the lowest allowed dependencies
+        run: |
+          python -m pip install --upgrade pip uv
+          uv pip install --system --resolution lowest-direct .
+          python -m pip install pytest
+      - name: Show installed packages
+        run: pip freeze
+      - name: Test with pytest
+        # Not from the source directory, so that the installed package is used.
+        run: |
+          mv findiff findiff-source
+          pytest --showlocals -W default
 
   # The tests of the JAX backend are skipped unless JAX is installed.
   jax-backend:
@@ -81,12 +136,68 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install pytest matplotlib jax
       - name: Install package
         run: pip install -e .
+      - name: Show installed packages
+        run: pip freeze
+      - name: Test with pytest
+        run: pytest --showlocals
+
+  # What users get from PyPI: the tests run against the installed wheel
+  # instead of the source directory.
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Build and test the package
+        uses: ./.github/actions/build-and-test
+
+  # The type hints as a user of the package sees them.
+  typing:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install package and mypy
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install . mypy
+      - name: Check a script that uses the public interface
+        run: |
+          cp tests/typecheck/usage.py "$RUNNER_TEMP/usage.py"
+          cd "$RUNNER_TEMP"
+          mypy --strict --warn-unused-ignores usage.py
+
+  # Pre-releases of the dependencies, to learn early about coming changes.
+  # Only on schedule or on request, so that it never blocks a pull request.
+  prereleases:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest matplotlib
+          python -m pip install -e .
+          python -m pip install --upgrade --pre numpy scipy sympy
       - name: Show installed packages
         run: pip freeze
       - name: Test with pytest

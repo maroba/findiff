@@ -44,10 +44,15 @@ def test_centered_boundary_wave_equation_is_stable_and_accurate(acc):
         u0 = np.sin(np.pi * x) + 0.4 * np.sin(2 * np.pi * x)
         t = np.linspace(0, 0.5, 2001)
         u = TimeDependentPDE(
-            Diff(0, x[1] - x[0], acc=acc, boundary="centered") ** 2, u0, bc, t,
+            Diff(0, x[1] - x[0], acc=acc, boundary="centered") ** 2,
+            u0,
+            bc,
+            t,
             v0=np.zeros(n),
         ).solve(method="rk4")
-        exact = np.sin(np.pi * x) * np.cos(np.pi * 0.5) + 0.4 * np.sin(2 * np.pi * x) * np.cos(np.pi)
+        exact = np.sin(np.pi * x) * np.cos(np.pi * 0.5) + 0.4 * np.sin(
+            2 * np.pi * x
+        ) * np.cos(np.pi)
         return np.abs(u - exact).max()
 
     e1, e2 = error(41), error(81)
@@ -110,7 +115,9 @@ def _warns(lhs, n, second_order=False):
 def test_stability_warning():
     n, dx = 101, 0.01
     custom = Diff(0, dx)
-    custom.set_scheme(CompactScheme(2, {-1: 2 / 11, 0: 1, 1: 2 / 11}, [-2, -1, 0, 1, 2]))
+    custom.set_scheme(
+        CompactScheme(2, {-1: 2 / 11, 0: 1, 1: 2 / 11}, [-2, -1, 0, 1, 2])
+    )
     custom._order = 2
 
     # unstable
@@ -122,7 +129,9 @@ def test_stability_warning():
     assert not _warns(Diff(0, dx, acc=4) ** 2, n)
     assert not _warns(Diff(0, dx) ** 2, n, second_order=True)
     assert not _warns(Diff(0, dx, acc=6, boundary="centered") ** 2, n)
-    assert not _warns(Diff(0, dx, acc=8, boundary="centered") ** 2, n, second_order=True)
+    assert not _warns(
+        Diff(0, dx, acc=8, boundary="centered") ** 2, n, second_order=True
+    )
     assert not _warns(Diff(0, dx, acc=6, periodic=True) ** 2, n)
     assert not _warns(Diff(0, dx, compact=3, acc=4) ** 2, n, second_order=True)
     assert not _warns(Diff(0, _chebyshev(n), acc=4) ** 2, n, second_order=True)

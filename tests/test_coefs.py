@@ -3,8 +3,7 @@ import pytest
 from sympy import Rational
 
 from findiff import coefficients
-from findiff.coefs import calc_coefs, vandermonde_matrix
-from findiff.coefs import coefficients_non_uni
+from findiff.coefs import calc_coefs, coefficients_non_uni, vandermonde_matrix
 
 
 @pytest.mark.parametrize("analytic_inv", [True, False])

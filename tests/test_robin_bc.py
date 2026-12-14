@@ -13,14 +13,12 @@ Covers:
 """
 
 import numpy as np
-import pytest
 from numpy.testing import assert_array_almost_equal
 
-from findiff import Diff, PDE, BoundaryConditions, Identity
+from findiff import PDE, BoundaryConditions, Diff, Identity
 
 
 class TestRobin1D:
-
     def test_robin_1d_linear_solution(self):
         """u'' = 0 on [0,1], u(0) = 1, u(1) + u'(1) = 3 → u = x + 1."""
         n = 101
@@ -66,7 +64,7 @@ class TestRobin1D:
         L = Diff(0, dx) ** 2
 
         bc = BoundaryConditions(x.shape)
-        bc[0] = (1, Diff(0, dx), 1, 2)    # u + u' = 2
+        bc[0] = (1, Diff(0, dx), 1, 2)  # u + u' = 2
         bc[-1] = (1, Diff(0, dx), -1, 1)  # u - u' = 1
 
         pde = PDE(L, np.zeros_like(x), bc)
@@ -154,7 +152,6 @@ class TestRobin1D:
 
 
 class TestRobin2D:
-
     def test_robin_2d_one_edge(self):
         """2D Laplacian with Robin BC on one edge.
 
@@ -188,7 +185,7 @@ class TestRobin2D:
         X, Y = np.meshgrid(x, y, indexing="ij")
 
         L = Diff(0, dx) ** 2 + Diff(1, dy) ** 2
-        expected = X ** 2 + Y + 1
+        expected = X**2 + Y + 1
         f = 2 * np.ones_like(X)
 
         # Robin at x=1: 1*u + 0.5*∂u/∂x = u + 0.5*2x
@@ -254,7 +251,6 @@ class TestRobin2D:
 
 
 class TestRobinMixed:
-
     def test_robin_and_dirichlet(self):
         """Robin on one end, Dirichlet on the other.
 
@@ -267,8 +263,8 @@ class TestRobinMixed:
         L = Diff(0, dx) ** 2
 
         bc = BoundaryConditions(x.shape)
-        bc[0] = 0                              # Dirichlet
-        bc[-1] = (3, Diff(0, dx), 1, 7)        # Robin: 3u + u' = 7
+        bc[0] = 0  # Dirichlet
+        bc[-1] = (3, Diff(0, dx), 1, 7)  # Robin: 3u + u' = 7
 
         pde = PDE(L, np.zeros_like(x), bc)
         u = pde.solve()
@@ -288,8 +284,8 @@ class TestRobinMixed:
         L = Diff(0, dx) ** 2
 
         bc = BoundaryConditions(x.shape)
-        bc[0] = Diff(0, dx), 1                  # Neumann: u' = 1
-        bc[-1] = (1, Diff(0, dx), 1, 3)         # Robin: u + u' = 3
+        bc[0] = Diff(0, dx), 1  # Neumann: u' = 1
+        bc[-1] = (1, Diff(0, dx), 1, 3)  # Robin: u + u' = 3
 
         pde = PDE(L, np.zeros_like(x), bc)
         u = pde.solve()

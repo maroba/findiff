@@ -14,10 +14,12 @@ description = "A Python package for finite difference derivatives in any number 
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
+# The lower bounds are the oldest releases for Python 3.9; the CI job
+# "minimum-versions" runs the tests with exactly these versions.
 dependencies = [
-    "numpy",
-    "scipy",
-    "sympy"
+    "numpy>=1.19.3",
+    "scipy>=1.5.4",
+    "sympy>=1.6",
 ]
 dynamic = ["version"]
 
@@ -61,6 +63,11 @@ addopts = [
     "-m", "not benchmark"
 ]
 testpaths = "tests"
+# Warnings are errors, so that deprecations in NumPy, SciPy and SymPy are
+# noticed before the deprecated behavior is removed.
+filterwarnings = [
+    "error",
+]
 markers = [
     "functional: Functional tests for stuff that the user would do",
     "one_dimensional: Tests in 1D",
@@ -110,7 +117,7 @@ deps = [
     "-r docs/requirements.txt",
 ]
 commands = [
-    ["sphinx-build", "-M", "html", "docs/source", "docs/build/"],
+    ["sphinx-build", "-M", "html", "docs/source", "docs/build/", "-W", "--keep-going"],
 ]
 
 [tool.tox.env.doctest]
@@ -122,10 +129,12 @@ commands = [
     ["sphinx-build", "-M", "doctest", "docs/source", "docs/build/"],
 ]
 
+# The version of ruff is pinned, because its formatting and its rules change
+# between releases; the CI runs these two environments.
 [tool.tox.env.fmt]
 package = "skip"
 deps = [
-    "ruff",
+    "ruff==0.16.9",
 ]
 commands = [
     ["ruff", "format", "--check", { replace = "posargs", default = ["."], extend = true }],
@@ -134,7 +143,7 @@ commands = [
 [tool.tox.env.lint]
 package = "skip"
 deps = [
-    "ruff",
+    "ruff==0.16.9",
 ]
 commands = [
     ["ruff", "check", "--no-fix", { replace = "posargs", default = ["."], extend = true }],
@@ -142,11 +151,19 @@ commands = [
 
 [tool.ruff]
 line-length = 88
-lint.extend-select = [
+# The rules are listed explicitly, so that a new release of ruff with other
+# default rules does not change what is checked.
+lint.select = [
+    "E4", "E7", "E9", # pycodestyle: imports, statements, syntax errors
+    "F", # pyflakes
     "B", # flake8-bugbear
     "I", # isort
     "UP", # pyupgrade
 ]
+lint.ignore = [
+    "UP031", # printf-style formatting is used for messages throughout
+]
 extend-exclude = [
-    "docs/source/**/*.ipynb",
+    "*.ipynb",
+    "*.md",
 ]

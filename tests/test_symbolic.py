@@ -1,11 +1,10 @@
 import pytest
-from sympy import IndexedBase, Symbol, symbols, latex
+from sympy import IndexedBase, Symbol, latex, symbols
 
-from findiff.symbolic import SymbolicMesh, SymbolicDiff
+from findiff.symbolic import SymbolicDiff, SymbolicMesh
 
 
 class TestSymbolicMesh:
-
     def assertEqual(self, first, second):
         assert first == second
 
@@ -60,7 +59,6 @@ class TestSymbolicMesh:
 
 
 class TestDiff:
-
     def assertEqual(self, first, second):
         assert first == second
 
@@ -100,7 +98,7 @@ class TestDiff:
 
 def test_non_equidistant_spacing_raises():
     mesh = SymbolicMesh("x", equidistant=False)
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="does not have spacing"):
         _ = mesh.spacing
 
 

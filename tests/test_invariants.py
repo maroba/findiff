@@ -62,7 +62,9 @@ def test_matrix_agrees_with_applying_the_operator(seed):
     applied = d(f)
     by_matrix = (d.matrix(shape) @ f.reshape(-1)).reshape(shape)
 
-    np.testing.assert_allclose(by_matrix, applied, atol=1e-9 * scale_of(applied), rtol=1e-9)
+    np.testing.assert_allclose(
+        by_matrix, applied, atol=1e-9 * scale_of(applied), rtol=1e-9
+    )
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -77,7 +79,9 @@ def test_operators_are_linear_and_do_not_modify_their_input(seed):
     separate = a * d(f) + b * d(g)
 
     np.testing.assert_array_equal(f, f_before)
-    np.testing.assert_allclose(combined, separate, atol=1e-9 * scale_of(separate), rtol=1e-9)
+    np.testing.assert_allclose(
+        combined, separate, atol=1e-9 * scale_of(separate), rtol=1e-9
+    )
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -89,7 +93,9 @@ def test_complex_arrays_are_differentiated_componentwise(seed):
     result = d(f + 1j * g)
 
     expected = d(f) + 1j * d(g)
-    np.testing.assert_allclose(result, expected, atol=1e-9 * scale_of(expected), rtol=1e-9)
+    np.testing.assert_allclose(
+        result, expected, atol=1e-9 * scale_of(expected), rtol=1e-9
+    )
 
 
 @pytest.mark.parametrize("seed", SEEDS)
@@ -135,7 +141,9 @@ def test_polynomials_are_differentiated_exactly_at_every_point(order, acc, grid)
 
 @pytest.mark.parametrize("order", [1, 2, 3])
 @pytest.mark.parametrize("acc", [2, 4, 6])
-@pytest.mark.parametrize("kwargs", [{}, {"periodic": True}], ids=["one-sided", "periodic"])
+@pytest.mark.parametrize(
+    "kwargs", [{}, {"periodic": True}], ids=["one-sided", "periodic"]
+)
 def test_error_decreases_with_the_requested_order(order, acc, kwargs):
     """Halving the grid spacing must reduce the maximum error, including the
     points at the boundary, by about 2**acc."""
@@ -158,8 +166,12 @@ def test_partial_derivatives_along_different_axes_commute(seed):
     shape = random_shape(rng, 3, 12)
     a, b = rng.choice(3, size=2, replace=False)
     acc_a, acc_b = (int(v) for v in rng.choice([2, 4, 6], size=2))
-    d_a = Diff(int(a), float(rng.uniform(0.1, 0.5)), acc=acc_a) ** int(rng.integers(1, 3))
-    d_b = Diff(int(b), float(rng.uniform(0.1, 0.5)), acc=acc_b) ** int(rng.integers(1, 3))
+    d_a = Diff(int(a), float(rng.uniform(0.1, 0.5)), acc=acc_a) ** int(
+        rng.integers(1, 3)
+    )
+    d_b = Diff(int(b), float(rng.uniform(0.1, 0.5)), acc=acc_b) ** int(
+        rng.integers(1, 3)
+    )
     f = rng.standard_normal(shape)
 
     ab, ba = (d_a * d_b)(f), (d_b * d_a)(f)
@@ -173,22 +185,30 @@ def test_periodic_operators_commute_with_shifts(seed):
     rng = np.random.default_rng(seed)
     shape = random_shape(rng, 2, 12)
     axis = int(rng.integers(2))
-    d = Diff(axis, 0.1, acc=int(rng.choice([2, 4, 6])), periodic=True) ** int(rng.integers(1, 4))
+    d = Diff(axis, 0.1, acc=int(rng.choice([2, 4, 6])), periodic=True) ** int(
+        rng.integers(1, 4)
+    )
     f = rng.standard_normal(shape)
     shift = int(rng.integers(1, shape[axis]))
 
     shifted_first = d(np.roll(f, shift, axis=axis))
     shifted_last = np.roll(d(f), shift, axis=axis)
 
-    np.testing.assert_allclose(shifted_first, shifted_last, atol=1e-9 * scale_of(shifted_last))
+    np.testing.assert_allclose(
+        shifted_first, shifted_last, atol=1e-9 * scale_of(shifted_last)
+    )
     # Summation by parts on a periodic grid: the derivative has zero mean.
-    np.testing.assert_allclose(d(f).sum(axis=axis), 0, atol=1e-8 * scale_of(shifted_last))
+    np.testing.assert_allclose(
+        d(f).sum(axis=axis), 0, atol=1e-8 * scale_of(shifted_last)
+    )
 
 
 def random_expression(rng, shape, depth=0):
     """Builds a random operator expression together with a reference
     implementation that only uses the elementary derivatives."""
-    kind = rng.choice(["diff", "sum", "product", "scaled", "field", "negated", "shifted"])
+    kind = rng.choice(
+        ["diff", "sum", "product", "scaled", "field", "negated", "shifted"]
+    )
     if depth >= 3 or kind == "diff":
         d, _, _ = random_diff(rng, len(shape), shape)
         return d, d
@@ -223,8 +243,10 @@ def test_expressions_agree_with_their_parts_and_their_matrix(seed):
 
     np.testing.assert_allclose(expr(f), expected, atol=1e-8 * scale, rtol=1e-8)
     np.testing.assert_allclose(
-        (expr.matrix(shape) @ f.reshape(-1)).reshape(shape), expected,
-        atol=1e-8 * scale, rtol=1e-8,
+        (expr.matrix(shape) @ f.reshape(-1)).reshape(shape),
+        expected,
+        atol=1e-8 * scale,
+        rtol=1e-8,
     )
 
 
@@ -247,7 +269,11 @@ def test_pde_solution_satisfies_equation_and_boundary_conditions(seed):
             key = tuple(key)
             face_shape = np.empty(shape)[key].shape
             values = rng.standard_normal(face_shape)
-            kind = rng.choice(["dirichlet", "neumann", "robin"]) if end == -1 else "dirichlet"
+            kind = (
+                rng.choice(["dirichlet", "neumann", "robin"])
+                if end == -1
+                else "dirichlet"
+            )
             d_n = Diff(axis, float(spacings[axis]), acc=acc)
             if kind == "dirichlet":
                 bc[key] = values

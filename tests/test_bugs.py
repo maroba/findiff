@@ -8,7 +8,6 @@ from findiff import FinDiff
 pytestmark = pytest.mark.filterwarnings(
     "ignore:FinDiff is deprecated:DeprecationWarning"
 )
-from findiff.coefs import coefficients_non_uni
 
 
 def test_findiff_should_raise_exception_when_applied_to_unevaluated_function():
@@ -21,7 +20,7 @@ def test_findiff_should_raise_exception_when_applied_to_unevaluated_function():
 
 
 def test_matrix_representation_doesnt_work_for_order_greater_2_issue_24():
-    x = np.zeros((10))
+    x = np.zeros(10)
     d3_dx3 = FinDiff((0, 1, 3))
     mat = d3_dx3.matrix(x.shape)
 
@@ -150,7 +149,6 @@ def assert_dict_almost_equal(first, second):
 
 
 class TestIssue90:
-
     def test_reproduce_issue90(self):
 
         x = np.array([0.0, 1.0, 1.5, 3.5, 4.0, 6.0])

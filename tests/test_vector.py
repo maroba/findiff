@@ -2,11 +2,10 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
 
-from findiff import Gradient, Divergence, Curl, Laplacian
+from findiff import Curl, Divergence, Gradient, Laplacian
 
 
 class TestGradient:
-
     def test_3d_gradient_on_scalar_func(self):
         axes, h, [X, Y, Z] = init_mesh(3, (50, 50, 50))
         f = np.sin(X) * np.sin(Y) * np.sin(Z)
@@ -60,7 +59,6 @@ class TestGradient:
 
 
 class TestDivergence:
-
     def test_3d_divergence_on_vector_func(self):
         axes, h, [X, Y, Z] = init_mesh(3, (50, 50, 50))
         f = np.array([np.sin(X) * np.sin(Y) * np.sin(Z)] * 3)
@@ -85,7 +83,6 @@ class TestDivergence:
 
 
 class TestCurl:
-
     def test_curl_on_3d_vector_func(self):
         axes, h, [X, Y, Z] = init_mesh(3, (50, 50, 50))
         f = np.array([np.sin(X) * np.sin(Y) * np.sin(Z)] * 3)
@@ -174,7 +171,6 @@ class TestCurl:
 
 
 class TestLaplacianNonUniform:
-
     def test_2d_non_uniform(self):
         axes, h, [X, Y] = init_mesh(2, (50, 50))
         f = np.sin(X) * np.sin(Y)
@@ -212,7 +208,9 @@ class TestLaplacianNonUniform:
             result_nonuniform[interior], expected[interior], decimal=3
         )
         err_uniform = np.max(np.abs(result_uniform[interior] - expected[interior]))
-        err_nonuniform = np.max(np.abs(result_nonuniform[interior] - expected[interior]))
+        err_nonuniform = np.max(
+            np.abs(result_nonuniform[interior] - expected[interior])
+        )
         assert err_nonuniform <= err_uniform
 
     def test_h_and_coords_raises(self):
@@ -229,7 +227,6 @@ def init_mesh(ndims, npoints):
 
 
 class TestVectorOperatorArguments:
-
     def make_3d(self):
         axes = [np.linspace(0, 1, n) for n in (11, 12, 13)]
         h = [a[1] - a[0] for a in axes]
@@ -291,7 +288,9 @@ class TestVectorOperatorArguments:
         np.testing.assert_allclose(result[2], 2, atol=1e-8)
         np.testing.assert_allclose(result[:2], 0, atol=1e-8)
 
-    @pytest.mark.parametrize("shape", [(3, 11, 12), (2, 11, 12, 13), (4, 11, 12, 13), (11, 12, 13)])
+    @pytest.mark.parametrize(
+        "shape", [(3, 11, 12), (2, 11, 12, 13), (4, 11, 12, 13), (11, 12, 13)]
+    )
     def test_divergence_rejects_fields_of_wrong_shape(self, shape):
         axes, h, X, Y, Z = self.make_3d()
         with pytest.raises(ValueError, match="vector functions of the same dimension"):
