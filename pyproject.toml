@@ -142,11 +142,16 @@ commands = [
 
 [tool.ruff]
 line-length = 88
-lint.extend-select = [
+# The rules are listed explicitly, so that a new release of ruff with other
+# default rules does not change what is checked.
+lint.select = [
+    "E4", "E7", "E9", # pycodestyle: imports, statements, syntax errors
+    "F", # pyflakes
     "B", # flake8-bugbear
     "I", # isort
     "UP", # pyupgrade
 ]
 extend-exclude = [
-    "docs/source/**/*.ipynb",
+    "*.ipynb",
+    "*.md",
 ]
