@@ -1,4 +1,5 @@
-from plt_grids_with_stencils import *
+import matplotlib.pyplot as plt
+from plt_grids_with_stencils import plot_axes
 
 from findiff import FinDiff
 

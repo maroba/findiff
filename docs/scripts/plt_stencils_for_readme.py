@@ -1,5 +1,5 @@
 import matplotlib.pyplot as plt
-from plt_grids_with_stencils import *
+from plt_grids_with_stencils import plot_axes
 
 plt.rcParams.update({"font.size": 20, "mathtext.fontset": "cm"})
 

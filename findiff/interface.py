@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import numbers
-from typing import TYPE_CHECKING, Union
+from typing import TYPE_CHECKING
 
 import numpy as np
 
@@ -19,7 +19,7 @@ class Diff(_Diff):
     def __init__(
         self,
         axis: int = 0,
-        grid: Union[float, ArrayLike, GridAxis, None] = None,
+        grid: float | ArrayLike | GridAxis | None = None,
         periodic: bool = False,
         acc: int = _Diff.DEFAULT_ACC,
         scheme: CompactScheme | None = None,

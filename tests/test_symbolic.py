@@ -98,7 +98,7 @@ class TestDiff:
 
 def test_non_equidistant_spacing_raises():
     mesh = SymbolicMesh("x", equidistant=False)
-    with pytest.raises(Exception):
+    with pytest.raises(Exception, match="does not have spacing"):
         _ = mesh.spacing
 
 

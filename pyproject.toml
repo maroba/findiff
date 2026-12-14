@@ -151,6 +151,9 @@ lint.select = [
     "I", # isort
     "UP", # pyupgrade
 ]
+lint.ignore = [
+    "UP031", # printf-style formatting is used for messages throughout
+]
 extend-exclude = [
     "*.ipynb",
     "*.md",

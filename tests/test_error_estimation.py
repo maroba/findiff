@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from findiff import Diff, ErrorEstimate
+from findiff import Diff, ErrorEstimate, GridSizeError
 
 
 class TestEstimateError1D:
@@ -315,7 +315,7 @@ class TestEstimateErrorCompositeExpressions:
         d_dx = Diff(0, self.dx, acc=2)
         too_small = np.zeros(4)  # fits the stencils of acc=2 but not those of acc=4
 
-        with pytest.raises(Exception):
+        with pytest.raises(GridSizeError):
             d_dx.estimate_error(too_small)
 
         assert d_dx.acc == 2

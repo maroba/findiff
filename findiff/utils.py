@@ -97,7 +97,7 @@ def create_band_diagonal(size, offsets, band_values, mtype="csr"):
         )
     # Create the diagonal values for each band
     diagonals = []
-    for offset, value in zip(offsets, band_values):
+    for value in band_values:
         diag = np.full(size, value)
         diagonals.append(diag)
     # Build the band-diagonal matrix

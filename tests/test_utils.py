@@ -1,5 +1,13 @@
+import numpy as np
+
 from findiff import Diff
-from findiff.utils import *
+from findiff.utils import (
+    all_index_tuples_as_list,
+    extend_to_ND,
+    interior_mask_as_ndarray,
+    to_index_tuple,
+    to_long_index,
+)
 
 
 class TestUtils:

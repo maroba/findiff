@@ -55,7 +55,7 @@ class PDE:
         return "PDE(%s, grid shape %r)" % (self.lhs, tuple(self.bcs.shape))
 
     def solve(
-        self, solver: Union[str, Callable, None] = None, **solver_options: Any
+        self, solver: str | Callable | None = None, **solver_options: Any
     ) -> np.ndarray:
         """
         Solves the PDE.

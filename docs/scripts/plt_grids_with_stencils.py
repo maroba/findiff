@@ -49,7 +49,7 @@ def plot_axes(
     ax,
     stencil,
     coeffs,
-    grid_kernel=[-1, 0, 1],
+    grid_kernel=(-1, 0, 1),
     with_coefs=True,
     with_offsets=True,
     markersize=30,

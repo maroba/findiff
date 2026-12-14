@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numbers
 import warnings
-from typing import TYPE_CHECKING, Any, Callable, Union
+from typing import TYPE_CHECKING, Any, Callable
 
 import numpy as np
 from scipy import sparse
@@ -295,19 +295,19 @@ class _ImplicitStepper:
 
     def _build_system(self, dt):
         N = self._L_mat.shape[0]
-        I = sparse.eye(N, format="csr")
+        eye = sparse.eye(N, format="csr")
 
         # LHS: I - theta*dt*L, with BC rows replaced
-        A = I - self.theta * dt * self._L_mat
+        A = eye - self.theta * dt * self._L_mat
         self._A = _inject_bc_rows(A, self.bcs.lhs, self._bc_rows)
         self._lu = None
         self._preconditioner = None
 
         # RHS matrix: I + (1-theta)*dt*L
         if self.theta < 1.0:
-            self._B = I + (1.0 - self.theta) * dt * self._L_mat
+            self._B = eye + (1.0 - self.theta) * dt * self._L_mat
         else:
-            self._B = I
+            self._B = eye
 
     def _solve_linear_system(self, A, b):
         if self.solver is None or self.solver == "direct":
@@ -480,10 +480,10 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
     def _build_system(self, dt):
         L = self._L_mat
         N = L.shape[0]
-        I = sparse.eye(N, format="csr")
+        eye = sparse.eye(N, format="csr")
         th = self.theta
 
-        A = sparse.bmat([[I, -th * dt * I], [-th * dt * L, I]], format="csr")
+        A = sparse.bmat([[eye, -th * dt * eye], [-th * dt * L, eye]], format="csr")
         bc_lhs = sparse.block_diag(
             [sparse.csr_matrix(self.bcs.lhs), sparse.csr_matrix((N, N))],
             format="csr",
@@ -492,7 +492,7 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
         self._lu = None
         self._preconditioner = None
         self._B = sparse.bmat(
-            [[I, (1 - th) * dt * I], [(1 - th) * dt * L, I]], format="csr"
+            [[eye, (1 - th) * dt * eye], [(1 - th) * dt * L, eye]], format="csr"
         )
 
 
@@ -813,7 +813,7 @@ class TimeDependentPDE:
         u0: ArrayLike,
         bcs: BoundaryConditions,
         t: ArrayLike,
-        source: Union[ArrayLike, Callable, None] = None,
+        source: ArrayLike | Callable | None = None,
         v0: ArrayLike | None = None,
     ) -> None:
         self.lhs = lhs
@@ -839,11 +839,11 @@ class TimeDependentPDE:
     def solve(
         self,
         method: str = "crank-nicolson",
-        solver: Union[str, Callable, None] = None,
+        solver: str | Callable | None = None,
         store_every: int | None = None,
         callback: Callable | None = None,
         **solver_options: Any,
-    ) -> Union[np.ndarray, MOLSolution]:
+    ) -> np.ndarray | MOLSolution:
         """Advance the solution in time.
 
         Parameters

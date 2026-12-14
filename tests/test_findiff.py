@@ -453,7 +453,7 @@ class TestFinDiffNonUniform:
 
     def test_accepts_not_more_than_three_args(self):
         x = np.linspace(0, 1, 10)
-        with pytest.raises(Exception):
+        with pytest.raises(ValueError):
             FinDiff(0, x, 2, 3)
 
     def test_matrix_1d_nonuni(self):

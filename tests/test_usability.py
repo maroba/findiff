@@ -638,7 +638,7 @@ class TestPackaging:
     def test_symbolic_names_are_listed(self):
         assert {"SymbolicDiff", "SymbolicMesh", "Diff"} <= set(dir(findiff))
         with pytest.raises(AttributeError, match="has no attribute 'does_not_exist'"):
-            findiff.does_not_exist
+            _ = findiff.does_not_exist
 
     def test_package_is_marked_as_typed(self):
         assert (Path(findiff.__file__).parent / "py.typed").exists()

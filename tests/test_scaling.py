@@ -44,7 +44,7 @@ class TestScaling:
         for nx, ny in zip(nx_list, ny_list):
             x = np.linspace(0, Lx, nx)
             y = np.linspace(0, Ly, ny)
-            dx, dy = x[1] - x[0], y[1] - y[0]
+            dx = x[1] - x[0]
             X, Y = np.meshgrid(x, y, indexing="ij")
             f = np.sin(X) * np.sin(Y)
             d_dx = FinDiff(0, dx)

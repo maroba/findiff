@@ -89,7 +89,7 @@ class TestNumpyRegression:
     def test_diff_2d(self):
         x = np.linspace(0, 2 * np.pi, 50)
         y = np.linspace(0, 2 * np.pi, 50)
-        dx, dy = x[1] - x[0], y[1] - y[0]
+        dx = x[1] - x[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
         f = np.sin(X) * np.cos(Y)
         result = Diff(0, dx)(f)
@@ -253,7 +253,7 @@ class TestJAXBackend:
     def test_diff_2d(self):
         x = np.linspace(0, 2 * np.pi, 50)
         y = np.linspace(0, 2 * np.pi, 50)
-        dx, dy = x[1] - x[0], y[1] - y[0]
+        dx = x[1] - x[0]
         X, Y = np.meshgrid(x, y, indexing="ij")
         f = self.jnp.array(np.sin(X) * np.cos(Y))
         result = Diff(0, dx)(f)

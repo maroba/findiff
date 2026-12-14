@@ -2,7 +2,7 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 
 
-def plot_stencil(ax, grid, stencil, labels, stubs=[-0.5, 0.5], coefs=None, no_x=False):
+def plot_stencil(ax, grid, stencil, labels, stubs=(-0.5, 0.5), coefs=None, no_x=False):
 
     markersize = 16
     downshift = -0.01

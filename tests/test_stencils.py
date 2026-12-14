@@ -2,11 +2,11 @@ import numpy as np
 import pytest
 
 from findiff import FinDiff, Identity
+from findiff.stencils import Stencil
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore:FinDiff is deprecated:DeprecationWarning"
 )
-from findiff.stencils import Stencil
 
 
 class TestStencilOperations:
@@ -121,11 +121,11 @@ class TestStencilOperations:
         offsets = [(-1, 0), (0, 0), (1, 0), (0, 1), (0, -1)]
         stencil = Stencil(offsets, {(2, 0): 1, (0, 2): 1}, spacings=(dx, dy))
         at = (0, 1)
-        with pytest.raises(Exception):
+        with pytest.raises(IndexError):
             stencil(f, at)
 
         at = (3, 20)
-        with pytest.raises(Exception):
+        with pytest.raises(IndexError):
             stencil(f, at)
 
     def test_apply_mixed_deriv(self):
@@ -216,7 +216,7 @@ class TestStencilSliceBugs:
 
         # Create a simple 3D grid
         grid_shape = (3, 3, 3)
-        x = y = z = np.linspace(0, 1, 3)
+        x = np.linspace(0, 1, 3)
 
         # Create a level set that varies linearly along x-axis
         level_set = np.zeros(grid_shape)
@@ -264,7 +264,7 @@ class TestStencilSliceBugs:
         """Test that explicit slice bounds work as expected (user's workaround)."""
         # Create a simple 3D grid
         grid_shape = (3, 3, 3)
-        x = y = z = np.linspace(0, 1, 3)
+        x = np.linspace(0, 1, 3)
 
         # Create a level set that varies linearly along x-axis
         level_set = np.zeros(grid_shape)

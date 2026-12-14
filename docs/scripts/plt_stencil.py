@@ -1,3 +1,5 @@
+from itertools import product
+
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.patches import Circle
@@ -51,7 +53,6 @@ def get_range(stc, axis):
 
 # stc = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)]
 
-from itertools import product
 
 stc = list(product([-2, -1, 0, 1, 2], repeat=2))
 

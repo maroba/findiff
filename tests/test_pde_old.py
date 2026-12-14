@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from findiff import *
+from findiff import PDE, BoundaryConditions, Coef, FinDiff, Identity
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore:FinDiff is deprecated:DeprecationWarning"
@@ -311,7 +311,7 @@ class TestPDE:
         bc[:, 0] = expected
         bc[:, -1] = expected
 
-        pde = PDE(L, f, bc)
+        pde = PDE(L, f, bc)  # noqa: F821  (this test is skipped and unfinished)
         actual = pde.solve()
         np.testing.assert_array_almost_equal(expected, actual, decimal=4)
 

@@ -9,32 +9,32 @@ from findiff.operators import Add, FieldOperator, Mul, ScalarOperator
 def test_applying_identity():
 
     f = np.array([1, 2, 3])
-    I = Identity()
+    identity = Identity()
 
-    assert np.array_equal(I(f), f)
+    assert np.array_equal(identity(f), f)
 
 
 def test_add_identities():
 
     f = np.array([1, 2, 3])
-    I = Identity()
+    identity = Identity()
 
-    assert np.array_equal((I + I + I)(f), 3 * f)
+    assert np.array_equal((identity + identity + identity)(f), 3 * f)
 
 
 def test_add_scalar_to_identity():
 
     f = np.array([1, 2, 3])
-    I = Identity()
+    identity = Identity()
 
-    Ip1 = I + 2
+    Ip1 = identity + 2
 
     assert isinstance(Ip1, Add)
     assert isinstance(Ip1.left, Identity)
     assert isinstance(Ip1.right, FieldOperator)
     assert np.array_equal(Ip1(f), 3 * f)
 
-    Ip1 = 2 + I
+    Ip1 = 2 + identity
 
     assert isinstance(Ip1, Add)
     assert isinstance(Ip1.left, Identity)

@@ -144,7 +144,7 @@ def test_compact_differences_diff_apply_2d():
     x = y = np.linspace(0, 2 * np.pi, num_points, endpoint=False)
     X, Y = np.meshgrid(x, y, indexing="ij")
 
-    dx = dy = x[1] - x[0]
+    dx = x[1] - x[0]
 
     def get_diff(dim):
 
@@ -178,7 +178,7 @@ def test_compact_differences_diff_apply_2d_nonperiodic():
     x = y = np.linspace(0, 2 * np.pi, num_points)
     X, Y = np.meshgrid(x, y, indexing="ij")
 
-    dx = dy = x[1] - x[0]
+    dx = x[1] - x[0]
 
     def get_diff(dim):
 

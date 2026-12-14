@@ -3,7 +3,7 @@ from __future__ import annotations
 import math
 from collections.abc import Sequence
 from itertools import product
-from typing import TYPE_CHECKING, Any, Union
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
@@ -50,7 +50,7 @@ class StencilSet:
     def __repr__(self):
         return str(self.data)
 
-    def apply(self, u: ArrayLike, idx0: Union[int, Sequence[int]]) -> Any:
+    def apply(self, u: ArrayLike, idx0: int | Sequence[int]) -> Any:
         """Applies the stencil to a point in an equidistant grid.
 
         :param u: ndarray
@@ -189,7 +189,7 @@ class Stencil:
         self,
         offsets: Sequence,
         partials: dict,
-        spacings: Union[float, Sequence[float], None] = None,
+        spacings: float | Sequence[float] | None = None,
     ) -> None:
 
         self.partials = partials
