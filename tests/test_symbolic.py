@@ -5,7 +5,6 @@ from findiff.symbolic import SymbolicMesh, SymbolicDiff
 
 
 class TestSymbolicMesh:
-
     def assertEqual(self, first, second):
         assert first == second
 
@@ -60,7 +59,6 @@ class TestSymbolicMesh:
 
 
 class TestDiff:
-
     def assertEqual(self, first, second):
         assert first == second
 

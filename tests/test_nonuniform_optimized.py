@@ -177,17 +177,17 @@ class TestVectorizedCall:
         y = np.sort(np.random.default_rng(6).uniform(0, 2, 15))
         z = np.sort(np.random.default_rng(7).uniform(0, 2, 15))
         X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
-        f = X ** 3 + Y ** 3 + Z ** 3
+        f = X**3 + Y**3 + Z**3
 
         d_dy = Diff(1, y)
         result = d_dy(f)
-        expected = 3 * Y ** 2
+        expected = 3 * Y**2
         assert_array_almost_equal(result, expected, decimal=1)
 
     def test_integer_input_cast(self):
         """Integer arrays are cast to float before differentiation."""
         x = np.linspace(0, 10, 11)
-        f = (x ** 2).astype(int)
+        f = (x**2).astype(int)
         d_dx = Diff(0, x)
         result = d_dx(f)
         assert result.dtype == np.float64
@@ -195,10 +195,10 @@ class TestVectorizedCall:
     def test_concatenated_nonuniform_grid(self):
         """Works with concatenated grids of different spacing."""
         x = np.r_[np.arange(0, 4, 0.05), np.arange(4, 10, 1)]
-        f = np.exp(-(x ** 2))
+        f = np.exp(-(x**2))
         d_dx = Diff(0, x, acc=4)
         result = d_dx(f)
-        expected = -2 * x * np.exp(-(x ** 2))
+        expected = -2 * x * np.exp(-(x**2))
         assert_array_almost_equal(result, expected, decimal=4)
 
 
@@ -222,7 +222,7 @@ class TestVectorizedMatrix:
         x = np.sort(np.random.default_rng(11).uniform(0, 3, 12))
         y = np.sort(np.random.default_rng(12).uniform(0, 3, 12))
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = X ** 2 + Y ** 2
+        f = X**2 + Y**2
 
         d_dx = Diff(0, x)
         direct = d_dx(f).reshape(-1)
@@ -236,7 +236,7 @@ class TestVectorizedMatrix:
         x = np.sort(np.random.default_rng(13).uniform(0, 4, 10))
         y = np.sort(np.random.default_rng(14).uniform(0, 4, 10))
         X, Y = np.meshgrid(x, y, indexing="ij")
-        f = X ** 2 + Y ** 2
+        f = X**2 + Y**2
 
         laplace = Diff(0, x) ** 2 + Diff(1, y) ** 2
         direct = laplace(f).reshape(-1)
@@ -250,7 +250,7 @@ class TestVectorizedMatrix:
         x = y = z = np.linspace(0, 4, 15)
         X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
         laplace = Diff(0, x) ** 2 + Diff(1, y) ** 2 + Diff(2, z) ** 2
-        u = X ** 2 + Y ** 2 + Z ** 2
+        u = X**2 + Y**2 + Z**2
 
         mat = laplace.matrix(u.shape)
         result = mat.dot(u.reshape(-1))
@@ -262,7 +262,7 @@ class TestVectorizedMatrix:
         y = np.sort(np.random.default_rng(16).uniform(0, 5, 12))
         X, Y = np.meshgrid(x, y, indexing="ij")
         d2_dxdy = Diff(0, x) * Diff(1, y)
-        u = X ** 2 * Y ** 2
+        u = X**2 * Y**2
 
         direct = d2_dxdy(u).reshape(-1)
         mat = d2_dxdy.matrix(u.shape)
@@ -331,7 +331,10 @@ class TestApplyNonuniWeightsEdgeCases:
         yd = np.zeros(20)
         # Calling with an empty slice should not modify yd
         diff._apply_nonuni_weights(
-            yd, y, dim=0, ndims=1,
+            yd,
+            y,
+            dim=0,
+            ndims=1,
             weights=np.empty((0, 3)),
             offsets=np.array([-1, 0, 1]),
             ref_slice=slice(5, 5),
@@ -359,7 +362,7 @@ class TestApplyNonuniWeightsEdgeCases:
     def test_small_grid(self):
         """Works correctly with a small grid (near minimum size)."""
         x = np.array([0.0, 1.0, 3.0, 6.0, 10.0])
-        f = x ** 2
+        f = x**2
         d_dx = Diff(0, x)
         result = d_dx(f)
         expected = 2 * x

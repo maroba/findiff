@@ -1,5 +1,5 @@
 """
-This module determines finite difference coefficients for uniform and 
+This module determines finite difference coefficients for uniform and
 non-uniform grids for any desired even accuracy order.
 
 Most important function:
@@ -34,10 +34,13 @@ def _sympy():
     return sympy
 
 
-
-def coefficients(deriv: int, acc: int | None = None,
-                 offsets: Sequence[int] | None = None, symbolic: bool = False,
-                 analytic_inv: bool = False) -> dict:
+def coefficients(
+    deriv: int,
+    acc: int | None = None,
+    offsets: Sequence[int] | None = None,
+    symbolic: bool = False,
+    analytic_inv: bool = False,
+) -> dict:
     """
     Calculates the finite difference coefficients for given derivative order and accuracy order.
 
@@ -269,7 +272,9 @@ def calc_coefs_non_uni_batched(deriv, acc, coords):
     for idx in bwd_indices:
         k = N - 1 - idx  # distance from the right boundary
         bwd_rows.append(
-            _solve_non_uni_batched(coords, np.array([idx]), num_coef - 1 - k, k, deriv)[0]
+            _solve_non_uni_batched(coords, np.array([idx]), num_coef - 1 - k, k, deriv)[
+                0
+            ]
         )
         bwd_offsets.append(np.arange(-num_coef + 1 + k, k + 1))
 
@@ -391,7 +396,6 @@ def _validate_deriv(deriv):
 
 
 class InverseVandermondeColumn:
-
     def __init__(self, symbolic=False):
 
         self.symbolic = symbolic
@@ -460,7 +464,6 @@ class InverseVandermondeColumn:
 
 
 class CoefficientCalculator:
-
     def __init__(self, deriv, offsets, alphas, solver):
         self.deriv = deriv
         self.offsets = offsets
@@ -477,7 +480,6 @@ class CoefficientCalculator:
 
 
 class Solver:
-
     atol = 1.0e-6
 
     def __init__(self, wrapper=None):
@@ -582,7 +584,6 @@ def _to_fraction(value):
 
 
 class SymbolicSolver(Solver):
-
     atol = 0
 
     def __init__(self):

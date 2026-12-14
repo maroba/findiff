@@ -38,7 +38,7 @@ def _make_2d_laplacian_problem(shape=(21, 21)):
     x = np.linspace(0, 1, shape[0])
     y = np.linspace(0, 1, shape[1])
     dx, dy = x[1] - x[0], y[1] - y[0]
-    X, Y = np.meshgrid(x, y, indexing='ij')
+    X, Y = np.meshgrid(x, y, indexing="ij")
     L = Diff(0, dx) ** 2 + Diff(1, dy) ** 2
     expected = X + 1
     bc = BoundaryConditions(shape)
@@ -52,7 +52,6 @@ def _make_2d_laplacian_problem(shape=(21, 21)):
 
 
 class TestBackwardCompatibility:
-
     def test_default_solver_matches_original(self):
         pde, expected = _make_1d_laplacian_problem()
         u = pde.solve()
@@ -60,13 +59,13 @@ class TestBackwardCompatibility:
 
     def test_explicit_direct_solver(self):
         pde, expected = _make_1d_laplacian_problem()
-        u = pde.solve(solver='direct')
+        u = pde.solve(solver="direct")
         assert_array_almost_equal(u, expected)
 
     def test_direct_solver_rejects_options(self):
         pde, _ = _make_1d_laplacian_problem()
         with pytest.raises(ValueError, match="solver_options are not supported"):
-            pde.solve(solver='direct', rtol=1e-8)
+            pde.solve(solver="direct", rtol=1e-8)
 
     def test_none_solver_rejects_options(self):
         pde, _ = _make_1d_laplacian_problem()
@@ -82,21 +81,25 @@ class TestIterativeSolvers1D:
     preconditioning is needed for reliable iterative convergence.
     """
 
-    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
-    @pytest.mark.parametrize('solver', ['cg', 'gmres', 'bicgstab', 'lgmres'])
+    @pytest.mark.filterwarnings(
+        "ignore:Solver .* requires a symmetric matrix:RuntimeWarning"
+    )
+    @pytest.mark.parametrize("solver", ["cg", "gmres", "bicgstab", "lgmres"])
     def test_solvers_with_ilu_1d_dirichlet(self, solver):
         pde, expected = _make_1d_laplacian_problem()
-        u = pde.solve(solver=solver, preconditioner='ilu')
+        u = pde.solve(solver=solver, preconditioner="ilu")
         assert_array_almost_equal(u, expected, decimal=4)
 
-    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
+    @pytest.mark.filterwarnings(
+        "ignore:Solver .* requires a symmetric matrix:RuntimeWarning"
+    )
     def test_minres_available(self):
         """minres is available as a solver name (requires symmetric system)."""
         pde, expected = _make_1d_laplacian_problem()
         # minres requires a symmetric matrix; after BC injection, the
         # system is typically not symmetric. Just verify the dispatch
         # resolves without error by providing the exact solution as x0.
-        u = pde.solve(solver='minres', x0=expected, maxiter=1)
+        u = pde.solve(solver="minres", x0=expected, maxiter=1)
         # With exact x0 and 1 iteration, result should be very close
         assert_array_almost_equal(u, expected, decimal=2)
 
@@ -110,21 +113,20 @@ class TestIterativeSolvers1D:
         bc[0] = 1
         bc[-1] = 2
         pde = PDE(L, 6 * x, bc)
-        u = pde.solve(solver='gmres', preconditioner='ilu')
-        expected = x ** 3 + 1
+        u = pde.solve(solver="gmres", preconditioner="ilu")
+        expected = x**3 + 1
         assert_array_almost_equal(u, expected, decimal=4)
 
 
 class TestIterativeSolvers2D:
-
     def test_gmres_2d_dirichlet(self):
         pde, expected = _make_2d_laplacian_problem()
-        u = pde.solve(solver='gmres', preconditioner='ilu', maxiter=500)
+        u = pde.solve(solver="gmres", preconditioner="ilu", maxiter=500)
         assert_array_almost_equal(u, expected, decimal=4)
 
     def test_bicgstab_2d_dirichlet(self):
         pde, expected = _make_2d_laplacian_problem()
-        u = pde.solve(solver='bicgstab', preconditioner='ilu', maxiter=500)
+        u = pde.solve(solver="bicgstab", preconditioner="ilu", maxiter=500)
         assert_array_almost_equal(u, expected, decimal=4)
 
     def test_bicgstab_2d_inhomogeneous(self):
@@ -133,9 +135,9 @@ class TestIterativeSolvers2D:
         x = np.linspace(0, 1, shape[0])
         y = np.linspace(0, 1, shape[1])
         dx, dy = x[1] - x[0], y[1] - y[0]
-        X, Y = np.meshgrid(x, y, indexing='ij')
+        X, Y = np.meshgrid(x, y, indexing="ij")
         L = Diff(0, dx) ** 2 + Diff(1, dy) ** 2
-        expected = X ** 3 + Y ** 3 + 1
+        expected = X**3 + Y**3 + 1
         f = 6 * X + 6 * Y
         bc = BoundaryConditions(shape)
         bc[0, :] = expected
@@ -143,12 +145,11 @@ class TestIterativeSolvers2D:
         bc[:, 0] = expected
         bc[:, -1] = expected
         pde = PDE(L, f, bc)
-        u = pde.solve(solver='bicgstab', preconditioner='ilu', maxiter=500)
+        u = pde.solve(solver="bicgstab", preconditioner="ilu", maxiter=500)
         assert_array_almost_equal(u, expected, decimal=4)
 
 
 class TestIterativeSolversWithNeumann:
-
     def test_gmres_1d_neumann(self):
         """u'' = 0, u(0) = 1, u'(1) = 2 => u = 2x + 1."""
         n = 101
@@ -159,7 +160,7 @@ class TestIterativeSolversWithNeumann:
         bc[0] = 1
         bc[-1] = Diff(0, dx), 2
         pde = PDE(L, np.zeros_like(x), bc)
-        u = pde.solve(solver='gmres', preconditioner='ilu')
+        u = pde.solve(solver="gmres", preconditioner="ilu")
         expected = 2 * x + 1
         assert_array_almost_equal(u, expected, decimal=4)
 
@@ -169,9 +170,9 @@ class TestIterativeSolversWithNeumann:
         x = np.linspace(0, 1, shape[0])
         y = np.linspace(0, 1, shape[1])
         dx, dy = x[1] - x[0], y[1] - y[0]
-        X, Y = np.meshgrid(x, y, indexing='ij')
+        X, Y = np.meshgrid(x, y, indexing="ij")
         L = Diff(0, dx) ** 2 + Diff(1, dy) ** 2
-        expected = X ** 2 + Y ** 2 + 1
+        expected = X**2 + Y**2 + 1
         f = 4 * np.ones_like(X)
         bc = BoundaryConditions(shape)
         bc[0, :] = expected
@@ -180,20 +181,19 @@ class TestIterativeSolversWithNeumann:
         bc[:, 0] = Diff(1, dy), 2 * Y
         bc[:, -1] = Diff(1, dy), 2 * Y
         pde = PDE(L, f, bc)
-        u = pde.solve(solver='bicgstab', preconditioner='ilu', maxiter=2000)
+        u = pde.solve(solver="bicgstab", preconditioner="ilu", maxiter=2000)
         assert_array_almost_equal(u, expected, decimal=3)
 
 
 class TestPreconditioner:
-
     def test_ilu_preconditioner_1d(self):
         pde, expected = _make_1d_laplacian_problem()
-        u = pde.solve(solver='gmres', preconditioner='ilu')
+        u = pde.solve(solver="gmres", preconditioner="ilu")
         assert_array_almost_equal(u, expected, decimal=4)
 
     def test_ilu_preconditioner_2d(self):
         pde, expected = _make_2d_laplacian_problem(shape=(21, 21))
-        u = pde.solve(solver='gmres', preconditioner='ilu', maxiter=500)
+        u = pde.solve(solver="gmres", preconditioner="ilu", maxiter=500)
         assert_array_almost_equal(u, expected, decimal=4)
 
     def test_custom_linear_operator_preconditioner(self):
@@ -202,6 +202,7 @@ class TestPreconditioner:
 
         # Build the system matrix to extract diagonal
         import scipy.sparse as sparse
+
         shape = pde.bcs.shape
         L_mat = pde.lhs.matrix(shape)
         L_lil = sparse.lil_matrix(L_mat)
@@ -212,7 +213,7 @@ class TestPreconditioner:
         diag[diag == 0] = 1.0  # avoid division by zero
         M = LinearOperator(L_csr.shape, matvec=lambda x: x / diag)
 
-        u = pde.solve(solver='gmres', preconditioner=M)
+        u = pde.solve(solver="gmres", preconditioner=M)
         assert_array_almost_equal(u, expected, decimal=4)
 
     def test_ilu_matches_manual_construction(self):
@@ -222,7 +223,7 @@ class TestPreconditioner:
 
         pde, _ = _make_1d_laplacian_problem()
 
-        u_shorthand = pde.solve(solver='gmres', preconditioner='ilu')
+        u_shorthand = pde.solve(solver="gmres", preconditioner="ilu")
 
         # Manually construct ILU
         shape = pde.bcs.shape
@@ -234,31 +235,29 @@ class TestPreconditioner:
         ilu = spilu(sparse.csc_matrix(L_csr))
         M = LinearOperator(L_csr.shape, matvec=ilu.solve)
 
-        u_manual = pde.solve(solver='gmres', M=M)
+        u_manual = pde.solve(solver="gmres", M=M)
         assert_array_almost_equal(u_shorthand, u_manual)
 
 
 class TestSolverOptions:
-
     def test_rtol_passthrough(self):
         pde, expected = _make_1d_laplacian_problem()
-        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-8)
+        u = pde.solve(solver="gmres", preconditioner="ilu", rtol=1e-8)
         assert_array_almost_equal(u, expected, decimal=6)
 
     def test_maxiter_triggers_failure(self):
         pde, _ = _make_2d_laplacian_problem(shape=(21, 21))
         with pytest.raises(RuntimeError, match="did not converge"):
-            pde.solve(solver='lgmres', maxiter=1)
+            pde.solve(solver="lgmres", maxiter=1)
 
     def test_x0_initial_guess(self):
         pde, expected = _make_1d_laplacian_problem()
         # Provide exact solution as initial guess — should converge immediately
-        u = pde.solve(solver='gmres', x0=expected, preconditioner='ilu')
+        u = pde.solve(solver="gmres", x0=expected, preconditioner="ilu")
         assert_array_almost_equal(u, expected, decimal=6)
 
 
 class TestCustomCallable:
-
     def test_callable_returning_array(self):
         pde, expected = _make_1d_laplacian_problem()
         u = pde.solve(solver=lambda A, b: spsolve(A, b))
@@ -283,16 +282,15 @@ class TestCustomCallable:
             return spsolve(A, b)
 
         pde.solve(solver=my_solver, rtol=1e-8, maxiter=100)
-        assert received['rtol'] == 1e-8
-        assert received['maxiter'] == 100
+        assert received["rtol"] == 1e-8
+        assert received["maxiter"] == 100
 
 
 class TestErrorHandling:
-
     def test_unknown_solver_raises_value_error(self):
         pde, _ = _make_1d_laplacian_problem()
         with pytest.raises(ValueError, match="Unknown solver 'nonexistent'"):
-            pde.solve(solver='nonexistent')
+            pde.solve(solver="nonexistent")
 
     def test_invalid_solver_type_raises_value_error(self):
         pde, _ = _make_1d_laplacian_problem()
@@ -302,15 +300,14 @@ class TestErrorHandling:
     def test_nonconvergence_raises_runtime_error(self):
         pde, _ = _make_2d_laplacian_problem(shape=(21, 21))
         with pytest.raises(RuntimeError):
-            pde.solve(solver='lgmres', maxiter=1)
+            pde.solve(solver="lgmres", maxiter=1)
 
 
 class TestSolverReuse:
-
     def test_same_pde_different_solvers(self):
         pde, expected = _make_1d_laplacian_problem()
-        u_direct = pde.solve(solver='direct')
-        u_gmres = pde.solve(solver='gmres', preconditioner='ilu')
+        u_direct = pde.solve(solver="direct")
+        u_gmres = pde.solve(solver="gmres", preconditioner="ilu")
         assert_array_almost_equal(u_direct, u_gmres, decimal=4)
 
     def test_matrix_cached_across_solves(self):
@@ -318,7 +315,7 @@ class TestSolverReuse:
         pde.solve()  # first call caches _L
         assert pde._L is not None
         cached = pde._L
-        pde.solve(solver='gmres', preconditioner='ilu')  # reuses cache
+        pde.solve(solver="gmres", preconditioner="ilu")  # reuses cache
         assert pde._L is cached
 
 
@@ -326,7 +323,7 @@ def _make_2d_mixed_problem(n):
     """Laplace equation with u = x^2 - y^2 and a Neumann condition on one side."""
     x = y = np.linspace(0, 1, n)
     dx = x[1] - x[0]
-    X, Y = np.meshgrid(x, y, indexing='ij')
+    X, Y = np.meshgrid(x, y, indexing="ij")
     exact = X**2 - Y**2
     bc = BoundaryConditions((n, n))
     bc[0, :] = exact
@@ -354,14 +351,14 @@ class TestILUOnLargerGrids:
             pde.rhs = np.ones((n, n))
             exact = pde.solve()
 
-        u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-9, maxiter=2000)
+        u = pde.solve(solver=solver, preconditioner="ilu", rtol=1e-9, maxiter=2000)
 
         np.testing.assert_allclose(u, exact, atol=1e-6)
 
     def test_ilu_2d_larger_grid(self):
         pde, exact = _make_2d_mixed_problem(101)
 
-        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10, maxiter=2000)
+        u = pde.solve(solver="gmres", preconditioner="ilu", rtol=1e-10, maxiter=2000)
 
         np.testing.assert_allclose(u, exact, atol=1e-6)
 
@@ -374,8 +371,8 @@ class TestILUOnLargerGrids:
             return exact.reshape(-1)
 
         x0 = np.full(exact.size, 7.0)
-        pde.solve(solver='gmres', preconditioner='ilu', x0=x0, rtol=1e-9)
-        pde.solve(solver=solver, preconditioner='ilu')
+        pde.solve(solver="gmres", preconditioner="ilu", x0=x0, rtol=1e-9)
+        pde.solve(solver=solver, preconditioner="ilu")
 
         # a custom solver gets the preconditioner but no initial guess it did not ask for
         assert set(calls[0]) == {"M"}
@@ -383,7 +380,7 @@ class TestILUOnLargerGrids:
     def test_ilu_1d_fine_grid(self):
         pde, expected = _make_1d_laplacian_problem(n=501)
 
-        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-8)
+        u = pde.solve(solver="gmres", preconditioner="ilu", rtol=1e-8)
 
         np.testing.assert_allclose(u, expected, atol=1e-6)
 
@@ -397,7 +394,7 @@ class TestILUOnLargerGrids:
         pde = PDE(Diff(0, dx) ** 2 + 5j * Identity(), np.ones(n) * (1 + 1j), bc)
 
         expected = pde.solve()
-        actual = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-9)
+        actual = pde.solve(solver="gmres", preconditioner="ilu", rtol=1e-9)
 
         np.testing.assert_allclose(actual, expected, atol=1e-6)
 
@@ -406,7 +403,7 @@ class TestILUOnLargerGrids:
         pde.rhs = np.full(201, 1 + 2j)
 
         expected = pde.solve()
-        actual = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-9)
+        actual = pde.solve(solver="gmres", preconditioner="ilu", rtol=1e-9)
 
         assert np.abs(expected.imag).max() > 0.1
         np.testing.assert_allclose(actual, expected, atol=1e-6)
@@ -414,17 +411,16 @@ class TestILUOnLargerGrids:
     def test_unknown_preconditioner_name_raises(self):
         pde, _ = _make_1d_laplacian_problem()
         with pytest.raises(ValueError, match="Unknown preconditioner"):
-            pde.solve(solver='gmres', preconditioner='jacobi')
+            pde.solve(solver="gmres", preconditioner="jacobi")
 
 
 class TestToleranceKeyword:
-
     @pytest.mark.parametrize("solver", ["gmres", "bicgstab", "lgmres"])
     @pytest.mark.parametrize("keyword", ["rtol", "tol"])
     def test_both_spellings_are_accepted(self, solver, keyword):
         pde, expected = _make_1d_laplacian_problem(n=51)
 
-        u = pde.solve(solver=solver, preconditioner='ilu', **{keyword: 1e-9})
+        u = pde.solve(solver=solver, preconditioner="ilu", **{keyword: 1e-9})
 
         np.testing.assert_allclose(u, expected, atol=1e-7)
 
@@ -453,7 +449,7 @@ class TestToleranceKeyword:
     def test_both_spellings_at_once_raise(self):
         pde, _ = _make_1d_laplacian_problem(n=51)
         with pytest.raises(ValueError, match="only one of"):
-            pde.solve(solver='gmres', rtol=1e-10, tol=1e-10)
+            pde.solve(solver="gmres", rtol=1e-10, tol=1e-10)
 
     def test_time_dependent_pde_accepts_tol(self):
         from findiff import TimeDependentPDE
@@ -463,13 +459,12 @@ class TestToleranceKeyword:
         tdp = TimeDependentPDE(pde.lhs, np.zeros(51), pde.bcs, t)
 
         expected = tdp.solve()
-        actual = tdp.solve(solver='gmres', tol=1e-10)
+        actual = tdp.solve(solver="gmres", tol=1e-10)
 
         np.testing.assert_allclose(actual, expected, atol=1e-7)
 
 
 class TestRestartAfterBreakdown:
-
     A = np.diag([1.0, 2.0, 4.0])
     b = np.array([1.0, 2.0, 4.0])
 
@@ -556,6 +551,6 @@ class TestSymmetricSolversOnNonSymmetricSystems:
 
         with warnings.catch_warnings():
             warnings.simplefilter("error", RuntimeWarning)
-            u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-10)
+            u = pde.solve(solver=solver, preconditioner="ilu", rtol=1e-10)
 
         np.testing.assert_allclose(u, expected, atol=1e-7)

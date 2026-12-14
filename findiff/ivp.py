@@ -68,6 +68,7 @@ class MOLSolution:
 # Boundary-condition helpers
 # ---------------------------------------------------------------------------
 
+
 def _get_dirichlet_data(bcs):
     """Extract flat indices and values of Dirichlet boundary conditions.
 
@@ -178,6 +179,7 @@ def _inject_bc_rows(A, bc_lhs, rows):
 # Explicit time steppers
 # ---------------------------------------------------------------------------
 
+
 class _ExplicitStepper:
     """Base class for explicit time-stepping methods."""
 
@@ -235,6 +237,7 @@ class _RK4Stepper(_ExplicitStepper):
 # Implicit time steppers
 # ---------------------------------------------------------------------------
 
+
 class _ImplicitStepper:
     r"""Base class for implicit time-stepping methods.
 
@@ -247,8 +250,9 @@ class _ImplicitStepper:
     # the assembled and factorized system.
     _DT_RTOL = 1e-10
 
-    def __init__(self, operator, shape, bcs, theta, solver, solver_options,
-                 source=None):
+    def __init__(
+        self, operator, shape, bcs, theta, solver, solver_options, source=None
+    ):
         self.shape = shape
         self.bcs = bcs
         self.theta = theta
@@ -259,8 +263,8 @@ class _ImplicitStepper:
         self._bc_rows = _bc_rows(bcs)
         self._bc_values = _BCValues(bcs, self._bc_rows)
         self._cached_dt = None
-        self._A = None   # (I - theta*dt*L) with BCs
-        self._B = None   # (I + (1-theta)*dt*L)
+        self._A = None  # (I - theta*dt*L) with BCs
+        self._B = None  # (I + (1-theta)*dt*L)
         self._lu = None  # LU factorization of A for the direct solver
         self._preconditioner = None  # preconditioner built from A by name
 
@@ -293,7 +297,7 @@ class _ImplicitStepper:
 
     def _build_system(self, dt):
         N = self._L_mat.shape[0]
-        I = sparse.eye(N, format='csr')
+        I = sparse.eye(N, format="csr")
 
         # LHS: I - theta*dt*L, with BC rows replaced
         A = I - self.theta * dt * self._L_mat
@@ -308,7 +312,7 @@ class _ImplicitStepper:
             self._B = I
 
     def _solve_linear_system(self, A, b):
-        if self.solver is None or self.solver == 'direct':
+        if self.solver is None or self.solver == "direct":
             if self._lu is None:
                 self._lu = splu(sparse.csc_matrix(A))
             return _solve_factorized(self._lu, b, A.dtype.kind != "c")
@@ -316,24 +320,22 @@ class _ImplicitStepper:
         opts = dict(self.solver_options)
 
         # Preconditioner shorthand
-        preconditioner = opts.pop('preconditioner', None)
+        preconditioner = opts.pop("preconditioner", None)
         if isinstance(preconditioner, str):
             if self._preconditioner is None:
                 self._preconditioner = _make_preconditioner(A, preconditioner)
-            opts['M'] = self._preconditioner
+            opts["M"] = self._preconditioner
             if isinstance(self.solver, str):
                 _set_initial_guess(opts, b)
         elif preconditioner is not None:
-            opts['M'] = preconditioner
+            opts["M"] = preconditioner
 
         if callable(self.solver):
             result = self.solver(A, b, **opts)
             if isinstance(result, tuple):
                 x, info = result
                 if info != 0:
-                    raise RuntimeError(
-                        f"Custom solver did not converge (info={info})"
-                    )
+                    raise RuntimeError(f"Custom solver did not converge (info={info})")
                 return x
             return result
 
@@ -344,17 +346,17 @@ class _ImplicitStepper:
     @staticmethod
     def _get_iterative_solver(name):
         from scipy.sparse.linalg import cg, gmres, bicgstab, lgmres, minres
+
         solvers = {
-            'cg': cg,
-            'gmres': gmres,
-            'bicgstab': bicgstab,
-            'lgmres': lgmres,
-            'minres': minres,
+            "cg": cg,
+            "gmres": gmres,
+            "bicgstab": bicgstab,
+            "lgmres": lgmres,
+            "minres": minres,
         }
         if name not in solvers:
             raise ValueError(
-                f"Unknown solver '{name}'. "
-                f"Supported: {sorted(solvers.keys())}"
+                f"Unknown solver '{name}'. Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
 
@@ -363,9 +365,15 @@ class _BackwardEulerStepper(_ImplicitStepper):
     r"""Backward Euler: :math:`(I - \Delta t\, L)\, u^{n+1} = u^n + \Delta t\, s^{n+1}`."""
 
     def __init__(self, operator, shape, bcs, solver, solver_options, source=None):
-        super().__init__(operator, shape, bcs, theta=1.0,
-                         solver=solver, solver_options=solver_options,
-                         source=source)
+        super().__init__(
+            operator,
+            shape,
+            bcs,
+            theta=1.0,
+            solver=solver,
+            solver_options=solver_options,
+            source=source,
+        )
 
 
 class _CrankNicolsonStepper(_ImplicitStepper):
@@ -373,15 +381,22 @@ class _CrankNicolsonStepper(_ImplicitStepper):
     = (I + \tfrac{1}{2}\Delta t\, L)\, u^n`."""
 
     def __init__(self, operator, shape, bcs, solver, solver_options, source=None):
-        super().__init__(operator, shape, bcs, theta=0.5,
-                         solver=solver, solver_options=solver_options,
-                         source=source)
+        super().__init__(
+            operator,
+            shape,
+            bcs,
+            theta=0.5,
+            solver=solver,
+            solver_options=solver_options,
+            source=source,
+        )
 
 
 # ---------------------------------------------------------------------------
 # Time steppers for problems of second order in time: u_tt = L(u) + s(t)
 # The state is the pair (u, v) with v = u_t.
 # ---------------------------------------------------------------------------
+
 
 class _VerletStepper(_ExplicitStepper):
     r"""Stoermer-Verlet (velocity form), explicit, second order, symplectic.
@@ -467,39 +482,52 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
     def _build_system(self, dt):
         L = self._L_mat
         N = L.shape[0]
-        I = sparse.eye(N, format='csr')
+        I = sparse.eye(N, format="csr")
         th = self.theta
 
-        A = sparse.bmat([[I, -th * dt * I], [-th * dt * L, I]], format='csr')
+        A = sparse.bmat([[I, -th * dt * I], [-th * dt * L, I]], format="csr")
         bc_lhs = sparse.block_diag(
             [sparse.csr_matrix(self.bcs.lhs), sparse.csr_matrix((N, N))],
-            format='csr',
+            format="csr",
         )
         self._A = _inject_bc_rows(A, bc_lhs, self._bc_rows)
         self._lu = None
         self._preconditioner = None
         self._B = sparse.bmat(
-            [[I, (1 - th) * dt * I], [(1 - th) * dt * L, I]], format='csr'
+            [[I, (1 - th) * dt * I], [(1 - th) * dt * L, I]], format="csr"
         )
 
 
 class _SecondOrderBackwardEulerStepper(_SecondOrderImplicitStepper):
     def __init__(self, operator, shape, bcs, solver, solver_options, source=None):
-        super().__init__(operator, shape, bcs, theta=1.0,
-                         solver=solver, solver_options=solver_options,
-                         source=source)
+        super().__init__(
+            operator,
+            shape,
+            bcs,
+            theta=1.0,
+            solver=solver,
+            solver_options=solver_options,
+            source=source,
+        )
 
 
 class _SecondOrderCrankNicolsonStepper(_SecondOrderImplicitStepper):
     def __init__(self, operator, shape, bcs, solver, solver_options, source=None):
-        super().__init__(operator, shape, bcs, theta=0.5,
-                         solver=solver, solver_options=solver_options,
-                         source=source)
+        super().__init__(
+            operator,
+            shape,
+            bcs,
+            theta=0.5,
+            solver=solver,
+            solver_options=solver_options,
+            source=source,
+        )
 
 
 # ---------------------------------------------------------------------------
 # Stability check of the spatial operator
 # ---------------------------------------------------------------------------
+
 
 def _iter_diffs(expr):
     from findiff.operators import Diff
@@ -536,8 +564,13 @@ def _warn_if_unstable(operator, second_order, shape):
         if n < 5:
             continue
 
-        d_1d = Diff(0, axis_1d, acc=d.acc, scheme=d.scheme,
-                    boundary=getattr(d, "boundary", "one-sided"))
+        d_1d = Diff(
+            0,
+            axis_1d,
+            acc=d.acc,
+            scheme=d.scheme,
+            boundary=getattr(d, "boundary", "one-sided"),
+        )
         d_1d._order = 2
         try:
             ev = np.linalg.eigvals(d_1d.matrix((n,)).toarray()[1:-1, 1:-1])
@@ -547,8 +580,11 @@ def _warn_if_unstable(operator, second_order, shape):
         growing = ev.real.max() > 1e-6 * scale
         oscillating = second_order and np.abs(ev.imag).max() > 1e-6 * scale
         if growing or oscillating:
-            reason = ("eigenvalues with positive real part" if growing
-                      else "complex eigenvalues")
+            reason = (
+                "eigenvalues with positive real part"
+                if growing
+                else "complex eigenvalues"
+            )
             warnings.warn(
                 f"The discrete second derivative along axis {d.dim} (acc={d.acc}"
                 f"{', compact scheme' if d.scheme is not None else ''}) has {reason} "
@@ -566,8 +602,8 @@ _CHECK_POINTS = 201
 # Stability functions R(z) of the explicit methods: a mode with eigenvalue
 # lambda is multiplied by R(dt * lambda) in each time step.
 _STABILITY_FUNCTIONS = {
-    'forward-euler': lambda z: 1 + z,
-    'rk4': lambda z: 1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24,
+    "forward-euler": lambda z: 1 + z,
+    "rk4": lambda z: 1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24,
 }
 
 
@@ -602,8 +638,14 @@ def _largest_eigenvalue(operator, shape, fixed):
     else:
         linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
         try:
-            values = eigs(linear, k=1, which='LM', v0=start.astype(dtype),
-                          tol=1.0e-4, return_eigenvectors=False)
+            values = eigs(
+                linear,
+                k=1,
+                which="LM",
+                v0=start.astype(dtype),
+                tol=1.0e-4,
+                return_eigenvectors=False,
+            )
         except ArpackNoConvergence as err:
             values = err.eigenvalues
     values = np.asarray(values)
@@ -620,6 +662,7 @@ def _stable_time_step(stability, eigenvalue, dt):
     an instability of the method. Returns ``(growth, dt_max)`` where
     *dt_max* is None if no time step down to ``dt / 1000`` is stable.
     """
+
     def excess(step):
         z = step * eigenvalue
         return abs(stability(z)) / max(1.0, np.exp(z.real))
@@ -640,7 +683,7 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
         eigenvalue = _largest_eigenvalue(operator, shape, fixed)
         if eigenvalue is None or eigenvalue == 0:
             return
-        if method == 'verlet':
+        if method == "verlet":
             # u_tt = lambda u is integrated stably if dt^2 |lambda| <= 4. Other
             # than negative real eigenvalues are not stable at all, which
             # the check of the second derivatives reports.
@@ -658,19 +701,27 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
                 modes = [root, -root]
             results = [_stable_time_step(stability, mode, dt) for mode in modes]
             growth = max(g for g, _ in results)
-            dt_max = None if any(m is None for _, m in results) else min(
-                m for _, m in results)
+            dt_max = (
+                None
+                if any(m is None for _, m in results)
+                else min(m for _, m in results)
+            )
     except Exception:  # the check must never break a solve
         return
     if dt_max is not None and dt_max >= dt:
         return
     if dt_max is None:
-        advice = (f"No smaller time step makes '{method}' stable for this "
-                  f"problem. Use another method, e.g. 'crank-nicolson'"
-                  + ("" if method == 'rk4' else " or 'rk4'") + ".")
+        advice = (
+            f"No smaller time step makes '{method}' stable for this "
+            f"problem. Use another method, e.g. 'crank-nicolson'"
+            + ("" if method == "rk4" else " or 'rk4'")
+            + "."
+        )
     else:
-        advice = (f"Use a time step of at most {dt_max:.3g} or an implicit "
-                  f"method ('crank-nicolson', 'backward-euler').")
+        advice = (
+            f"Use a time step of at most {dt_max:.3g} or an implicit "
+            f"method ('crank-nicolson', 'backward-euler')."
+        )
     warnings.warn(
         f"The time step {dt:.3g} is too large for the explicit method "
         f"'{method}': the solution is unstable and will grow without "
@@ -683,6 +734,7 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
+
 
 class TimeDependentPDE:
     r"""Solve a time-dependent PDE using the Method of Lines.
@@ -744,22 +796,28 @@ class TimeDependentPDE:
     """
 
     _methods = {
-        'forward-euler': _ForwardEulerStepper,
-        'rk4': _RK4Stepper,
-        'backward-euler': _BackwardEulerStepper,
-        'crank-nicolson': _CrankNicolsonStepper,
+        "forward-euler": _ForwardEulerStepper,
+        "rk4": _RK4Stepper,
+        "backward-euler": _BackwardEulerStepper,
+        "crank-nicolson": _CrankNicolsonStepper,
     }
 
     _second_order_methods = {
-        'verlet': _VerletStepper,
-        'rk4': _SecondOrderRK4Stepper,
-        'backward-euler': _SecondOrderBackwardEulerStepper,
-        'crank-nicolson': _SecondOrderCrankNicolsonStepper,
+        "verlet": _VerletStepper,
+        "rk4": _SecondOrderRK4Stepper,
+        "backward-euler": _SecondOrderBackwardEulerStepper,
+        "crank-nicolson": _SecondOrderCrankNicolsonStepper,
     }
 
-    def __init__(self, lhs: Expression, u0: ArrayLike, bcs: BoundaryConditions,
-                 t: ArrayLike, source: Union[ArrayLike, Callable, None] = None,
-                 v0: ArrayLike | None = None) -> None:
+    def __init__(
+        self,
+        lhs: Expression,
+        u0: ArrayLike,
+        bcs: BoundaryConditions,
+        t: ArrayLike,
+        source: Union[ArrayLike, Callable, None] = None,
+        v0: ArrayLike | None = None,
+    ) -> None:
         self.lhs = lhs
         self.u0 = _as_numeric_array(u0, "u0")
         self.bcs = bcs
@@ -780,10 +838,14 @@ class TimeDependentPDE:
                 f"BoundaryConditions shape {bcs.shape}"
             )
 
-    def solve(self, method: str = 'crank-nicolson',
-              solver: Union[str, Callable, None] = None,
-              store_every: int | None = None, callback: Callable | None = None,
-              **solver_options: Any) -> Union[np.ndarray, MOLSolution]:
+    def solve(
+        self,
+        method: str = "crank-nicolson",
+        solver: Union[str, Callable, None] = None,
+        store_every: int | None = None,
+        callback: Callable | None = None,
+        **solver_options: Any,
+    ) -> Union[np.ndarray, MOLSolution]:
         """Advance the solution in time.
 
         Parameters
@@ -836,19 +898,18 @@ class TimeDependentPDE:
         second_order = self.v0 is not None
         methods = self._second_order_methods if second_order else self._methods
         if method not in methods:
-            if second_order and method == 'forward-euler':
+            if second_order and method == "forward-euler":
                 raise ValueError(
                     "'forward-euler' is unstable for problems of second order "
                     "in time; use 'verlet', 'rk4' or 'crank-nicolson'."
                 )
-            if not second_order and method == 'verlet':
+            if not second_order and method == "verlet":
                 raise ValueError(
                     "'verlet' requires a problem of second order in time "
                     "(pass the initial velocity v0)."
                 )
             raise ValueError(
-                f"Unknown method '{method}'. "
-                f"Supported: {sorted(methods.keys())}"
+                f"Unknown method '{method}'. Supported: {sorted(methods.keys())}"
             )
 
         if store_every is not None and (
@@ -863,7 +924,7 @@ class TimeDependentPDE:
         shape = self.bcs.shape
         stepper_cls = methods[method]
 
-        if method in ('forward-euler', 'rk4', 'verlet'):
+        if method in ("forward-euler", "rk4", "verlet"):
             if solver is not None or solver_options:
                 raise ValueError(
                     f"solver and solver_options are not used with "
@@ -872,12 +933,20 @@ class TimeDependentPDE:
             stepper = stepper_cls(self.lhs, shape, self.bcs, source=self.source)
             if len(self.t) > 1:
                 _warn_if_time_step_unstable(
-                    method, self.lhs, shape, self.bcs,
-                    float(np.max(np.abs(np.diff(self.t)))), second_order,
+                    method,
+                    self.lhs,
+                    shape,
+                    self.bcs,
+                    float(np.max(np.abs(np.diff(self.t)))),
+                    second_order,
                 )
         else:
             stepper = stepper_cls(
-                self.lhs, shape, self.bcs, solver, solver_options,
+                self.lhs,
+                shape,
+                self.bcs,
+                solver,
+                solver_options,
                 source=self.source,
             )
 

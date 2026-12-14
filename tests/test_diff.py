@@ -244,7 +244,9 @@ def test_3d_different_accs():
     assert_array_almost_equal(fy, fye, decimal=4)
 
 
-@pytest.mark.parametrize("deriv, acc, atol", [(2, 12, 1e-8), (3, 10, 1e-6), (4, 10, 1e-5)])
+@pytest.mark.parametrize(
+    "deriv, acc, atol", [(2, 12, 1e-8), (3, 10, 1e-6), (4, 10, 1e-5)]
+)
 def test_high_accuracy_near_nonperiodic_boundary(deriv, acc, atol):
     x = np.linspace(0, 2, 41)
     d_dx = Diff(0, x[1] - x[0], acc=acc)

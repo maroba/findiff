@@ -17,7 +17,6 @@ if TYPE_CHECKING:
 
 
 class Diff(_Diff):
-
     def __init__(
         self,
         axis: int = 0,
@@ -98,11 +97,15 @@ class Diff(_Diff):
         """
         if not isinstance(periodic, (bool, np.bool_)):
             raise TypeError("`periodic` must be True or False, got %r" % (periodic,))
-        if compact is not None and compact is not False and (
-            isinstance(compact, bool)
-            or not isinstance(compact, numbers.Integral)
-            or compact < 3
-            or compact % 2 == 0
+        if (
+            compact is not None
+            and compact is not False
+            and (
+                isinstance(compact, bool)
+                or not isinstance(compact, numbers.Integral)
+                or compact < 3
+                or compact % 2 == 0
+            )
         ):
             raise ValueError(
                 "`compact` must be odd integer >= 3 (the number of points on "

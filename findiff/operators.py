@@ -248,7 +248,9 @@ class Expression(ABC):
         interior_mask = np.ones(N, dtype=bool)
         interior_mask[boundary_inds] = False
         interior_inds = np.where(interior_mask)[0]
-        return sparse.csr_matrix(mat[np.ix_(interior_inds, interior_inds)]), interior_inds
+        return sparse.csr_matrix(
+            mat[np.ix_(interior_inds, interior_inds)]
+        ), interior_inds
 
     def _reconstruct_eigenvectors(self, vecs, interior_inds, N, shape, k):
         """Pad interior eigenvectors with zeros at boundary DOFs and reshape."""
@@ -256,9 +258,16 @@ class Expression(ABC):
         full[interior_inds, :] = vecs
         return full.reshape(*shape, k)
 
-    def eigs(self, shape: Shape, k: int = 6, which: str = 'SR',
-             sigma: complex | None = None, bc: BoundaryConditions | None = None,
-             M: Any = None, **kwargs: Any) -> tuple[np.ndarray, np.ndarray]:
+    def eigs(
+        self,
+        shape: Shape,
+        k: int = 6,
+        which: str = "SR",
+        sigma: complex | None = None,
+        bc: BoundaryConditions | None = None,
+        M: Any = None,
+        **kwargs: Any,
+    ) -> tuple[np.ndarray, np.ndarray]:
         r"""Compute k eigenvalues and eigenvectors of this operator.
 
         Solves :math:`L u = \lambda u` (standard) or
@@ -302,9 +311,9 @@ class Expression(ABC):
 
         eig_kwargs = dict(k=k, which=which, **kwargs)
         if sigma is not None:
-            eig_kwargs['sigma'] = sigma
+            eig_kwargs["sigma"] = sigma
         if B is not None:
-            eig_kwargs['M'] = B
+            eig_kwargs["M"] = B
 
         eigenvalues, eigenvectors = _eigs(A, **eig_kwargs)
 
@@ -322,9 +331,16 @@ class Expression(ABC):
 
         return eigenvalues, eigenvectors
 
-    def eigsh(self, shape: Shape, k: int = 6, which: str = 'SM',
-              sigma: float | None = None, bc: BoundaryConditions | None = None,
-              M: Any = None, **kwargs: Any) -> tuple[np.ndarray, np.ndarray]:
+    def eigsh(
+        self,
+        shape: Shape,
+        k: int = 6,
+        which: str = "SM",
+        sigma: float | None = None,
+        bc: BoundaryConditions | None = None,
+        M: Any = None,
+        **kwargs: Any,
+    ) -> tuple[np.ndarray, np.ndarray]:
         r"""Compute k eigenvalues and eigenvectors of this symmetric operator.
 
         Like :meth:`eigs`, but uses ``scipy.sparse.linalg.eigsh`` which is
@@ -381,9 +397,9 @@ class Expression(ABC):
 
         eig_kwargs = dict(k=k, which=which, **kwargs)
         if sigma is not None:
-            eig_kwargs['sigma'] = sigma
+            eig_kwargs["sigma"] = sigma
         if B is not None:
-            eig_kwargs['M'] = B
+            eig_kwargs["M"] = B
 
         eigenvalues, eigenvectors = _eigsh(A, **eig_kwargs)
 
@@ -462,7 +478,6 @@ class Identity(ScalarOperator):
 
 
 class BinaryOperation(Expression):
-
     @property
     def left(self):
         return self.children[0]
@@ -517,12 +532,16 @@ class Mul(BinaryOperation):
 
 
 class Diff(Expression):
-
     DEFAULT_ACC = 2
 
-    def __init__(self, dim: int, axis: GridAxis | None = None, acc: int = DEFAULT_ACC,
-                 scheme: CompactScheme | None = None,
-                 boundary: str = "one-sided") -> None:
+    def __init__(
+        self,
+        dim: int,
+        axis: GridAxis | None = None,
+        acc: int = DEFAULT_ACC,
+        scheme: CompactScheme | None = None,
+        boundary: str = "one-sided",
+    ) -> None:
         """Initializes a Diff instance.
 
         Parameters
@@ -712,14 +731,19 @@ class Diff(Expression):
     def _with_order(self, order):
         """Returns a Diff instance like this one for another derivative order."""
         scheme = self.scheme.for_deriv(order) if self.scheme else None
-        new_diff = Diff(self.dim, self.axis, acc=self.acc, scheme=scheme,
-                        boundary=self.boundary)
+        new_diff = Diff(
+            self.dim, self.axis, acc=self.acc, scheme=scheme, boundary=self.boundary
+        )
         new_diff._order = order
         return new_diff
 
     def _has_same_settings(self, other):
         """Checks if `other` differs from this instance at most in the derivative order."""
-        if (self.dim, self.acc, self.boundary) != (other.dim, other.acc, other.boundary):
+        if (self.dim, self.acc, self.boundary) != (
+            other.dim,
+            other.acc,
+            other.boundary,
+        ):
             return False
         if not _is_same_axis(self.axis, other.axis):
             return False
@@ -733,8 +757,7 @@ def _check_scheme(scheme):
         raise TypeError(
             "scheme must be a CompactScheme or None, got %r. One-sided "
             "(forward or backward) differences are not selected here; see "
-            "findiff.coefficients and findiff.Stencil for custom stencils."
-            % (scheme,)
+            "findiff.coefficients and findiff.Stencil for custom stencils." % (scheme,)
         )
 
 
@@ -771,7 +794,10 @@ def _require_hermitian(mat, name):
 def _is_same_axis(axis, other):
     if axis is other:
         return True
-    if type(axis) is not type(other) or (axis.dim, axis.periodic) != (other.dim, other.periodic):
+    if type(axis) is not type(other) or (axis.dim, axis.periodic) != (
+        other.dim,
+        other.periodic,
+    ):
         return False
     if isinstance(axis, EquidistantAxis):
         return axis.spacing == other.spacing

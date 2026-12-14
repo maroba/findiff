@@ -44,7 +44,9 @@ def _code_blocks(page):
     lines = text.split("\n")
     i = 0
     while i < len(lines):
-        if not re.match(r"\s*\.\. (code|code-block|ipython)::\s*(python|ipython3)?\s*$", lines[i]):
+        if not re.match(
+            r"\s*\.\. (code|code-block|ipython)::\s*(python|ipython3)?\s*$", lines[i]
+        ):
             i += 1
             continue
         i += 1
@@ -72,13 +74,18 @@ def _code_blocks(page):
 
 def _as_script(block):
     if ">>>" in block:  # interpreter session: keep the input only
-        lines = [line[4:] for line in block.split("\n") if line.startswith((">>> ", "... "))]
+        lines = [
+            line[4:] for line in block.split("\n") if line.startswith((">>> ", "... "))
+        ]
         return "\n".join(lines)
     return block
 
 
 def _missing_optional_package(error):
-    return isinstance(error, ImportError) and getattr(error, "name", None) in OPTIONAL_PACKAGES
+    return (
+        isinstance(error, ImportError)
+        and getattr(error, "name", None) in OPTIONAL_PACKAGES
+    )
 
 
 @pytest.mark.parametrize("page", _pages(), ids=lambda page: page.name)

@@ -12,7 +12,6 @@ pytestmark = pytest.mark.filterwarnings(
 
 
 class TestPDE:
-
     def test_1d_dirichlet_hom(self):
 
         shape = (11,)

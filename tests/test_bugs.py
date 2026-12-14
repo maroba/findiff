@@ -150,7 +150,6 @@ def assert_dict_almost_equal(first, second):
 
 
 class TestIssue90:
-
     def test_reproduce_issue90(self):
 
         x = np.array([0.0, 1.0, 1.5, 3.5, 4.0, 6.0])

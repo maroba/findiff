@@ -448,7 +448,7 @@ def test_one_sided_compact_second_derivative():
     expected = -np.sin(x)
 
     d_dx = Diff(0, dx, scheme=scheme, periodic=False)
-    d2_dx2 = d_dx ** 2
+    d2_dx2 = d_dx**2
     actual = d2_dx2(f)
 
     np.testing.assert_allclose(actual, expected, atol=1e-4)
@@ -637,7 +637,10 @@ def test_nonuniform_compact_matrix_matches_call_3d(dim):
     X = np.meshgrid(*xs, indexing="ij")
     f = np.sin(X[0] + 2 * X[1] + X[2])
 
-    for d in (Diff(dim, xs[dim], compact=3, acc=4), Diff(dim, xs[dim], compact=3, acc=4) ** 2):
+    for d in (
+        Diff(dim, xs[dim], compact=3, acc=4),
+        Diff(dim, xs[dim], compact=3, acc=4) ** 2,
+    ):
         expected = d(f)
         actual = d.matrix(f.shape).dot(f.reshape(-1)).reshape(f.shape)
         np.testing.assert_allclose(actual, expected, atol=1e-9 * np.abs(expected).max())

@@ -15,7 +15,6 @@ def minimal_points(order, acc):
 
 
 class TestSmallGrids:
-
     @pytest.mark.parametrize("order", [1, 2, 3, 4])
     @pytest.mark.parametrize("acc", [2, 4, 6])
     def test_smallest_possible_uniform_grid(self, order, acc):
@@ -92,7 +91,6 @@ class TestSmallGrids:
 
 
 class TestArraysThatDoNotFitTheOperator:
-
     def test_axis_beyond_array_dimensions(self):
         d = Diff(2, 0.1)
         with pytest.raises(ValueError, match="axis 2 of an array with 2 dimensions"):
@@ -107,9 +105,13 @@ class TestArraysThatDoNotFitTheOperator:
         with pytest.raises(ValueError, match="axis 1 of an array with 1 dimension"):
             d.matrix((9,))
 
-    @pytest.mark.parametrize("scheme", [{}, {"compact": 3, "acc": 4}], ids=["explicit", "compact"])
+    @pytest.mark.parametrize(
+        "scheme", [{}, {"compact": 3, "acc": 4}], ids=["explicit", "compact"]
+    )
     @pytest.mark.parametrize("n", [20, 22])
-    def test_array_length_differs_from_nonuniform_coordinates_any_scheme(self, n, scheme):
+    def test_array_length_differs_from_nonuniform_coordinates_any_scheme(
+        self, n, scheme
+    ):
         x = np.linspace(0, 1, 21) ** 2
         d = Diff(0, x, **scheme)
         with pytest.raises(ValueError, match="21"):
@@ -157,7 +159,6 @@ class TestArraysThatDoNotFitTheOperator:
 
 
 class TestGridDefinition:
-
     @pytest.mark.parametrize(
         "coords",
         [
@@ -188,14 +189,15 @@ class TestGridDefinition:
         with pytest.raises(ValueError, match="Spacing must be > 0"):
             Diff(0, spacing)
 
-    @pytest.mark.parametrize("spacing", [0.1, np.float64(0.1), np.float32(0.1), np.array(0.1), 1])
+    @pytest.mark.parametrize(
+        "spacing", [0.1, np.float64(0.1), np.float32(0.1), np.array(0.1), 1]
+    )
     def test_spacing_types(self, spacing):
         x = np.arange(10) * float(spacing)
         np.testing.assert_allclose(Diff(0, spacing)(x**2), 2 * x, rtol=1e-5, atol=1e-6)
 
 
 class TestOrdersAndAccuracies:
-
     @pytest.mark.parametrize("acc", [0, -2, 3, 2.0, "2", True])
     def test_invalid_accuracy(self, acc):
         with pytest.raises(ValueError, match="positive EVEN integer"):
@@ -204,7 +206,9 @@ class TestOrdersAndAccuracies:
     @pytest.mark.parametrize("acc", [2, np.int64(4), np.int32(6)])
     def test_valid_accuracy_types(self, acc):
         x = np.linspace(0, 1, 30)
-        np.testing.assert_allclose(Diff(0, x[1] - x[0], acc=acc)(x**2), 2 * x, atol=1e-9)
+        np.testing.assert_allclose(
+            Diff(0, x[1] - x[0], acc=acc)(x**2), 2 * x, atol=1e-9
+        )
 
     @pytest.mark.parametrize("deriv", [0, -1, 1.5, "1", True])
     def test_invalid_derivative_order_for_coefficients(self, deriv):
@@ -224,7 +228,6 @@ class TestOrdersAndAccuracies:
 
 @pytest.mark.filterwarnings("ignore:FinDiff is deprecated:DeprecationWarning")
 class TestLegacyFinDiffArguments:
-
     def test_more_than_three_tuples(self):
         shape = (8, 9, 10, 11)
         f = np.random.default_rng(0).random(shape)

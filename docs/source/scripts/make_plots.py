@@ -10,14 +10,14 @@ def get_started_plot_1():
     d_dx = Diff(0, dx)
     df_dx = d_dx(f)
 
-    plt.xlabel('x')
-    plt.ylabel('f, df_dx')
-    plt.plot(x, f, '-o', label='f=sin(x)')
-    plt.plot(x, df_dx, '-o', label='df_dx' )
+    plt.xlabel("x")
+    plt.ylabel("f, df_dx")
+    plt.plot(x, f, "-o", label="f=sin(x)")
+    plt.plot(x, df_dx, "-o", label="df_dx")
     plt.grid()
     plt.legend()
 
-    plt.savefig('get_started_plot_1.png')
+    plt.savefig("get_started_plot_1.png")
 
 
 def compact_modified_wavenumber():
@@ -26,7 +26,10 @@ def compact_modified_wavenumber():
     schemes = [
         ("explicit, 7 points (6th order)", CompactScheme._solve_jointly(1, 0, 3)),
         ("compact=5, 7 points (10th order)", CompactScheme._solve_jointly(1, 2, 3)),
-        ("compact=5, 7 points, spectral (4th order)", CompactScheme.spectral(1, 5, 7, acc=4)),
+        (
+            "compact=5, 7 points, spectral (4th order)",
+            CompactScheme.spectral(1, 5, 7, acc=4),
+        ),
     ]
 
     plt.figure(figsize=(6, 4.5))
@@ -44,6 +47,6 @@ def compact_modified_wavenumber():
     plt.close()
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     get_started_plot_1()
     compact_modified_wavenumber()

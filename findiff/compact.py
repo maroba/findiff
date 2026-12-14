@@ -72,7 +72,9 @@ class CompactScheme:
 
     def get_accuracy(self, deriv):
         if self.coefficients is not None and deriv == self.deriv:
-            return Solver().calc_accuracy(deriv, self.right, self.coefficients, self.left)
+            return Solver().calc_accuracy(
+                deriv, self.right, self.coefficients, self.left
+            )
         calculator = CoefficientCalculator(deriv, self.right, self.left, Solver())
         calculator.solve()
         return calculator.acc
@@ -199,7 +201,10 @@ class CompactScheme:
             raise ValueError("`num_left` and `num_right` must be odd integers.")
         p, q = num_left // 2, num_right // 2
         options = dict(
-            num_left=num_left, num_right=num_right, acc=acc, tol=tol,
+            num_left=num_left,
+            num_right=num_right,
+            acc=acc,
+            tol=tol,
             max_wavenumber=max_wavenumber,
         )
 
@@ -275,9 +280,7 @@ _MIN_LHS_SYMBOL_MAX_ORDER = 1e-3
 
 def _lhs_symbol_min(alphas):
     theta = np.linspace(0, np.pi, 1001)
-    return float(
-        min(sum(a * np.cos(k * t) for k, a in alphas.items()) for t in theta)
-    )
+    return float(min(sum(a * np.cos(k * t) for k, a in alphas.items()) for t in theta))
 
 
 def _taylor_conditions(deriv, rhs_offsets, lhs_offsets, num_rows):
@@ -311,7 +314,6 @@ def _symmetric_alphas(lhs_offsets, values, p):
 
 
 class _CompactDiffUniform:
-
     creator_function = None
 
     def __init__(self, dim, order, spacing, scheme):
@@ -421,7 +423,6 @@ class _CompactDiffUniform:
 
 
 class _CompactDiffUniformNonPeriodic(_CompactDiffUniform):
-
     creator_function = create_band_diagonal
 
     def _modify_boundary_rows(self, L, R, offsets, coefs, h):
@@ -430,10 +431,10 @@ class _CompactDiffUniformNonPeriodic(_CompactDiffUniform):
         interior_lhs_offsets = sorted(self.scheme.left.keys())
         interior_rhs_offsets = sorted(self.scheme.right)
 
-        left_boundary_size = max(abs(min(interior_lhs_offsets)),
-                                 abs(min(interior_rhs_offsets)))
-        right_boundary_size = max(max(interior_lhs_offsets),
-                                  max(interior_rhs_offsets))
+        left_boundary_size = max(
+            abs(min(interior_lhs_offsets)), abs(min(interior_rhs_offsets))
+        )
+        right_boundary_size = max(max(interior_lhs_offsets), max(interior_rhs_offsets))
 
         # Left boundary: one-sided compact FD (Visbal & Gaitonde, 2002)
         left_rows = list(range(min(left_boundary_size, n)))
@@ -527,10 +528,9 @@ class _CompactDiffUniformNonPeriodic(_CompactDiffUniform):
         # One-sided stencils lack the symmetry bonus of the interior scheme,
         # so widen them further until they reach the interior accuracy.
         if target_acc is not None:
-            while (
-                calc_coefs(self.order, rhs, alphas=alphas)["accuracy"] < target_acc
-                and extend(rhs)
-            ):
+            while calc_coefs(self.order, rhs, alphas=alphas)[
+                "accuracy"
+            ] < target_acc and extend(rhs):
                 pass
 
         return alphas, rhs
@@ -634,6 +634,8 @@ def _nonuniform_row_coefs(x, i, cols, alphas, deriv):
         A[m] = rhs_dist**m / math.factorial(m)
         if m >= deriv:
             s = m - deriv
-            b[m] = sum(a * lhs_dist[k] ** s for k, a in alphas.items()) / math.factorial(s)
+            b[m] = sum(
+                a * lhs_dist[k] ** s for k, a in alphas.items()
+            ) / math.factorial(s)
 
     return np.linalg.solve(A, b) / scale**deriv

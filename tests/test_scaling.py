@@ -11,7 +11,6 @@ pytestmark = pytest.mark.filterwarnings(
 
 
 class TestScaling:
-
     def fit_1d(self, acc):
         nx_list = 10 ** np.linspace(1.75, 2.0, 10)
         Lx = np.pi

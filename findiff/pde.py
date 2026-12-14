@@ -27,7 +27,9 @@ class PDE:
     Representation of a partial differential equation.
     """
 
-    def __init__(self, lhs: Expression, rhs: ArrayLike, bcs: BoundaryConditions) -> None:
+    def __init__(
+        self, lhs: Expression, rhs: ArrayLike, bcs: BoundaryConditions
+    ) -> None:
         """
         Initializes the PDE.
 
@@ -52,8 +54,9 @@ class PDE:
     def __repr__(self):
         return "PDE(%s, grid shape %r)" % (self.lhs, tuple(self.bcs.shape))
 
-    def solve(self, solver: Union[str, Callable, None] = None,
-              **solver_options: Any) -> np.ndarray:
+    def solve(
+        self, solver: Union[str, Callable, None] = None, **solver_options: Any
+    ) -> np.ndarray:
         """
         Solves the PDE.
 
@@ -145,12 +148,10 @@ class PDE:
             + sparse.diags(1 - keep) @ sparse.csr_matrix(self.bcs.lhs)
         )
         if len(rows):
-            f_flat[rows] = np.asarray(
-                self.bcs.rhs.tocsr()[rows].toarray()
-            ).reshape(-1)
+            f_flat[rows] = np.asarray(self.bcs.rhs.tocsr()[rows].toarray()).reshape(-1)
 
         # Direct solver (default, backward compatible)
-        if solver is None or solver == 'direct':
+        if solver is None or solver == "direct":
             if solver_options:
                 raise ValueError(
                     "solver_options are not supported with the direct solver"
@@ -165,22 +166,20 @@ class PDE:
             return x.reshape(shape)
 
         # Handle preconditioner shorthand
-        preconditioner = solver_options.pop('preconditioner', None)
+        preconditioner = solver_options.pop("preconditioner", None)
         if isinstance(preconditioner, str):
-            solver_options['M'] = _make_preconditioner(L, preconditioner)
+            solver_options["M"] = _make_preconditioner(L, preconditioner)
             if isinstance(solver, str):
                 _set_initial_guess(solver_options, f_flat)
         elif preconditioner is not None:
-            solver_options['M'] = preconditioner
+            solver_options["M"] = preconditioner
 
         if callable(solver):
             result = solver(L, f_flat, **solver_options)
             if isinstance(result, tuple):
                 x, info = result
                 if info != 0:
-                    raise RuntimeError(
-                        f"Custom solver did not converge (info={info})"
-                    )
+                    raise RuntimeError(f"Custom solver did not converge (info={info})")
             else:
                 x = result
             return x.reshape(shape)
@@ -209,19 +208,23 @@ class PDE:
         callable
         """
         from scipy.sparse.linalg import (
-            cg, gmres, bicgstab, lgmres, minres,
+            cg,
+            gmres,
+            bicgstab,
+            lgmres,
+            minres,
         )
+
         solvers = {
-            'cg': cg,
-            'gmres': gmres,
-            'bicgstab': bicgstab,
-            'lgmres': lgmres,
-            'minres': minres,
+            "cg": cg,
+            "gmres": gmres,
+            "bicgstab": bicgstab,
+            "lgmres": lgmres,
+            "minres": minres,
         }
         if name not in solvers:
             raise ValueError(
-                f"Unknown solver '{name}'. "
-                f"Supported: {sorted(solvers.keys())}"
+                f"Unknown solver '{name}'. Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
 
@@ -320,7 +323,9 @@ def _unconstrained_boundary_points(operator, bcs):
     constrained = np.zeros(on_boundary.size, dtype=bool)
     constrained[np.asarray(bcs.row_inds(), dtype=int)] = True
     boundary = on_boundary.reshape(-1)
-    return int(np.count_nonzero(boundary & ~constrained)), int(np.count_nonzero(boundary))
+    return int(np.count_nonzero(boundary & ~constrained)), int(
+        np.count_nonzero(boundary)
+    )
 
 
 def _nonperiodic_axes(expr):
@@ -339,7 +344,7 @@ def _nonperiodic_axes(expr):
 
 def _make_preconditioner(A, name):
     """Builds a preconditioner for the sparse matrix A from its name."""
-    if name != 'ilu':
+    if name != "ilu":
         raise ValueError(
             f"Unknown preconditioner '{name}'. Use 'ilu' or pass a "
             f"scipy.sparse.linalg.LinearOperator."
@@ -417,13 +422,11 @@ def _solve_iteratively(name, solve_func, A, b, options):
         options = dict(options, x0=x)
     if info > 0:
         raise RuntimeError(
-            f"Solver '{name}' did not converge within "
-            f"the maximum number of iterations"
+            f"Solver '{name}' did not converge within the maximum number of iterations"
         )
     elif info < 0:
         raise RuntimeError(
-            f"Solver '{name}' encountered an illegal input "
-            f"or breakdown (info={info})"
+            f"Solver '{name}' encountered an illegal input or breakdown (info={info})"
         )
     return x
 
@@ -431,7 +434,9 @@ def _solve_iteratively(name, solve_func, A, b, options):
 def _solve_factorized(factorization, b, real_factors):
     """Solves with a SuperLU factorization, also for real factors and complex b."""
     if real_factors and np.iscomplexobj(b):
-        return factorization.solve(b.real.copy()) + 1j * factorization.solve(b.imag.copy())
+        return factorization.solve(b.real.copy()) + 1j * factorization.solve(
+            b.imag.copy()
+        )
     return factorization.solve(b)
 
 

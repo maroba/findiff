@@ -3,7 +3,6 @@ from findiff.utils import *
 
 
 class TestUtils:
-
     def assertEqual(self, first, second):
         assert first == second
 

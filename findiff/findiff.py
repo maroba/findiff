@@ -22,8 +22,9 @@ from findiff.utils import (
 BOUNDARY_CLOSURES = ("one-sided", "centered")
 
 
-def build_differentiator(order: int, axis: GridAxis, acc, scheme=None,
-                         boundary="one-sided"):
+def build_differentiator(
+    order: int, axis: GridAxis, acc, scheme=None, boundary="one-sided"
+):
     if axis is None:
         raise TypeError(
             "No grid has been set for this derivative. Pass the grid spacing or "
@@ -34,9 +35,7 @@ def build_differentiator(order: int, axis: GridAxis, acc, scheme=None,
             f"Unknown boundary closure {boundary!r}; use one of {BOUNDARY_CLOSURES}."
         )
     if scheme and boundary != "one-sided":
-        raise ValueError(
-            "boundary='centered' is not supported for compact schemes."
-        )
+        raise ValueError("boundary='centered' is not supported for compact schemes.")
     if scheme:
         if isinstance(axis, EquidistantAxis):
             if axis.periodic:
@@ -49,7 +48,9 @@ def build_differentiator(order: int, axis: GridAxis, acc, scheme=None,
                 )
         if isinstance(axis, NonEquidistantAxis):
             if axis.periodic:
-                raise NotImplementedError("Periodic nonuniform axes not yet implemented")
+                raise NotImplementedError(
+                    "Periodic nonuniform axes not yet implemented"
+                )
             return _CompactDiffNonUniform(axis.dim, order, axis.coords, scheme)
         raise TypeError("Unknown axis type.")
 
@@ -88,7 +89,6 @@ class GridSizeError(ValueError, IndexError):
 
 
 class _FinDiffBase:
-
     def __init__(self, axis, order):
         self.axis = axis
         self.order = order
@@ -172,7 +172,6 @@ class _FinDiffBase:
 
 
 class _FinDiffUniform(_FinDiffBase):
-
     def __init__(self, axis, order, spacing, acc):
         super().__init__(axis, order)
         self.spacing = spacing
@@ -242,7 +241,6 @@ class _FinDiffUniform(_FinDiffBase):
     def write_matrix_entries(self, mat, shape):
         long_indices_nd = get_long_indices_for_all_grid_points_as_ndarray(shape)
         for scheme in ["center", "forward", "backward"]:
-
             offsets_long = self._convert_1D_offsets_to_long_indices(
                 self.axis, getattr(self, scheme)["offsets"], shape
             )
@@ -333,7 +331,6 @@ class _FinDiffUniformCentered(_FinDiffUniform):
 
 
 class _FinDiffUniformPeriodic(_FinDiffBase):
-
     def __init__(self, axis, order, spacing, acc):
         super().__init__(axis, order)
         self.spacing = spacing
@@ -419,8 +416,12 @@ class _FinDiffNonUniform(_FinDiffBase):
         ndims = len(y.shape)
 
         yd = self._apply_nonuni_weights(
-            yd, y, dim, ndims,
-            self.center["coefficients"], self.center["offsets"],
+            yd,
+            y,
+            dim,
+            ndims,
+            self.center["coefficients"],
+            self.center["offsets"],
             slice(self.num_bndry, N - self.num_bndry),
         )
 
@@ -430,7 +431,12 @@ class _FinDiffNonUniform(_FinDiffBase):
                 zip(scheme["coefficients"], scheme["offsets"])
             ):
                 yd = self._apply_nonuni_weights(
-                    yd, y, dim, ndims, weights[None, :], offsets,
+                    yd,
+                    y,
+                    dim,
+                    ndims,
+                    weights[None, :],
+                    offsets,
                     slice(start + r, start + r + 1),
                 )
 
@@ -472,8 +478,10 @@ class _FinDiffNonUniform(_FinDiffBase):
                 zip(scheme["coefficients"], scheme["offsets"])
             ):
                 schemes.append(
-                    ({"coefficients": weights[None, :], "offsets": offsets},
-                     slice(start + r, start + r + 1))
+                    (
+                        {"coefficients": weights[None, :], "offsets": offsets},
+                        slice(start + r, start + r + 1),
+                    )
                 )
 
         for scheme, axis_slice in schemes:

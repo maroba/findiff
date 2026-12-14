@@ -18,11 +18,10 @@ from findiff import Diff, Identity, BoundaryConditions
 
 
 class TestEigsBasic:
-
     def test_methods_exist(self):
         L = Diff(0, 0.1) ** 2
-        assert hasattr(L, 'eigs')
-        assert hasattr(L, 'eigsh')
+        assert hasattr(L, "eigs")
+        assert hasattr(L, "eigsh")
 
     def test_return_shape_1d(self):
         n = 50
@@ -35,7 +34,7 @@ class TestEigsBasic:
         bc[0] = 0
         bc[-1] = 0
 
-        vals, vecs = L.eigsh(shape, k=k, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=k, which="SM", bc=bc)
         assert vals.shape == (k,)
         assert vecs.shape == (n, k)
 
@@ -52,7 +51,7 @@ class TestEigsBasic:
         bc[:, 0] = 0
         bc[:, -1] = 0
 
-        vals, vecs = L.eigsh(shape, k=k, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=k, which="SM", bc=bc)
         assert vals.shape == (k,)
         assert vecs.shape == (nx, ny, k)
 
@@ -63,7 +62,7 @@ class TestEigsBasic:
         L = Diff(0, dx, periodic=True) ** 2
         k = 4
 
-        vals, vecs = L.eigsh(shape, k=k, which='SM')
+        vals, vecs = L.eigsh(shape, k=k, which="SM")
         assert vals.shape == (k,)
         assert vecs.shape == (n, k)
 
@@ -86,7 +85,7 @@ class TestEigsh1DDirichlet:
         bc[0] = 0
         bc[-1] = 0
 
-        vals, vecs = L.eigsh(shape, k=5, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=5, which="SM", bc=bc)
         expected = np.array([-25, -16, -9, -4, -1], dtype=float)
         assert_array_almost_equal(np.sort(vals), expected, decimal=1)
 
@@ -101,7 +100,7 @@ class TestEigsh1DDirichlet:
         bc[0] = 0
         bc[-1] = 0
 
-        vals, vecs = L.eigsh(shape, k=3, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=3, which="SM", bc=bc)
 
         # Eigenvectors must be zero at boundary points
         assert_array_almost_equal(vecs[0, :], 0)
@@ -119,7 +118,7 @@ class TestEigsh1DDirichlet:
         bc[0] = 0
         bc[-1] = 0
 
-        vals, vecs = L.eigsh(shape, k=1, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=1, which="SM", bc=bc)
 
         # The eigenvector for lambda=-1 is sin(x), up to sign and normalization
         v = vecs[:, 0]
@@ -150,7 +149,7 @@ class TestEigshHarmonicOscillator:
         bc[0] = 0
         bc[-1] = 0
 
-        vals, vecs = H.eigsh(shape, k=6, which='SA', bc=bc)
+        vals, vecs = H.eigsh(shape, k=6, which="SA", bc=bc)
         expected = np.array([0.5, 1.5, 2.5, 3.5, 4.5, 5.5])
         assert_array_almost_equal(vals, expected, decimal=1)
 
@@ -177,7 +176,7 @@ class TestEigsh2DDirichlet:
         bc[:, 0] = 0
         bc[:, -1] = 0
 
-        vals, vecs = L.eigsh(shape, k=4, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=4, which="SM", bc=bc)
         expected = np.array([-8, -5, -5, -2], dtype=float)
         np.testing.assert_allclose(np.sort(vals), expected, atol=0.3)
 
@@ -193,7 +192,7 @@ class TestEigsh2DDirichlet:
         bc[:, 0] = 0
         bc[:, -1] = 0
 
-        vals, vecs = L.eigsh(shape, k=2, which='SM', bc=bc)
+        vals, vecs = L.eigsh(shape, k=2, which="SM", bc=bc)
 
         # All boundary points should be zero
         assert_array_almost_equal(vecs[0, :, :], 0)
@@ -203,7 +202,6 @@ class TestEigsh2DDirichlet:
 
 
 class TestEigsWithoutBC:
-
     def test_periodic_laplacian_1d(self):
         """Periodic d^2/dx^2 on [0, 2*pi): eigenvalues are -n^2."""
         n = 64
@@ -212,7 +210,7 @@ class TestEigsWithoutBC:
         dx = x[1] - x[0]
 
         L = Diff(0, dx, periodic=True) ** 2
-        vals, vecs = L.eigsh(shape, k=5, which='SM')
+        vals, vecs = L.eigsh(shape, k=5, which="SM")
 
         # Eigenvalues should include 0, -1, -1, -4, -4 (sorted: -4,-4,-1,-1,0)
         sorted_vals = np.sort(vals)
@@ -224,7 +222,6 @@ class TestEigsWithoutBC:
 
 
 class TestEigsVsEigshConsistency:
-
     def test_symmetric_operator(self):
         """eigs and eigsh should give the same eigenvalues for a symmetric operator."""
         n = 101
@@ -237,8 +234,8 @@ class TestEigsVsEigshConsistency:
         bc[0] = 0
         bc[-1] = 0
 
-        vals_eigs, _ = L.eigs(shape, k=3, which='SR', bc=bc)
-        vals_eigsh, _ = L.eigsh(shape, k=3, which='SA', bc=bc)
+        vals_eigs, _ = L.eigs(shape, k=3, which="SR", bc=bc)
+        vals_eigsh, _ = L.eigsh(shape, k=3, which="SA", bc=bc)
 
         np.testing.assert_allclose(
             np.sort(vals_eigs.real), np.sort(vals_eigsh), atol=1e-6
@@ -246,7 +243,6 @@ class TestEigsVsEigshConsistency:
 
 
 class TestGeneralizedEigenvalue:
-
     def test_identity_rhs_matches_standard(self):
         """L*u = lambda*I*u should equal L*u = lambda*u."""
         n = 101
@@ -259,8 +255,8 @@ class TestGeneralizedEigenvalue:
         bc[0] = 0
         bc[-1] = 0
 
-        vals_std, _ = L.eigsh(shape, k=3, which='SA', bc=bc)
-        vals_gen, _ = L.eigsh(shape, k=3, which='SA', bc=bc, M=Identity())
+        vals_std, _ = L.eigsh(shape, k=3, which="SA", bc=bc)
+        vals_gen, _ = L.eigsh(shape, k=3, which="SA", bc=bc, M=Identity())
 
         np.testing.assert_allclose(vals_std, vals_gen, atol=1e-6)
 
@@ -278,16 +274,18 @@ class TestEigshRequiresSymmetricMatrix:
     def test_one_sided_high_order_stencils_raise(self, kwargs):
         n = 101
         x = np.linspace(0, np.pi, n)
-        L = -Diff(0, x[1] - x[0], **kwargs) ** 2
+        L = -(Diff(0, x[1] - x[0], **kwargs) ** 2)
 
         with pytest.raises(ValueError, match="not symmetric"):
             L.eigsh((n,), k=4, which="SM", bc=self.dirichlet(n))
 
-    @pytest.mark.parametrize("kwargs", [{"acc": 4}, {"acc": 6}, {"acc": 4, "boundary": "centered"}])
+    @pytest.mark.parametrize(
+        "kwargs", [{"acc": 4}, {"acc": 6}, {"acc": 4, "boundary": "centered"}]
+    )
     def test_eigs_is_correct_where_eigsh_raises(self, kwargs):
         n = 101
         x = np.linspace(0, np.pi, n)
-        L = -Diff(0, x[1] - x[0], **kwargs) ** 2
+        L = -(Diff(0, x[1] - x[0], **kwargs) ** 2)
 
         vals, _ = L.eigs((n,), k=4, which="SM", bc=self.dirichlet(n))
 
@@ -318,7 +316,7 @@ class TestEigshRequiresSymmetricMatrix:
     def test_second_order_dirichlet_still_works(self):
         n = 201
         x = np.linspace(0, np.pi, n)
-        L = -Diff(0, x[1] - x[0]) ** 2
+        L = -(Diff(0, x[1] - x[0]) ** 2)
 
         vals, _ = L.eigsh((n,), k=4, which="SM", bc=self.dirichlet(n))
 

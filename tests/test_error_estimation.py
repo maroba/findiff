@@ -5,7 +5,6 @@ from findiff import Diff, ErrorEstimate
 
 
 class TestEstimateError1D:
-
     def test_first_derivative(self):
         x = np.linspace(0, 2 * np.pi, 200)
         dx = x[1] - x[0]
@@ -90,7 +89,6 @@ class TestEstimateError1D:
 
 
 class TestEstimateError2D:
-
     def test_laplacian(self):
         n = 80
         x = np.linspace(0, 2 * np.pi, n)
@@ -114,13 +112,14 @@ class TestEstimateError2D:
 
 
 class TestEstimateErrorNonUniform:
-
     def test_non_uniform_grid(self):
         # Stretched grid
-        x = np.concatenate([
-            np.linspace(0, 1, 60, endpoint=False),
-            np.linspace(1, 3, 40),
-        ])
+        x = np.concatenate(
+            [
+                np.linspace(0, 1, 60, endpoint=False),
+                np.linspace(1, 3, 40),
+            ]
+        )
         f = np.sin(x)
         exact = np.cos(x)
 
@@ -134,7 +133,6 @@ class TestEstimateErrorNonUniform:
 
 
 class TestEstimateErrorOperatorState:
-
     def test_accuracy_restored(self):
         x = np.linspace(0, 2 * np.pi, 100)
         dx = x[1] - x[0]
@@ -163,7 +161,7 @@ class TestEstimateErrorOperatorState:
         f = np.sin(x)
 
         d_dx = Diff(0, dx, acc=2)
-        op = d_dx ** 2
+        op = d_dx**2
         op.estimate_error(f)
 
         assert op.acc == 2
@@ -192,7 +190,6 @@ class TestEstimateErrorOperatorState:
 
 
 class TestEstimateErrorUnpacking:
-
     def test_namedtuple_unpacking(self):
         x = np.linspace(0, 2 * np.pi, 100)
         dx = x[1] - x[0]
@@ -219,7 +216,6 @@ class TestEstimateErrorUnpacking:
 
 
 class TestEstimateErrorCompactScheme:
-
     def test_compact_scheme_raises(self):
         x = np.linspace(0, 2 * np.pi, 100)
         dx = x[1] - x[0]
@@ -248,8 +244,12 @@ class TestEstimateErrorCompositeExpressions:
     def test_uses_the_accuracy_of_the_operator(self, acc):
         result = self.laplacian(acc).estimate_error(self.f)
 
-        np.testing.assert_allclose(result.derivative, self.laplacian(acc)(self.f), atol=1e-12)
-        np.testing.assert_allclose(result.extrapolated, self.laplacian(acc + 2)(self.f), atol=1e-12)
+        np.testing.assert_allclose(
+            result.derivative, self.laplacian(acc)(self.f), atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result.extrapolated, self.laplacian(acc + 2)(self.f), atol=1e-12
+        )
         np.testing.assert_allclose(
             result.error, np.abs(result.derivative - result.extrapolated), atol=1e-12
         )
@@ -303,8 +303,12 @@ class TestEstimateErrorCompositeExpressions:
 
         result = op.estimate_error(self.f, acc=4)
 
-        np.testing.assert_allclose(result.derivative, self.laplacian(4)(self.f), atol=1e-12)
-        np.testing.assert_allclose(result.extrapolated, self.laplacian(6)(self.f), atol=1e-12)
+        np.testing.assert_allclose(
+            result.derivative, self.laplacian(4)(self.f), atol=1e-12
+        )
+        np.testing.assert_allclose(
+            result.extrapolated, self.laplacian(6)(self.f), atol=1e-12
+        )
         assert all(leaf.acc == 4 for leaf in op._diff_leaves())
 
     def test_accuracy_is_restored_when_evaluation_fails(self):

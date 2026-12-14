@@ -10,7 +10,6 @@ from findiff.stencils import Stencil
 
 
 class TestStencilOperations:
-
     def test_solve_laplace_2d_with_5_points(self):
         offsets = [(-1, 0), (0, 0), (1, 0), (0, 1), (0, -1)]
 
@@ -284,8 +283,8 @@ class TestStencilSliceBugs:
         # Workaround: Use explicit bounds instead of slice(None) or slice(0, -1)
         slices = (
             slice(0, level_set.shape[0] - 1),  # Instead of slice(0, -1)
-            slice(0, level_set.shape[1]),      # Instead of slice(None)
-            slice(0, level_set.shape[2])       # Instead of slice(None)
+            slice(0, level_set.shape[1]),  # Instead of slice(None)
+            slice(0, level_set.shape[2]),  # Instead of slice(None)
         )
 
         # This should work fine
@@ -332,14 +331,15 @@ def _rank_based_taylor_terms(stencil):
     for order in range(stencil.max_order):
         for term in stencil._multinomial_powers(order):
             candidate = rows + [stencil._system_matrix_row(term)]
-            if np.linalg.matrix_rank(np.array(candidate, dtype=float)) == len(candidate):
+            if np.linalg.matrix_rank(np.array(candidate, dtype=float)) == len(
+                candidate
+            ):
                 rows, terms = candidate, terms + [term]
             if len(rows) == len(stencil.offsets):
                 return terms
 
 
 class TestStencilSystemMatrix:
-
     @pytest.mark.parametrize(
         "offsets",
         [
@@ -348,9 +348,23 @@ class TestStencilSystemMatrix:
             [(-1, 0), (0, 0), (1, 0), (0, 1), (0, -1)],
             [(i, j) for i in range(-1, 2) for j in range(-1, 2)],
             [(0, 0), (1, 0), (0, 1), (1, 1), (2, 0), (2, 2), (-1, 1)],
-            [(i, j, k) for i in range(-1, 2) for j in range(-1, 2) for k in range(-1, 2)],
-            [(-2, 0, 0), (-1, 0, 0), (0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 1, 0),
-             (0, -1, 0), (0, 0, 1), (0, 0, -1)],
+            [
+                (i, j, k)
+                for i in range(-1, 2)
+                for j in range(-1, 2)
+                for k in range(-1, 2)
+            ],
+            [
+                (-2, 0, 0),
+                (-1, 0, 0),
+                (0, 0, 0),
+                (1, 0, 0),
+                (2, 0, 0),
+                (0, 1, 0),
+                (0, -1, 0),
+                (0, 0, 1),
+                (0, 0, -1),
+            ],
         ],
     )
     def test_taylor_terms_match_rank_based_selection(self, offsets):
@@ -372,10 +386,7 @@ class TestStencilSystemMatrix:
 
     def test_large_3d_stencil_is_exact_for_polynomials(self):
         offsets = [
-            (i, j, k)
-            for i in range(-2, 3)
-            for j in range(-2, 3)
-            for k in range(-2, 3)
+            (i, j, k) for i in range(-2, 3) for j in range(-2, 3) for k in range(-2, 3)
         ]
         spacings = (0.5, 1.0, 2.0)
         stencil = Stencil(offsets, {(2, 0, 0): 1, (0, 2, 0): 1, (0, 0, 2): 1}, spacings)
@@ -502,7 +513,6 @@ class TestStencilOnMask:
 
 
 class TestStencilSet:
-
     @pytest.mark.parametrize("acc", [2, 4, 6])
     @pytest.mark.parametrize("order", [1, 2, 3])
     def test_apply_matches_operator_at_every_point_1d(self, order, acc):
@@ -516,8 +526,15 @@ class TestStencilSet:
 
         actual = np.array([stencils.apply(f, i) for i in range(len(x))])
 
-        np.testing.assert_allclose(actual, expected, rtol=1e-8, atol=1e-8 * np.abs(expected).max())
-        np.testing.assert_allclose(stencils.apply_all(f), expected, rtol=1e-8, atol=1e-8 * np.abs(expected).max())
+        np.testing.assert_allclose(
+            actual, expected, rtol=1e-8, atol=1e-8 * np.abs(expected).max()
+        )
+        np.testing.assert_allclose(
+            stencils.apply_all(f),
+            expected,
+            rtol=1e-8,
+            atol=1e-8 * np.abs(expected).max(),
+        )
 
     def test_apply_matches_operator_near_boundary_2d(self):
         from findiff import Diff
@@ -531,8 +548,12 @@ class TestStencilSet:
         expected = op(f)
 
         for idx in [(0, 0), (1, 1), (1, 6), (5, 12), (10, 12), (11, 13), (-1, -2)]:
-            np.testing.assert_allclose(stencils.apply(f, idx), expected[idx], rtol=1e-9, atol=1e-11)
-        np.testing.assert_allclose(stencils.apply_all(f), expected, rtol=1e-9, atol=1e-11)
+            np.testing.assert_allclose(
+                stencils.apply(f, idx), expected[idx], rtol=1e-9, atol=1e-11
+            )
+        np.testing.assert_allclose(
+            stencils.apply_all(f), expected, rtol=1e-9, atol=1e-11
+        )
 
     def test_apply_rejects_bad_index(self):
         from findiff import Diff
