@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
 from .backend import get_namespace, is_array
-from .compatible import FinDiff
+from .compatible import FinDiff  # noqa: F401  (kept importable from here)
 from .interface import Diff as _Diff
 from .operators import Expression
 

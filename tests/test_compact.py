@@ -6,8 +6,8 @@ from findiff import Diff
 from findiff.coefs import calc_coefs
 from findiff.compact import (
     CompactScheme,
-    _CompactDiffUniformPeriodic,
     _CompactDiffUniformNonPeriodic,
+    _CompactDiffUniformPeriodic,
 )
 from tests.utils import print_arrays
 

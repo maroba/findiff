@@ -5,10 +5,10 @@ with Dirichlet, Neumann and Robin Boundary Conditions.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Sequence, Union
-
 import numbers
 import warnings
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Callable, Union
 
 import numpy as np
 import scipy.sparse as sparse
@@ -208,9 +208,9 @@ class PDE:
         callable
         """
         from scipy.sparse.linalg import (
+            bicgstab,
             cg,
             gmres,
-            bicgstab,
             lgmres,
             minres,
         )

@@ -1,8 +1,7 @@
-import matplotlib.pyplot as plt
-import matplotlib as mpl
-import matplotlib.patheffects as path_effects
 from itertools import product
 
+import matplotlib.patheffects as path_effects
+import matplotlib.pyplot as plt
 from plt_grids_with_stencils import plot_axes
 
 fig = plt.figure(figsize=(5, 5), layout="constrained")

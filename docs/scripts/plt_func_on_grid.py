@@ -1,9 +1,7 @@
 import matplotlib.pyplot as plt
+import numpy as np
 from matplotlib.lines import Line2D
 from matplotlib.patches import FancyArrowPatch
-
-
-import numpy as np
 
 plt.rcParams.update(
     {"font.size": 18, "font.family": "serif", "mathtext.fontset": "dejavuserif"}

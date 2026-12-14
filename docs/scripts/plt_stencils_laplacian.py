@@ -1,5 +1,6 @@
-from findiff import FinDiff
 from plt_grids_with_stencils import *
+
+from findiff import FinDiff
 
 laplace = FinDiff(0, 1, 2) + FinDiff(1, 1, 2)
 

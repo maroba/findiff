@@ -6,11 +6,11 @@ import numpy as np
 from scipy.sparse import csc_matrix, csr_matrix, lil_matrix
 from scipy.sparse.linalg import splu
 
-from findiff.coefs import calc_coefs, coefficients, CoefficientCalculator, Solver
+from findiff.coefs import CoefficientCalculator, Solver, calc_coefs, coefficients
 from findiff.utils import (
+    create_band_diagonal,
     create_cyclic_band_diagonal,
     extend_to_ND,
-    create_band_diagonal,
 )
 
 

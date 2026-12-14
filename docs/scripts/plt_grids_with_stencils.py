@@ -1,7 +1,7 @@
-import matplotlib.pyplot as plt
-import matplotlib as mpl
-import numpy as np
 from itertools import product
+
+import matplotlib.pyplot as plt
+import numpy as np
 
 
 def switch_off_xy_axis(ax):

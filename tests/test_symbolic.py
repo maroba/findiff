@@ -1,7 +1,7 @@
 import pytest
-from sympy import IndexedBase, Symbol, symbols, latex
+from sympy import IndexedBase, Symbol, latex, symbols
 
-from findiff.symbolic import SymbolicMesh, SymbolicDiff
+from findiff.symbolic import SymbolicDiff, SymbolicMesh
 
 
 class TestSymbolicMesh:

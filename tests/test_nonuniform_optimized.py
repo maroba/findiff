@@ -14,9 +14,9 @@ from numpy.testing import assert_allclose, assert_array_almost_equal
 
 from findiff import Diff
 from findiff.coefs import (
+    _solve_non_uni_batched,
     calc_coefs_non_uni_batched,
     coefficients_non_uni,
-    _solve_non_uni_batched,
 )
 from findiff.findiff import _FinDiffNonUniform
 

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from findiff.grids import EquidistantAxis, make_grid, make_axis
+from findiff.grids import EquidistantAxis, make_axis, make_grid
 
 
 def test_create_equidistantaxis():

@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Union
-
 import numbers
+from typing import TYPE_CHECKING, Union
 
 import numpy as np
 

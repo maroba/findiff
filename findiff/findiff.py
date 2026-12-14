@@ -4,7 +4,7 @@ import numpy as np
 from scipy import sparse
 
 from findiff.backend import add_at, get_namespace
-from findiff.coefs import calc_coefs, coefficients, calc_coefs_non_uni_batched
+from findiff.coefs import calc_coefs, calc_coefs_non_uni_batched, coefficients
 from findiff.compact import (
     _CompactDiffNonUniform,
     _CompactDiffUniformNonPeriodic,
@@ -12,12 +12,11 @@ from findiff.compact import (
 )
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis
 from findiff.utils import (
-    get_list_of_multiindex_tuples,
+    get_list_of_multiindex_tuples,  # noqa: F401  (kept importable from here)
     get_long_indices_for_all_grid_points_as_1d_array,
     get_long_indices_for_all_grid_points_as_ndarray,
     to_long_index,
 )
-
 
 BOUNDARY_CLOSURES = ("one-sided", "centered")
 

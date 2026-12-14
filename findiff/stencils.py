@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Sequence, Union
-
 import math
+from collections.abc import Sequence
 from itertools import product
+from typing import TYPE_CHECKING, Any, Union
 
 import numpy as np
 

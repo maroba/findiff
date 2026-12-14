@@ -11,6 +11,7 @@ import pytest
 
 import findiff
 from findiff import (
+    PDE,
     BoundaryConditions,
     Diff,
     Divergence,
@@ -18,7 +19,6 @@ from findiff import (
     Gradient,
     Identity,
     Laplacian,
-    PDE,
     Stencil,
     TimeDependentPDE,
 )

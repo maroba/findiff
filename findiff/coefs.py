@@ -12,10 +12,9 @@ order and given accuracy order to given offsets.
 
 from __future__ import annotations
 
-from typing import Sequence
-
 import math
 import numbers
+from collections.abc import Sequence
 from fractions import Fraction
 from functools import lru_cache
 from itertools import combinations

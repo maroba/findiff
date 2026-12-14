@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
 
-from findiff import Gradient, Divergence, Curl, Laplacian
+from findiff import Curl, Divergence, Gradient, Laplacian
 
 
 class TestGradient:

@@ -15,9 +15,9 @@ Covers:
 import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
-from scipy.sparse.linalg import spsolve, LinearOperator
+from scipy.sparse.linalg import LinearOperator, spsolve
 
-from findiff import Diff, PDE, BoundaryConditions, Identity
+from findiff import PDE, BoundaryConditions, Diff, Identity
 
 
 def _make_1d_laplacian_problem(n=101):

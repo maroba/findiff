@@ -1,5 +1,4 @@
 import matplotlib.pyplot as plt
-
 from plt_grids_with_stencils import *
 
 plt.rcParams.update({"font.size": 20, "mathtext.fontset": "cm"})

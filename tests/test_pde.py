@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from findiff import Diff, BoundaryConditions, PDE, Identity
+from findiff import PDE, BoundaryConditions, Diff, Identity
 from tests.test_diff import make_grid
 
 

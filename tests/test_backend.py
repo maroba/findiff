@@ -4,9 +4,8 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
 
+from findiff import Curl, Diff, Divergence, Gradient, Identity, Laplacian
 from findiff.backend import add_at, get_namespace, is_array
-from findiff import Diff, Gradient, Divergence, Curl, Laplacian, Identity
-
 
 # ---------------------------------------------------------------------------
 # Unit tests for backend utilities

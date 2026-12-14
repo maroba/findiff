@@ -1,9 +1,10 @@
+import warnings
+
 import numpy as np
 import pytest
-import warnings
 from numpy.testing import assert_array_almost_equal, assert_array_equal
 
-from findiff import FinDiff, Coef, Identity, BoundaryConditions
+from findiff import BoundaryConditions, Coef, FinDiff, Identity
 
 
 class TestFinDiffDeprecationWarning:

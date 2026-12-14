@@ -20,7 +20,6 @@ from scipy.linalg import expm
 from findiff import BoundaryConditions, Diff, TimeDependentPDE
 from findiff.ivp import MOLSolution
 
-
 # ---------------------------------------------------------------------------
 # Helper functions
 # ---------------------------------------------------------------------------

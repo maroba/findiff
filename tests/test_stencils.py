@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from findiff import Identity, FinDiff
+from findiff import FinDiff, Identity
 
 pytestmark = pytest.mark.filterwarnings(
     "ignore:FinDiff is deprecated:DeprecationWarning"

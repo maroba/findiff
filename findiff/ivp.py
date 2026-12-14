@@ -9,11 +9,9 @@ optional source term.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Callable, Sequence, Union
-
-import warnings
-
 import numbers
+import warnings
+from typing import TYPE_CHECKING, Any, Callable, Union
 
 import numpy as np
 from scipy import sparse
@@ -345,7 +343,7 @@ class _ImplicitStepper:
 
     @staticmethod
     def _get_iterative_solver(name):
-        from scipy.sparse.linalg import cg, gmres, bicgstab, lgmres, minres
+        from scipy.sparse.linalg import bicgstab, cg, gmres, lgmres, minres
 
         solvers = {
             "cg": cg,
