@@ -236,3 +236,27 @@ def test_calc_coefs_with_alphas_is_exact():
 def test_calc_coefs_with_duplicate_offsets_raises():
     with pytest.raises(np.linalg.LinAlgError):
         calc_coefs(1, [0, 1, 1])
+
+
+@pytest.mark.parametrize("analytic_inv", [True, False])
+@pytest.mark.parametrize("deriv, acc", [(1, 2), (1, 6), (2, 4), (3, 4), (4, 6)])
+def test_symbolic_coefficients_report_the_requested_accuracy(deriv, acc, analytic_inv):
+    # the one-sided schemes used to report a lower order, because the check
+    # of the truncation error left exact arithmetic
+    schemes = coefficients(deriv, acc=acc, symbolic=True, analytic_inv=analytic_inv)
+
+    for name in ("center", "forward", "backward"):
+        assert schemes[name]["accuracy"] == acc, name
+
+
+@pytest.mark.parametrize("analytic_inv", [True, False])
+@pytest.mark.parametrize("symbolic", [True, False])
+def test_accuracy_of_irregular_offsets(symbolic, analytic_inv):
+    scheme = coefficients(
+        deriv=2,
+        offsets=[-2, 1, 0, 2, 3, 4, 7],
+        symbolic=symbolic,
+        analytic_inv=analytic_inv,
+    )
+
+    assert scheme["accuracy"] == 5
