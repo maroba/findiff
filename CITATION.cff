@@ -1,0 +1,24 @@
+# Citation metadata: GitHub shows them under "Cite this repository", and
+# Zenodo uses them for the record of a release. Set "version" and
+# "date-released" with every release.
+cff-version: 1.2.0
+message: If you use findiff in your work, please cite it using these metadata.
+type: software
+title: findiff
+abstract: >-
+  A Python package for finite difference numerical derivatives and partial
+  differential equations in any number of dimensions.
+authors:
+  - given-names: Matthias
+    family-names: Baer
+version: 0.16.3
+date-released: "2026-12-14"
+license: MIT
+repository-code: https://github.com/maroba/findiff
+url: https://maroba.github.io/findiff/
+keywords:
+  - finite differences
+  - numerical differentiation
+  - partial differential equations
+  - scientific computing
+  - Python

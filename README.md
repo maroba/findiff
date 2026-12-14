@@ -1,501 +1,328 @@
 # <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/findiff_logo.png" width="100px"> findiff
 
-[![PyPI version](https://badge.fury.io/py/findiff.svg)](https://img.shields.io/pypi/v/findiff.png?style=flat-square&color=brightgreen)
-![build](https://github.com/maroba/findiff/actions/workflows/check.yml/badge.svg)
-![Coverage](https://img.shields.io/codecov/c/github/maroba/findiff/master.svg)
+[![PyPI version](https://img.shields.io/pypi/v/findiff.svg)](https://pypi.org/project/findiff/)
+[![Python versions](https://img.shields.io/pypi/pyversions/findiff.svg)](https://pypi.org/project/findiff/)
+[![build](https://github.com/maroba/findiff/actions/workflows/check.yml/badge.svg)](https://github.com/maroba/findiff/actions/workflows/check.yml)
+[![Coverage](https://img.shields.io/codecov/c/github/maroba/findiff/master.svg)](https://codecov.io/gh/maroba/findiff)
 [![Doc Status](https://github.com/maroba/findiff/actions/workflows/docs.yml/badge.svg)](https://maroba.github.io/findiff/)
-[![PyPI downloads](https://img.shields.io/pypi/dm/findiff.svg)]()
+[![PyPI downloads](https://img.shields.io/pypi/dm/findiff.svg)](https://pypi.org/project/findiff/)
 [![Downloads](https://static.pepy.tech/personalized-badge/findiff?period=total&units=international_system&left_color=black&right_color=blue&left_text=Downloads)](https://pepy.tech/project/findiff)
 
-A Python package for finite difference numerical derivatives and partial differential equations in
-any number of dimensions.
+**Finite differences for NumPy arrays: derivatives of any order and accuracy in any number of
+dimensions, and a solver for partial differential equations built on them.**
 
-## Main Features
+<p align="center">
+  <a href="https://maroba.github.io/findiff/gallery.html">
+    <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/double_slit.gif" width="520" alt="A wave passes a double slit and interferes with itself">
+  </a>
+</p>
+<p align="center">
+  <em>The wave equation at a double slit, solved with findiff. The code is
+  <a href="#time-dependent-problems">below</a>.</em>
+</p>
 
-* Differentiate arrays of any number of dimensions along any axis with any desired accuracy order
-* Accurate treatment of grid boundary
-* Can handle uniform and non-uniform grids
-* Can handle arbitrary linear combinations of derivatives with constant and variable coefficients
-* Fully vectorized for speed
-* **GPU / JAX / CuPy support** — pass JAX or CuPy arrays directly, combine with `jax.jit` for acceleration
-* Standard operators from vector calculus: gradient, divergence, curl, Laplacian
-* Matrix representations of arbitrary linear differential operators
-* Solve partial differential equations with Dirichlet, Neumann or Robin boundary conditions
-* Solve eigenvalue problems (e.g. Schrodinger equation, vibration modes)
-* Direct and iterative solvers with preconditioner support
-* Calculate raw finite difference coefficients for any derivative and accuracy order
-* Generate differential operators for arbitrary stencils
-* Symbolic representation of finite difference schemes
-* Estimate truncation error by comparing accuracy orders
-* Solve time-dependent PDEs via Method of Lines (Forward Euler, RK4, Backward Euler, Crank-Nicolson), including wave equations (Stoermer-Verlet), time-dependent boundary values and source terms
-* **New in version 0.11**: More comfortable API (keeping the old API available)
-* **New in version 0.12**: Periodic boundary conditions for differential operators and PDEs.
-* **New in version 0.13**: Compact (implicit) finite differences with spectral-like resolution.
-* **New in version 0.14**: Time-dependent PDE solving via Method of Lines. GPU / JAX / CuPy backend support for operator application. Eigenvalue problems, iterative solvers and Robin boundary conditions for PDEs. Error estimation via accuracy order comparison.
-* **New in version 0.15**: Compact finite differences on non-uniform grids, optimal (Lele) and spectral-like compact schemes, much faster compact schemes.
-* **New in version 0.16**: Wave equations (second order in time), time-dependent boundary values and source terms for time-dependent PDEs, stable boundary treatment for high-order operators (`boundary="centered"`), much faster implicit time stepping.
-
-## Installation
+## Quick Start
 
 ```
 pip install --upgrade findiff
 ```
 
-For **GPU / JAX** support, install JAX separately (findiff detects it automatically):
-
-```
-pip install jax          # CPU-only
-pip install jax[cuda12]  # NVIDIA GPU
-```
-
-For **CuPy** support:
-
-```
-pip install cupy-cuda12x
-```
-
-## Documentation and Examples
-
-You can find the documentation of the code including examples of application at https://maroba.github.io/findiff/.
-
-## Taking Derivatives
-
-*findiff* allows to easily define derivative operators that you can apply to *numpy* arrays of
-any dimension. JAX and CuPy arrays work too — see [GPU / JAX Support](#gpu--jax-support) below.
-
-Consider the simple 1D case of a equidistant grid
-with a first derivative $\displaystyle \frac{\partial}{\partial x}$ along the only axis (0):
-
 ```python
 import numpy as np
 from findiff import Diff
 
-# define the grid:
-x = np.linspace(0, 1, 100)
+x = np.linspace(0, 10, 100)
+dx = x[1] - x[0]
+f = np.sin(x)
 
-# the array to differentiate:
-f = np.sin(x)  # as an example
+d_dx = Diff(0, dx)                # first derivative along axis 0
+d2_dx2 = Diff(0, dx, acc=6) ** 2  # second derivative, sixth order accurate
 
-# Define the derivative:
-d_dx = Diff(0, x[1] - x[0])
-
-# Apply it:
-df_dx = d_dx(f) 
+df_dx = d_dx(f)
+d2f_dx2 = d2_dx2(f)
 ```
 
-Similarly, you can define partial derivatives along other axes, for example, if $z$ is the 2-axis, we can write
-$\frac{\partial}{\partial z}$ as:
+Operators are objects that you combine the way you write the math. This is
+`2x ∂³/∂x²∂z + 3 sin(y) z² ∂³/∂x∂y²` on a three-dimensional grid:
 
 ```python
-Diff(2, dz)
+x = y = z = np.linspace(0, 1, 40)
+dx = dy = dz = x[1] - x[0]
+X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
+f = np.sin(X) * np.cos(Y) * Z**2
+
+L = (
+    2 * X * Diff(0, dx) ** 2 * Diff(2, dz)
+    + 3 * np.sin(Y) * Z**2 * Diff(0, dx) * Diff(1, dy) ** 2
+)
+result = L(f, acc=4)
 ```
 
-`Diff` always creates a first derivative. For higher derivatives, you simply exponentiate them, for example for $\frac{\partial^2}{\partial_x^2}$
+## Features
 
-```
-d2_dx2 = Diff(0, dx)**2
-```
+* **Derivatives** of any order along any axis of an array with any number of dimensions, with
+  any even accuracy order, also at the boundary of the grid
+* **Grids**: uniform, non-uniform and periodic
+* **Operators**: arbitrary linear combinations of derivatives with constant or variable
+  coefficients; gradient, divergence, curl and Laplacian
+* **Partial differential equations**: boundary value problems with Dirichlet, Neumann and Robin
+  conditions, eigenvalue problems, and time-dependent problems (heat, wave and Schrödinger
+  equations) with explicit and implicit time stepping
+* **Compact finite differences** with spectral-like resolution
+* **Building blocks**: sparse matrix representations, raw finite difference coefficients,
+  custom stencils and symbolic schemes
+* **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`
+* Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
 
-and apply it as before.
+Is *findiff* the right tool for your problem?
+[When to use findiff](https://maroba.github.io/findiff/comparison.html) compares it with
+`numpy.gradient`, automatic differentiation and other PDE packages.
 
-You can also define more general differential operators intuitively, like
+## Documentation
 
-$$
-2x \frac{\partial^3}{\partial x^2 \partial z} + 3 \sin(y)z^2 \frac{\partial^3}{\partial x \partial y^2}
-$$
+The documentation is at **https://maroba.github.io/findiff/**:
 
+* [Getting started](https://maroba.github.io/findiff/getting-started/index.html)
+* [Gallery](https://maroba.github.io/findiff/gallery.html) of animated examples
+* [Guides](https://maroba.github.io/findiff/guides/index.html) for every feature and a
+  [cookbook](https://maroba.github.io/findiff/guides/cookbook.html) of complete programs
+* [API reference](https://maroba.github.io/findiff/api/index.html)
+* [Changelog](https://github.com/maroba/findiff/blob/master/CHANGES.md)
 
-which can be written as
+The rest of this page is a short tour.
+
+## Derivatives
+
+The accuracy order is second by default. Set it when you define the operator or when you apply
+it. Higher derivatives are powers of `Diff`:
 
 ```python
-# define the operator
-diff_op = 2 * X * Diff(0)**2 * Diff(2) + 3 * sin(Y) * Z**2 * Diff(0) * Diff(1)**2
+x = np.linspace(0, 2 * np.pi, 50)
+dx = x[1] - x[0]
+f = np.sin(x)
 
-# set the grid you use (equidistant here)
-diff_op.set_grid({0: dx, 1: dy, 2: dz})
+d2_dx2 = Diff(0, dx) ** 2
 
-# apply the operator
-result = diff_op(f)
+abs(d2_dx2(f) + np.sin(x)).max()         # 2.1e-03
+abs(d2_dx2(f, acc=6) + np.sin(x)).max()  # 1.7e-06
 ```
 
-where `X, Y, Z` are *numpy* arrays with meshed grid points. Here you see that you can also define your grid
-lazily.
+At the boundary of the grid *findiff* switches to one-sided stencils of the same accuracy order,
+so the order holds for the whole array. For comparison: applying `numpy.gradient` twice gives an
+error of 9.6e-02 on this grid.
 
-Of course, standard operators from vector calculus like gradient, divergence and curl are also available
-as shortcuts.
-
-If one or more axis of your grid are periodic, you can specify that when defining the derivative or later
-when setting the grid. For example:
+For a periodic axis or a non-uniform grid, say so in the definition:
 
 ```python
 d_dx = Diff(0, dx, periodic=True)
 
-# or later
-d_dx = Diff(0)
-d_dx.set_grid({0: {"h": dx, "periodic": True}})
+x_nonuniform = np.pi * (1 - np.cos(np.linspace(0, np.pi, 50)))
+d_dx = Diff(0, x_nonuniform)  # pass the coordinates instead of the spacing
 ```
 
-More examples can be found in the [documentation](https://maroba.github.io/findiff/) and in [this blog](https://medium.com/p/7e54132a73a3).
+The operators of vector calculus are available as shortcuts:
 
-### GPU / JAX Support
+```python
+from findiff import Curl, Divergence, Gradient, Laplacian
 
-All operators (`Diff`, `Gradient`, `Divergence`, `Curl`, `Laplacian`) accept JAX and CuPy arrays
-directly. Just pass the array — findiff detects the backend automatically:
+x = y = z = np.linspace(0, 1, 40)
+h = x[1] - x[0]
+X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
+f = np.sin(X) * np.cos(Y) * Z**2
+
+grad_f = Gradient(h=[h, h, h])(f)        # shape (3, 40, 40, 40)
+laplace_f = Laplacian(h=[h, h, h])(f)
+curl_grad_f = Curl(h=[h, h, h])(grad_f)  # zero up to rounding errors
+```
+
+## Partial Differential Equations
+
+### Boundary Value Problems
+
+A plate with a given temperature profile on two edges and no heat flux across the other two,
+that is `∂²u/∂x² + ∂²u/∂y² = 0` with
+
+* `u = 300` at `y = 0` and `u = 300 - 200y` at `x = 1` (Dirichlet conditions)
+* `∂u/∂x = 0` at `x = 0` and `∂u/∂y = 0` at `y = 1` (Neumann conditions)
+
+```python
+from findiff import PDE, BoundaryConditions
+
+x = y = np.linspace(0, 1, 100)
+h = x[1] - x[0]
+X, Y = np.meshgrid(x, y, indexing="ij")
+
+bc = BoundaryConditions(X.shape)
+bc[0, :] = Diff(0, h), 0      # Neumann
+bc[-1, :] = 300 - 200 * Y     # Dirichlet
+bc[:, 0] = 300                # Dirichlet
+bc[1:-1, -1] = Diff(1, h), 0  # Neumann
+
+pde = PDE(Laplacian(h=[h, h]), np.zeros_like(X), bc)
+u = pde.solve()
+```
+
+<p align="center">
+<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/heat.png" alt="Temperature of the plate"/>
+</p>
+
+### Eigenvalue Problems
+
+The energy levels of the quantum harmonic oscillator, `-½ ψ'' + ½ x² ψ = E ψ`:
+
+```python
+from findiff import Identity
+
+x = np.linspace(-8, 8, 300)
+dx = x[1] - x[0]
+
+H = -0.5 * Diff(0, dx) ** 2 + 0.5 * x**2 * Identity()
+
+bc = BoundaryConditions(x.shape)
+bc.set_boundary(0)
+
+energies, states = H.eigsh(x.shape, k=4, which="SM", bc=bc)
+# energies: 0.5, 1.5, 2.5, 3.5 up to the discretization error
+```
+
+### Time-Dependent Problems
+
+The animation at the top of this page is the wave equation `∂²u/∂t² = ∂²u/∂x² + ∂²u/∂y²` in a
+basin. The wall on the left oscillates at two slits and is fixed everywhere else:
+
+```python
+from findiff import TimeDependentPDE
+
+x = np.linspace(0, 3, 241)
+y = np.linspace(-2, 2, 321)
+h = x[1] - x[0]
+
+slits = np.abs(np.abs(y) - 0.3) < 0.04
+omega = 2 * np.pi / 0.2  # wavelength 0.2, wave speed 1
+
+bc = BoundaryConditions((len(x), len(y)))
+bc.set_boundary(0)
+bc[0, slits] = lambda t: np.sin(omega * t)
+
+at_rest = np.zeros((len(x), len(y)))
+t = np.linspace(0, 3, 601)
+pde = TimeDependentPDE(Laplacian(h=[h, h]), at_rest, bc, t, v0=at_rest)
+solution = pde.solve(method="verlet", store_every=20)  # solution.u[k] is a snapshot
+```
+
+Besides `"verlet"` for wave equations there are `"forward-euler"`, `"rk4"`, `"backward-euler"`
+and `"crank-nicolson"` for equations of first order in time, with time-dependent boundary values
+and source terms. The [gallery](https://maroba.github.io/findiff/gallery.html) has the complete
+programs for this animation and for a quantum wave packet tunneling through a barrier.
+
+## Building Blocks
+
+### Finite Difference Coefficients
+
+The raw coefficients for any derivative and accuracy order, as floats or exact fractions:
+
+```python
+import findiff
+
+findiff.coefficients(deriv=2, acc=4, symbolic=True)["center"]
+# {'coefficients': [-1/12, 4/3, -5/2, 4/3, -1/12], 'offsets': [-2, -1, 0, 1, 2], 'accuracy': 4}
+
+findiff.coefficients(deriv=2, offsets=[-2, 1, 0, 2, 3, 4, 7], symbolic=True)
+# {'coefficients': [187/1620, -122/27, 9/7, 103/20, -13/5, 31/54, -19/2835],
+#  'offsets': [-2, 1, 0, 2, 3, 4, 7], 'accuracy': 5}
+```
+
+### Matrix Representation
+
+Every operator has a sparse matrix representation, which is the starting point for your own
+solvers:
+
+```python
+matrix = (Diff(0, 1.0) ** 2).matrix((6,))  # a SciPy sparse matrix
+matrix.toarray()
+# [[ 2. -5.  4. -1.  0.  0.]
+#  [ 1. -2.  1.  0.  0.  0.]
+#  [ 0.  1. -2.  1.  0.  0.]
+#  [ 0.  0.  1. -2.  1.  0.]
+#  [ 0.  0.  0.  1. -2.  1.]
+#  [ 0.  0. -1.  4. -5.  2.]]
+```
+
+### Stencils
+
+You can also choose the grid points of a stencil yourself. The usual stencil of the
+two-dimensional Laplacian uses the four nearest neighbors; this one uses the diagonal neighbors
+instead:
+
+<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/laplace2d-x.png" width="300" alt="An x-shaped stencil">
+
+```python
+from findiff import Stencil
+
+offsets = [(0, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)]
+stencil = Stencil(offsets, partials={(2, 0): 1, (0, 2): 1}, spacings=(1, 1))
+stencil.values
+# {(0, 0): -2.0, (1, 1): 0.5, (-1, -1): 0.5, (1, -1): 0.5, (-1, 1): 0.5}
+```
+
+### Symbolic Schemes
+
+Finite difference schemes as SymPy expressions, for deriving your own iteration schemes:
+
+```python
+import sympy
+from findiff import SymbolicDiff, SymbolicMesh
+
+mesh = SymbolicMesh("x, y")
+u = mesh.create_symbol("u")
+m, n = sympy.symbols("m, n")
+d2_dx2, d2_dy2 = [SymbolicDiff(mesh, axis=k, degree=2) for k in range(2)]
+
+d2_dx2(u, at=(m, n), offsets=(-1, 0, 1)) + d2_dy2(u, at=(m, n), offsets=(-1, 0, 1))
+# (u[m, n + 1] + u[m, n - 1] - 2*u[m, n])/\Delta y**2 + (u[m + 1, n] + u[m - 1, n] - 2*u[m, n])/\Delta x**2
+```
+
+## Compact Finite Differences
+
+Compact (implicit) schemes also couple the derivative values at neighboring points. That gives
+spectral-like resolution from small stencils at the cost of a banded linear system:
+
+```python
+x = np.linspace(0, 2 * np.pi, 50, endpoint=False)
+dx = x[1] - x[0]
+
+d_dx = Diff(0, dx, compact=3, acc=6, periodic=True)  # Lele's tridiagonal scheme
+abs(d_dx(np.sin(x)) - np.cos(x)).max()               # 1.9e-09
+```
+
+They work on non-periodic and non-uniform grids, too. See the
+[guide on compact finite differences](https://maroba.github.io/findiff/guides/compact-fd.html).
+
+## GPU / JAX / CuPy
+
+Operators accept JAX and CuPy arrays directly and return arrays of the same kind. Install
+[JAX](https://docs.jax.dev/en/latest/installation.html) or
+[CuPy](https://docs.cupy.dev/en/stable/install.html) separately; *findiff* detects them.
 
 ```python
 import jax
 import jax.numpy as jnp
-from findiff import Diff, Laplacian
 
 jax.config.update("jax_enable_x64", True)
 
 x = jnp.linspace(0, 2 * jnp.pi, 1000)
-dx = x[1] - x[0]
-f = jnp.sin(x)
-
-d_dx = Diff(0, dx)
-df_dx = d_dx(f)  # returns a JAX array
+d_dx = jax.jit(Diff(0, x[1] - x[0]))  # the first call compiles, later calls are fast
+df_dx = d_dx(jnp.sin(x))              # a JAX array
 ```
 
-For best performance, wrap operators with `jax.jit` to fuse all slice operations into a single
-compiled kernel:
+This applies to `operator(array)`. Matrix representations and the PDE solvers use NumPy and
+SciPy. See the [guide on GPU backends](https://maroba.github.io/findiff/guides/gpu-backends.html).
 
-```python
-d_dx_jit = jax.jit(d_dx)
-df_dx = d_dx_jit(f)  # first call compiles, subsequent calls are fast
-
-# Works for any operator, including higher-order and vector calculus:
-lap = Laplacian(h=[dx, dy, dz])
-lap_jit = jax.jit(lap)
-result = lap_jit(f_3d)
-```
-
-> **Note:** The matrix-based path (`.matrix()`, PDE solving, eigenvalue problems) remains
-> NumPy/SciPy only. GPU support applies to the operator application path (`operator(array)`).
-
-### Accuracy Control
-
-When constructing an instance of `Diff`, you can request the desired accuracy
-order by setting the keyword argument `acc`. For example:
-
-```python
-d_dx = Diff(0, dx, acc=4)
-df_dx = d_dx(f)
-```
-
-Alternatively, you can also split operator definition and configuration:
-
-```python
-d_dx = Diff(0, dx)
-d_dx.set_accuracy(4)
-df_dx = d_dx(f)
-```
-
-which comes in handy if you have a complicated expression of differential operators, because then you
-can specify it on the whole expression and it will be passed down to all basic operators.
-
-If not specified, second order accuracy will be taken by default.
-
-### Compact Finite Differences
-
-Standard finite differences only use function values to approximate a derivative. Compact (or implicit)
-finite differences also couple derivative values at neighboring points, which gives you spectral-like
-resolution from small stencils. The tradeoff is that applying the operator requires solving a banded linear
-system — but for tridiagonal systems that's $O(N)$ and very fast.
-
-You can define a compact scheme explicitly by specifying the left-hand side coefficients and right-hand side offsets:
-
-```python
-from findiff import Diff, CompactScheme
-
-scheme = CompactScheme(
-    deriv=1,
-    left={-1: 1/3, 0: 1, 1: 1/3},     # tridiagonal LHS
-    right=[-3, -2, -1, 0, 1, 2, 3],    # RHS offsets (coefficients computed automatically)
-)
-
-d_dx = Diff(0, dx, scheme=scheme, periodic=True)
-df_dx = d_dx(np.sin(x))  # 6th-order accurate first derivative
-```
-
-Or let findiff pick a scheme for you:
-
-```python
-d_dx = Diff(0, dx, compact=3, acc=6, periodic=True)
-```
-
-Here `compact=3` sets the LHS bandwidth (must be odd). findiff determines the LHS and RHS
-coefficients jointly (as in Lele, 1992) and picks the narrowest RHS stencil that reaches the
-requested accuracy — e.g. `compact=3, acc=6` gives Lele's classic tridiagonal scheme and
-`compact=5, acc=10` his pentadiagonal 10th-order scheme. Higher derivatives work the same as usual:
-
-```python
-d2_dx2 = d_dx ** 2
-```
-
-Non-periodic grids are handled automatically — findiff uses one-sided compact stencils near the
-boundaries. Non-uniform grids work as well: pass the coordinates instead of the spacing, e.g.
-`Diff(0, x, compact=3, acc=6)`. For multi-scale problems, `spectral=True` gives Lele's
-spectral-like schemes, which resolve short waves much better. The `matrix()` method is also supported. For more details, see the
-[compact finite differences documentation](https://maroba.github.io/findiff/guides/compact-fd.html).
-
-## Finite Difference Coefficients
-
-Sometimes you may want to have the raw finite difference coefficients.
-These can be obtained for __any__ derivative and accuracy order
-using `findiff.coefficients(deriv, acc)`. For instance,
-
-```python
-import findiff
-coefs = findiff.coefficients(deriv=3, acc=4, symbolic=True)
-```
-
-gives
-
-```
-{'backward': {'coefficients': [15/8, -13, 307/8, -62, 461/8, -29, 49/8],
-              'offsets': [-6, -5, -4, -3, -2, -1, 0]},
- 'center': {'coefficients': [1/8, -1, 13/8, 0, -13/8, 1, -1/8],
-            'offsets': [-3, -2, -1, 0, 1, 2, 3]},
- 'forward': {'coefficients': [-49/8, 29, -461/8, 62, -307/8, 13, -15/8],
-             'offsets': [0, 1, 2, 3, 4, 5, 6]}}
-```
-
-If you want to specify the detailed offsets instead of the
-accuracy order, you can do this by setting the offset keyword
-argument:
-
-```python
-import findiff
-coefs = findiff.coefficients(deriv=2, offsets=[-2, 1, 0, 2, 3, 4, 7], symbolic=True)
-```
-
-The resulting accuracy order is computed and part of the output:
-
-```
-{'coefficients': [187/1620, -122/27, 9/7, 103/20, -13/5, 31/54, -19/2835], 
- 'offsets': [-2, 1, 0, 2, 3, 4, 7], 
- 'accuracy': 5}
-```
-
-## Matrix Representation
-
-For a given differential operator, you can get the matrix representation
-using the `matrix(shape)` method, e.g. for a small 1D grid of 10 points:
-
-```python
-d2_dx2 = Diff(0, dx)**2
-mat = d2_dx2.matrix((10,))  # this method returns a scipy sparse matrix
-print(mat.toarray())
-```
-
-has the output
-
-```
-[[ 2. -5.  4. -1.  0.  0.  0.]
- [ 1. -2.  1.  0.  0.  0.  0.]
- [ 0.  1. -2.  1.  0.  0.  0.]
- [ 0.  0.  1. -2.  1.  0.  0.]
- [ 0.  0.  0.  1. -2.  1.  0.]
- [ 0.  0.  0.  0.  1. -2.  1.]
- [ 0.  0.  0. -1.  4. -5.  2.]]
-```
-
-If you have periodic boundary conditions, the matrix looks like that:
-
-```python
-d2_dx2 = Diff(0, dx, periodic=True)**2
-mat = d2_dx2.matrix((10,))  # this method returns a scipy sparse matrix
-print(mat.toarray())
-```
-
-```
-[[-2.  1.  0.  0.  0.  0.  1.]
- [ 1. -2.  1.  0.  0.  0.  0.]
- [ 0.  1. -2.  1.  0.  0.  0.]
- [ 0.  0.  1. -2.  1.  0.  0.]
- [ 0.  0.  0.  1. -2.  1.  0.]
- [ 0.  0.  0.  0.  1. -2.  1.]
- [ 1.  0.  0.  0.  0.  1. -2.]]
-```
-
-## Stencils
-
-*findiff* uses standard stencils (patterns of grid points) to evaluate the derivative.
-However, you can design your own stencil. A picture says more than a thousand words, so
-look at the following example for a standard second order accurate stencil for the
-2D Laplacian $\displaystyle \frac{\partial^2}{\partial x^2} + \frac{\partial^2}{\partial y^2}$:
-
-<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/laplace2d.png" width="400">
-
-This can be reproduced by *findiff* writing
-
-```python
-offsets = [(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]
-stencil = Stencil(offsets, partials={(2, 0): 1, (0, 2): 1}, spacings=(1, 1))
-```
-
-The attribute `stencil.values` contains the coefficients
-
-```
-{(0, 0): -4.0, (1, 0): 1.0, (-1, 0): 1.0, (0, 1): 1.0, (0, -1): 1.0}
-```
-
-Now for a some more exotic stencil. Consider this one:
-
-<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/laplace2d-x.png" width="400">
-
-With *findiff* you can get it easily:
-
-```python
-offsets = [(0, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)]
-stencil = Stencil(offsets, partials={(2, 0): 1, (0, 2): 1}, spacings=(1, 1))
-stencil.values
-```
-
-which returns
-
-```
-{(0, 0): -2.0, (1, 1): 0.5, (-1, -1): 0.5, (1, -1): 0.5, (-1, 1): 0.5}
-```
-
-## Symbolic Representations
-
-As of version 0.10, findiff can also provide a symbolic representation of finite difference schemes suitable for using in conjunction with sympy. The main use case is to facilitate deriving your own iteration schemes.
-
-```python
-from findiff import SymbolicMesh, SymbolicDiff
-
-mesh = SymbolicMesh("x, y")
-u = mesh.create_symbol("u")
-d2_dx2, d2_dy2 = [SymbolicDiff(mesh, axis=k, degree=2) for k in range(2)]
-
-(
-    d2_dx2(u, at=(m, n), offsets=(-1, 0, 1)) + 
-    d2_dy2(u, at=(m, n), offsets=(-1, 0, 1))
-)
-```
-
-Outputs:
-
-$$
-\frac{u_{m,n + 1} + u_{m,n - 1} - 2 u_{m,n}}{\Delta y^2}  + \frac{u_{m + 1,n} + u_{m - 1,n} - 2 u_{m,n}}{\Delta x^2}
-$$
-
-Also see the [example notebook](examples/symbolic.ipynb).
-
-## Partial Differential Equations
-
-_findiff_ can be used to easily formulate and solve partial differential equation problems
-
-$$
-\mathcal{L}u(\vec{x}) = f(\vec{x})
-$$
-
-where $\mathcal{L}$ is a general linear differential operator.
-
-In order to obtain a unique solution,  Dirichlet, Neumann or more general boundary conditions
-can be applied.
-
-### Boundary Value Problems
-
-#### Example 1: 1D forced harmonic oscillator with friction
-
-Find the solution of
-
-$$
-\left( \frac{d^2}{dt^2} - \alpha \frac{d}{dt} + \omega^2 \right)u(t) = \sin{(2t)}
-$$
-
-subject to the (Dirichlet) boundary conditions
-
-$$
-u(0) = 0, \hspace{1em} u(10) = 1
-$$
-
-```python
-from findiff import Diff, Id, PDE
-
-shape = (300, )
-t = numpy.linspace(0, 10, shape[0])
-dt = t[1]-t[0]
-
-L = Diff(0, dt)**2 - Diff(0, dt) + 5 * Id()
-f = numpy.cos(2*t)
-
-bc = BoundaryConditions(shape)
-bc[0] = 0
-bc[-1] = 1
-
-pde = PDE(L, f, bc)
-u = pde.solve()
-```
-
-Result:
-
-<p align="center">
-<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/ho_bvp.jpg" alt="ResultHOBVP" height="300"/>
-</p>
-
-#### Example 2: 2D heat conduction
-
-A plate with temperature profile given on one edge and zero heat flux across the other
-edges, i.e.
-
-$$
-\left( \frac{\partial^2}{\partial x^2} + \frac{\partial^2}{\partial y^2} \right) u(x,y) = f(x,y)
-$$
-
-with Dirichlet boundary condition
-
-$$
-\begin{align*}
-u(x,0) &= 300 \\
-u(1,y) &= 300 - 200y
-\end{align*}
-$$
-
-and Neumann boundary conditions
-
-$$
-\begin{align*}
-\frac{\partial u}{\partial x} &= 0, & \text{ for } x = 0 \\
-\frac{\partial u}{\partial y} &= 0, & \text{ for } y = 0
-\end{align*}
-$$
-
-```python
-shape = (100, 100)
-x, y = np.linspace(0, 1, shape[0]), np.linspace(0, 1, shape[1])
-dx, dy = x[1]-x[0], y[1]-y[0]
-X, Y = np.meshgrid(x, y, indexing='ij')
-
-L = Diff(0, dx)**2 + Diff(1, dy)**2
-f = np.zeros(shape)
-
-bc = BoundaryConditions(shape)
-bc[1,:] = Diff(0, dx), 0  # Neumann BC
-bc[-1,:] = 300. - 200*Y   # Dirichlet BC
-bc[:, 0] = 300.   # Dirichlet BC
-bc[1:-1, -1] = Diff(1, dy), 0  # Neumann BC
-
-pde = PDE(L, f, bc)
-u = pde.solve()
-```
-
-Result:
-
-<p align="center">
-<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/heat.png"/>
-</p>
-
-## Citations
+## Citing
 
 You have used *findiff* in a publication? Here is how you can cite it:
 
 > M. Baer. *findiff* software package. URL: https://github.com/maroba/findiff. 2018
-
-BibTeX entry:
 
 ```
 @misc{findiff,
@@ -508,23 +335,19 @@ BibTeX entry:
 }
 ```
 
-## Development
+Please also state the version you used (`findiff.__version__`). *Cite this repository* in the
+sidebar of the GitHub page gives the citation of the current release.
 
-### Set up development environment
+## Contributing
 
-- Fork the repository
-- Clone your fork to your machine
-- Install in development mode:
+Bug reports, questions and pull requests are welcome; see
+[CONTRIBUTING.md](https://github.com/maroba/findiff/blob/master/CONTRIBUTING.md). To work on
+the code:
 
 ```
+git clone https://github.com/maroba/findiff.git
+cd findiff
 pip install -e .
-```
-
-### Running tests
-
-From the console:
-
-```
 pip install pytest
-pytest tests
+pytest
 ```

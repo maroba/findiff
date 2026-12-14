@@ -137,3 +137,68 @@ def test_documentation_is_found():
         pytest.skip("The documentation sources are not available")
     names = {page.name for page in _pages()}
     assert {"cookbook.rst", "solving-pdes.rst", "boundary-conditions.rst"} <= names
+
+
+GALLERY = DOCS / "gallery"
+
+
+def _gallery_example(name):
+    import importlib.util
+
+    if not GALLERY.is_dir():
+        pytest.skip("The documentation sources are not available")
+    spec = importlib.util.spec_from_file_location(name, GALLERY / (name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_gallery_double_slit():
+    import numpy as np
+
+    x, y, u = _gallery_example("double_slit").simulate(frames=4)
+
+    assert u.shape[1:] == (len(x), len(y))
+    assert np.all(np.isfinite(u))
+    # the two slits are mirror images of each other, and so is the wave
+    np.testing.assert_allclose(u[-1], u[-1][:, ::-1], atol=1e-9)
+    # the wave has passed the slits and stays of the size of its source
+    assert 0.1 < np.abs(u[-1][len(x) // 2 :]).max() < 2
+
+
+def test_gallery_tunneling():
+    import numpy as np
+
+    x, potential, psi = _gallery_example("tunneling").simulate(frames=4)
+
+    dx = x[1] - x[0]
+    probability = np.sum(np.abs(psi) ** 2, axis=1) * dx
+    np.testing.assert_allclose(probability, 1, atol=1e-8)
+    transmitted = np.sum(np.abs(psi[-1][x > 1]) ** 2) * dx
+    reflected = np.sum(np.abs(psi[-1][x < -1]) ** 2) * dx
+    assert 0.2 < transmitted < 0.5 < reflected
+    assert transmitted + reflected == pytest.approx(1, abs=1e-3)
+
+
+@pytest.mark.parametrize("name", ["double_slit", "tunneling"])
+def test_gallery_animations_are_written(name, tmp_path):
+    matplotlib = pytest.importorskip("matplotlib")
+    pytest.importorskip("PIL")
+    matplotlib.use("Agg")
+
+    example = _gallery_example(name)
+    example.animate(*example.simulate(frames=2), tmp_path / "animation.gif")
+
+    assert (tmp_path / "animation.gif").stat().st_size > 1000
+
+
+def test_citation_file_names_the_current_version():
+    import findiff
+
+    citation = ROOT / "CITATION.cff"
+    if not citation.is_file():
+        pytest.skip("The citation file is not available")
+    text = citation.read_text(encoding="utf-8")
+    version = re.search(r"^version: *(\S+)$", text, flags=re.M).group(1)
+    assert version.strip("\"'") == findiff.__version__
+    assert re.search(r'^date-released: *"\d{4}-\d{2}-\d{2}"$', text, flags=re.M)

@@ -62,8 +62,10 @@ Content
     :maxdepth: 2
 
     getting-started/index
+    gallery
     guides/index
     examples
+    comparison
     theory/index
     api/index
     migration

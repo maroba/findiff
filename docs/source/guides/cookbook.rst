@@ -127,7 +127,7 @@ the others:
     f = np.zeros_like(X)
 
     bc = BoundaryConditions(X.shape)
-    bc[1, :] = Diff(0, dx), 0          # Neumann: du/dx = 0 at x = 0
+    bc[0, :] = Diff(0, dx), 0          # Neumann: du/dx = 0 at x = 0
     bc[-1, :] = 300. - 200 * Y         # Dirichlet at x = 1
     bc[:, 0] = 300.                     # Dirichlet at y = 0
     bc[1:-1, -1] = Diff(1, dy), 0      # Neumann: du/dy = 0 at y = 1
