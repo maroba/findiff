@@ -7,6 +7,10 @@ equation), where L is a spatial differential operator (Expression) and s an
 optional source term.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Callable, Sequence, Union
+
 import warnings
 
 import numbers
@@ -14,6 +18,12 @@ import numbers
 import numpy as np
 from scipy import sparse
 from scipy.sparse.linalg import splu
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from findiff.operators import Expression
+    from findiff.pde import BoundaryConditions
 
 from findiff.pde import (
     _make_preconditioner,
@@ -39,7 +49,7 @@ class MOLSolution:
         order in time, otherwise None.
     """
 
-    def __init__(self, t, u, v=None):
+    def __init__(self, t: ArrayLike, u: ArrayLike, v: ArrayLike | None = None) -> None:
         self.t = np.asarray(t)
         self.u = np.asarray(u)
         self.v = None if v is None else np.asarray(v)
@@ -49,7 +59,7 @@ class MOLSolution:
         return self.u[idx]
 
     @property
-    def final(self):
+    def final(self) -> np.ndarray:
         """Solution at the final time."""
         return self.u[-1]
 
@@ -498,8 +508,6 @@ def _iter_diffs(expr):
         yield expr
     for child in getattr(expr, "children", []):
         yield from _iter_diffs(child)
-    for part in getattr(expr, "_parts", []):  # e.g. Laplacian
-        yield from _iter_diffs(part)
 
 
 def _warn_if_unstable(operator, second_order, shape):
@@ -553,6 +561,123 @@ def _warn_if_unstable(operator, second_order, shape):
 
 
 _CHECK_POINTS = 201
+
+
+# Stability functions R(z) of the explicit methods: a mode with eigenvalue
+# lambda is multiplied by R(dt * lambda) in each time step.
+_STABILITY_FUNCTIONS = {
+    'forward-euler': lambda z: 1 + z,
+    'rk4': lambda z: 1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24,
+}
+
+
+def _largest_eigenvalue(operator, shape, fixed):
+    """Estimates the eigenvalue of largest magnitude of the operator.
+
+    The values at the flat indices *fixed* (the Dirichlet points) are held
+    at zero. The operator is only applied, never assembled as a matrix.
+    Returns None if no estimate could be obtained.
+    """
+    from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs
+
+    size = int(np.prod(shape))
+    free = np.ones(size, dtype=bool)
+    free[fixed] = False
+    if not free.any():
+        return None
+
+    def apply(v):
+        u = np.where(free, v.reshape(-1), 0).reshape(shape)
+        return np.where(free, np.asarray(operator(u)).reshape(-1), 0)
+
+    start = np.where(free, np.random.default_rng(0).standard_normal(size), 0)
+    dtype = np.result_type(np.asarray(apply(start)).dtype, float)
+    if size <= 64:
+        matrix = np.empty((size, size), dtype=dtype)
+        for k in range(size):
+            unit = np.zeros(size)
+            unit[k] = 1
+            matrix[:, k] = apply(unit)
+        values = np.linalg.eigvals(matrix)
+    else:
+        linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
+        try:
+            values = eigs(linear, k=1, which='LM', v0=start.astype(dtype),
+                          tol=1.0e-4, return_eigenvectors=False)
+        except ArpackNoConvergence as err:
+            values = err.eigenvalues
+    values = np.asarray(values)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return None
+    return complex(values[np.argmax(np.abs(values))])
+
+
+def _stable_time_step(stability, eigenvalue, dt):
+    """The growth factor per step and the largest stable time step up to *dt*.
+
+    A mode may grow as fast as the exact solution does; anything beyond is
+    an instability of the method. Returns ``(growth, dt_max)`` where
+    *dt_max* is None if no time step down to ``dt / 1000`` is stable.
+    """
+    def excess(step):
+        z = step * eigenvalue
+        return abs(stability(z)) / max(1.0, np.exp(z.real))
+
+    growth = excess(dt)
+    if growth <= 1 + 1.0e-3:
+        return growth, dt
+    for fraction in np.linspace(1, 0, 1000, endpoint=False):
+        if excess(fraction * dt) <= 1 + 1.0e-9:
+            return growth, fraction * dt
+    return growth, None
+
+
+def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
+    """Warns if the time step is too large for an explicit method."""
+    try:
+        fixed, _ = _get_dirichlet_data(bcs)
+        eigenvalue = _largest_eigenvalue(operator, shape, fixed)
+        if eigenvalue is None or eigenvalue == 0:
+            return
+        if method == 'verlet':
+            # u_tt = lambda u is integrated stably if dt^2 |lambda| <= 4. Other
+            # than negative real eigenvalues are not stable at all, which
+            # the check of the second derivatives reports.
+            if eigenvalue.real >= 0 or abs(eigenvalue.imag) > 1e-6 * abs(eigenvalue):
+                return
+            growth = dt * dt * abs(eigenvalue) / 4
+            dt_max = 2 / np.sqrt(abs(eigenvalue)) if growth > 1 + 1.0e-3 else dt
+        else:
+            stability = _STABILITY_FUNCTIONS[method]
+            # the first-order system of u_tt = lambda u has the eigenvalues
+            # +/- sqrt(lambda)
+            modes = [eigenvalue]
+            if second_order:
+                root = np.sqrt(eigenvalue)
+                modes = [root, -root]
+            results = [_stable_time_step(stability, mode, dt) for mode in modes]
+            growth = max(g for g, _ in results)
+            dt_max = None if any(m is None for _, m in results) else min(
+                m for _, m in results)
+    except Exception:  # the check must never break a solve
+        return
+    if dt_max is not None and dt_max >= dt:
+        return
+    if dt_max is None:
+        advice = (f"No smaller time step makes '{method}' stable for this "
+                  f"problem. Use another method, e.g. 'crank-nicolson'"
+                  + ("" if method == 'rk4' else " or 'rk4'") + ".")
+    else:
+        advice = (f"Use a time step of at most {dt_max:.3g} or an implicit "
+                  f"method ('crank-nicolson', 'backward-euler').")
+    warnings.warn(
+        f"The time step {dt:.3g} is too large for the explicit method "
+        f"'{method}': the solution is unstable and will grow without "
+        f"bound. {advice}",
+        RuntimeWarning,
+        stacklevel=3,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -632,7 +757,9 @@ class TimeDependentPDE:
         'crank-nicolson': _SecondOrderCrankNicolsonStepper,
     }
 
-    def __init__(self, lhs, u0, bcs, t, source=None, v0=None):
+    def __init__(self, lhs: Expression, u0: ArrayLike, bcs: BoundaryConditions,
+                 t: ArrayLike, source: Union[ArrayLike, Callable, None] = None,
+                 v0: ArrayLike | None = None) -> None:
         self.lhs = lhs
         self.u0 = _as_numeric_array(u0, "u0")
         self.bcs = bcs
@@ -653,8 +780,10 @@ class TimeDependentPDE:
                 f"BoundaryConditions shape {bcs.shape}"
             )
 
-    def solve(self, method='crank-nicolson', solver=None,
-              store_every=None, callback=None, **solver_options):
+    def solve(self, method: str = 'crank-nicolson',
+              solver: Union[str, Callable, None] = None,
+              store_every: int | None = None, callback: Callable | None = None,
+              **solver_options: Any) -> Union[np.ndarray, MOLSolution]:
         """Advance the solution in time.
 
         Parameters
@@ -695,6 +824,14 @@ class TimeDependentPDE:
         MOLSolution
             Solution container (when ``store_every`` is set). For problems
             of second order in time it also holds the velocities ``v``.
+
+        Warns
+        -----
+        RuntimeWarning
+            If the time step is too large for an explicit method
+            (``forward-euler``, ``rk4``, ``verlet``), so that the solution
+            would grow without bound; the message states the largest stable
+            time step. Also if the solution is not finite.
         """
         second_order = self.v0 is not None
         methods = self._second_order_methods if second_order else self._methods
@@ -733,6 +870,11 @@ class TimeDependentPDE:
                     f"explicit method '{method}'"
                 )
             stepper = stepper_cls(self.lhs, shape, self.bcs, source=self.source)
+            if len(self.t) > 1:
+                _warn_if_time_step_unstable(
+                    method, self.lhs, shape, self.bcs,
+                    float(np.max(np.abs(np.diff(self.t)))), second_order,
+                )
         else:
             stepper = stepper_cls(
                 self.lhs, shape, self.bcs, solver, solver_options,
@@ -782,6 +924,15 @@ class TimeDependentPDE:
                             store(self.t[i])
                         return solution()
                     return u.copy()
+
+        if not np.all(np.isfinite(u)):
+            warnings.warn(
+                "The solution contains values that are not finite. The time "
+                "stepping is unstable; use a smaller time step or an "
+                "implicit method ('crank-nicolson', 'backward-euler').",
+                RuntimeWarning,
+                stacklevel=2,
+            )
 
         if store_every is not None:
             # Ensure the final step is always stored

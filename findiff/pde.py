@@ -3,13 +3,23 @@ This module contains class for solving Partial Differential Equations (PDE)
 with Dirichlet, Neumann and Robin Boundary Conditions.
 """
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Callable, Sequence, Union
 
 import numbers
 import warnings
 
 import numpy as np
 import scipy.sparse as sparse
-from scipy.sparse.linalg import spsolve
+from scipy.sparse.linalg import MatrixRankWarning, spsolve
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from findiff.operators import Expression
+
+    Shape = Union[int, Sequence[int]]
 
 
 class PDE:
@@ -17,7 +27,7 @@ class PDE:
     Representation of a partial differential equation.
     """
 
-    def __init__(self, lhs, rhs, bcs):
+    def __init__(self, lhs: Expression, rhs: ArrayLike, bcs: BoundaryConditions) -> None:
         """
         Initializes the PDE.
 
@@ -39,7 +49,11 @@ class PDE:
         self.bcs = bcs
         self._L = None
 
-    def solve(self, solver=None, **solver_options):
+    def __repr__(self):
+        return "PDE(%s, grid shape %r)" % (self.lhs, tuple(self.bcs.shape))
+
+    def solve(self, solver: Union[str, Callable, None] = None,
+              **solver_options: Any) -> np.ndarray:
         """
         Solves the PDE.
 
@@ -48,8 +62,8 @@ class PDE:
         solver : str, callable, or None
             Which linear solver to use.
 
-            - ``None`` or ``'direct'``: use ``scipy.sparse.linalg.spsolve``
-              (default, backward compatible).
+            - ``None`` or ``'direct'``: sparse LU factorization
+              (``scipy.sparse.linalg.splu``, the default).
             - ``'cg'``: Conjugate Gradient (requires symmetric positive
               definite system). Note that the rows of the boundary
               conditions usually make the system non-symmetric; a
@@ -89,6 +103,13 @@ class PDE:
         ValueError
             If an unknown solver name is given or if solver_options are
             passed with the direct solver.
+
+        Warns
+        -----
+        RuntimeWarning
+            If the linear system is singular or nearly singular, i.e. the
+            problem has no unique solution, typically because boundary
+            conditions are missing (direct solver only).
         """
 
         shape = tuple(self.bcs.shape)
@@ -108,18 +129,25 @@ class PDE:
         if self._L is None:
             self._L = self.lhs.matrix(shape)  # expensive operation, so cache it
 
-        L = sparse.lil_matrix(self._L)
         # Boundary values may require a wider dtype; keep the caller's rhs intact.
-        f = np.array(
+        f_flat = np.array(
             rhs, dtype=np.result_type(rhs.dtype, self.bcs.rhs.dtype, float), copy=True
-        ).reshape(-1, 1)
+        ).reshape(-1)
 
-        nz = list(self.bcs.row_inds())
-
-        L[nz, :] = self.bcs.lhs[nz, :]
-        f[nz] = np.array(self.bcs.rhs[nz].toarray()).reshape(-1, 1)
-
-        L = sparse.csr_matrix(L)
+        # Replace the rows of the boundary points by the boundary conditions.
+        # This is done with sparse masks, which is much faster than assigning
+        # rows of a matrix in LIL format.
+        rows = np.asarray(self.bcs.row_inds(), dtype=int)
+        keep = np.ones(f_flat.size)
+        keep[rows] = 0
+        L = sparse.csr_matrix(
+            sparse.diags(keep) @ sparse.csr_matrix(self._L)
+            + sparse.diags(1 - keep) @ sparse.csr_matrix(self.bcs.lhs)
+        )
+        if len(rows):
+            f_flat[rows] = np.asarray(
+                self.bcs.rhs.tocsr()[rows].toarray()
+            ).reshape(-1)
 
         # Direct solver (default, backward compatible)
         if solver is None or solver == 'direct':
@@ -127,10 +155,14 @@ class PDE:
                 raise ValueError(
                     "solver_options are not supported with the direct solver"
                 )
-            return spsolve(L, f).reshape(shape)
-
-        # Iterative solvers need f as a 1D array
-        f_flat = np.asarray(f).ravel()
+            x, condition = _solve_directly(L, f_flat)
+            if condition is not None:
+                warnings.warn(
+                    _singular_system_message(condition, L, self.lhs, self.bcs),
+                    RuntimeWarning,
+                    stacklevel=2,
+                )
+            return x.reshape(shape)
 
         # Handle preconditioner shorthand
         preconditioner = solver_options.pop('preconditioner', None)
@@ -192,6 +224,117 @@ class PDE:
                 f"Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
+
+
+# A factorization whose smallest pivot is below this fraction of the largest
+# one is examined more closely, and a matrix with a condition number above
+# the limit is reported as singular. Well-posed problems stay far away from
+# both: the pivot ratio of a fourth derivative on 5000 points is 3e-5 and
+# its condition number 3e13, while missing boundary conditions give pivot
+# ratios below 1e-13 and condition numbers above 1e17.
+_SUSPICIOUS_PIVOT_RATIO = 1.0e-10
+_SINGULAR_CONDITION = 1.0e15
+
+
+def _solve_directly(A, b):
+    """Solves A x = b with a sparse LU factorization.
+
+    Returns the solution and ``None``, or, if the matrix is singular to
+    working precision, the solution (which is not reliable then) and the
+    estimated condition number.
+    """
+    from scipy.sparse.linalg import LinearOperator, onenormest, splu
+
+    A = sparse.csr_matrix(A)
+    # Scale the rows to unit maximum, so that the size of the pivots and the
+    # condition number do not depend on the grid spacing: (D A) x = D b.
+    row_max = np.asarray(abs(A).max(axis=1).todense()).ravel()
+    scale = 1.0 / np.where(row_max > 0, row_max, 1.0)
+    scaled = sparse.csc_matrix(sparse.diags(scale) @ A)
+    real_factors = scaled.dtype.kind != "c"
+    try:
+        lu = splu(scaled)
+    except RuntimeError:  # exactly singular
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", MatrixRankWarning)
+            return np.asarray(spsolve(A, b)), np.inf
+    x = _solve_factorized(lu, scale * b, real_factors)
+
+    pivots = np.abs(lu.U.diagonal())
+    largest = pivots.max()
+    if largest > 0 and pivots.min() >= _SUSPICIOUS_PIVOT_RATIO * largest:
+        return x, None
+    inverse = LinearOperator(
+        scaled.shape,
+        matvec=lu.solve,
+        rmatvec=lambda v: lu.solve(v, "H"),
+        dtype=scaled.dtype,
+    )
+    with np.errstate(all="ignore"):
+        condition = abs(scaled).sum(axis=0).max() * onenormest(inverse)
+    if not condition < _SINGULAR_CONDITION:
+        return x, condition
+    return x, None
+
+
+def _singular_system_message(condition, A, operator, bcs):
+    """Explains a singular system, naming the most likely cause."""
+    if np.isfinite(condition):
+        size = "nearly singular (estimated condition number %.0e)" % condition
+    else:
+        size = "singular"
+    message = (
+        "The linear system of this PDE is %s, so its solution is not unique "
+        "and the result is not reliable. " % size
+    )
+    missing, total = _unconstrained_boundary_points(operator, bcs)
+    if missing:
+        return message + (
+            "%d of the %d grid points on the boundary %s no boundary "
+            "condition." % (missing, total, "has" if missing == 1 else "have")
+        )
+    ones = np.ones(A.shape[1])
+    if abs(A @ ones).max() <= 1.0e-8 * abs(A).max():
+        return message + (
+            "The equation and the boundary conditions only contain "
+            "derivatives, so the solution is only determined up to a "
+            "constant. Fix the value at one grid point."
+        )
+    return message + "Check the equation and the boundary conditions."
+
+
+def _unconstrained_boundary_points(operator, bcs):
+    """Counts the boundary points without boundary condition.
+
+    Only the boundaries along axes with a non-periodic derivative count.
+    Returns the number of such points without condition and their total.
+    """
+    shape = tuple(bcs.shape)
+    on_boundary = np.zeros(shape, dtype=bool)
+    for axis in _nonperiodic_axes(operator):
+        if axis < len(shape):
+            index = [slice(None)] * len(shape)
+            for end in (0, -1):
+                index[axis] = end
+                on_boundary[tuple(index)] = True
+    constrained = np.zeros(on_boundary.size, dtype=bool)
+    constrained[np.asarray(bcs.row_inds(), dtype=int)] = True
+    boundary = on_boundary.reshape(-1)
+    return int(np.count_nonzero(boundary & ~constrained)), int(np.count_nonzero(boundary))
+
+
+def _nonperiodic_axes(expr):
+    """The axes along which the expression has a non-periodic derivative."""
+    from findiff.operators import Diff
+
+    axes = set()
+    if isinstance(expr, Diff):
+        grid_axis = expr.axis
+        if grid_axis is None or not getattr(grid_axis, "periodic", False):
+            axes.add(expr.dim)
+    for child in getattr(expr, "children", []):
+        axes |= _nonperiodic_axes(child)
+    return axes
 
 
 def _make_preconditioner(A, name):
@@ -336,7 +479,7 @@ class BoundaryConditions:
     form ``bc[index] = (alpha * Identity() + beta * diff_operator, value)``.
     """
 
-    def __init__(self, shape):
+    def __init__(self, shape: Shape) -> None:
         """
         Initializes the BoundaryCondition object.
 
@@ -359,10 +502,47 @@ class BoundaryConditions:
         self.long_indices = np.arange(siz).reshape(shape)
         self.lhs = sparse.lil_matrix((siz, siz))
         self.rhs = sparse.lil_matrix((siz, 1))
+        # which grid points have a boundary condition
+        self._has_condition = np.zeros(siz, dtype=bool)
         # time-dependent values: list of (flat row indices, callable g(t))
         self._time_dependent = []
 
-    def __setitem__(self, key, value):
+    def __repr__(self):
+        return "BoundaryConditions(shape=%r): conditions on %d of %d grid points" % (
+            self.shape,
+            np.count_nonzero(self._has_condition),
+            self._has_condition.size,
+        )
+
+    def set_boundary(self, value: Any) -> None:
+        """Sets a Dirichlet condition on all points of the boundary of the grid.
+
+        This is a shortcut for assigning *value* to every face of the grid,
+        e.g. in 2D for ``bc[0, :] = bc[-1, :] = bc[:, 0] = bc[:, -1] = value``.
+
+        Parameters
+        ----------
+        value:
+            A scalar, an array with the shape of the whole grid (its values
+            at the boundary points are used) or, for
+            :class:`~findiff.TimeDependentPDE`, a callable ``g(t)``
+            returning one of these.
+        """
+        if isinstance(value, tuple):
+            raise TypeError(
+                "set_boundary sets Dirichlet conditions. Conditions on "
+                "derivatives depend on the direction of the boundary; set "
+                "them for each face, e.g. bc[0, :] = (Diff(0, dx), value)."
+            )
+        on_boundary = np.zeros(self.shape, dtype=bool)
+        for axis in range(len(self.shape)):
+            index = [slice(None)] * len(self.shape)
+            for end in (0, -1):
+                index[axis] = end
+                on_boundary[tuple(index)] = True
+        self[on_boundary] = value
+
+    def __setitem__(self, key: Any, value: Any) -> None:
         """
         Sets the boundary condition for specific grid points.
 
@@ -392,6 +572,7 @@ class BoundaryConditions:
         # Always address the grid points by a flat list of row indices. That
         # works for points, edges, faces and boolean masks alike.
         flat_inds = np.atleast_1d(lng_inds).reshape(-1)
+        self._has_condition[flat_inds] = True
         # a new assignment overrides earlier time-dependent values on these rows
         self._time_dependent = [
             (rows[~np.isin(rows, flat_inds)], func)
@@ -422,9 +603,12 @@ class BoundaryConditions:
                 "an array." % len(value)
             )
         else:
-            # Dirichlet BC: scalar or array
-            self.lhs[flat_inds, :] = 0
-            self.lhs[flat_inds, flat_inds] = 1
+            # Dirichlet BC: scalar or array. The rows of the LIL matrix are
+            # written directly, which is much faster than fancy indexing.
+            one = self.lhs.dtype.type(1)
+            for row in flat_inds.tolist():
+                self.lhs.rows[row] = [row]
+                self.lhs.data[row] = [one]
 
         if callable(value):
             self._time_dependent.append((flat_inds, value))
@@ -439,7 +623,18 @@ class BoundaryConditions:
         matrix = sparse.csr_matrix(matrix)
         if matrix.dtype.kind == "c" and self.lhs.dtype.kind != "c":
             self.lhs = self.lhs.astype(complex).tolil()
-        self.lhs[flat_inds, :] = matrix[flat_inds, :]
+        matrix = matrix.astype(self.lhs.dtype)
+        matrix.sum_duplicates()
+        matrix.sort_indices()
+        # Write the rows of the LIL matrix directly, which is much faster
+        # than fancy indexing.
+        indptr, indices, data = matrix.indptr, matrix.indices, matrix.data
+        for row in flat_inds.tolist():
+            start, stop = indptr[row], indptr[row + 1]
+            values = data[start:stop]
+            nonzero = values != 0
+            self.lhs.rows[row] = indices[start:stop][nonzero].tolist()
+            self.lhs.data[row] = values[nonzero].tolist()
 
     def _values_on_selection(self, value, selection_shape, flat_inds):
         """Returns one boundary value for each of the selected grid points.
@@ -470,16 +665,18 @@ class BoundaryConditions:
                 f"the grid (shape {self.shape})."
             ) from None
 
-    def row_inds(self):
-        nz_rows, nz_cols = self.lhs.nonzero()
-        return nz_rows
+    def row_inds(self) -> np.ndarray:
+        """The flat indices of the grid points that have a boundary condition."""
+        # Rows that were written into ``lhs`` directly count as well.
+        has_entries = np.diff(sparse.csr_matrix(self.lhs).indptr) > 0
+        return np.flatnonzero(self._has_condition | has_entries)
 
     @property
-    def is_time_dependent(self):
+    def is_time_dependent(self) -> bool:
         """True if any boundary value is a callable of time."""
         return len(self._time_dependent) > 0
 
-    def values_at(self, rows, t):
+    def values_at(self, rows: ArrayLike, t: float) -> np.ndarray:
         """Returns the boundary values for the flat row indices `rows` at time `t`."""
         rows = np.asarray(rows, dtype=int)
         values = np.asarray(self.rhs.tocsr()[rows].toarray()).ravel()

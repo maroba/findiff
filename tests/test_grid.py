@@ -19,9 +19,6 @@ def test_create_equidistantaxis_fails_invalid_args():
     with pytest.raises(ValueError):
         EquidistantAxis(1, 0.0)
 
-    with pytest.raises(ValueError):
-        EquidistantAxis(-1, 0.1)
-
     with pytest.raises(ValueError, match="Dimension must be an integer"):
         EquidistantAxis(0.1, 1)
 

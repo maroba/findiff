@@ -74,6 +74,47 @@ Higher accuracy orders are easy:
     coefficients(deriv=2, acc=10)
     d2_dx2 = Diff(0, dx, acc=10) ** 2
 
+The accuracy order can also be given for a single call. The operator itself
+keeps its accuracy order:
+
+.. code:: python
+
+    d_dx = Diff(0, dx)
+    d_dx(f, acc=6)    # this call uses accuracy order 6
+    d_dx(f)           # accuracy order 2, as before
+
+To change the accuracy order of an operator permanently, use
+``set_accuracy``. It changes the operator object itself, so every expression
+that contains this object changes with it:
+
+.. code:: python
+
+    laplace_like = d_dx**2 + 2 * d_dx
+    d_dx.set_accuracy(4)    # laplace_like now uses accuracy order 4, too
+
+
+Input Arrays and Axes
+---------------------
+
+Operators accept anything that NumPy can convert to an array, for example
+nested lists:
+
+.. code:: python
+
+    Diff(0, 0.5)([0.0, 1.0, 4.0, 9.0])    # array([ 0.,  4.,  8., 12.])
+
+Single precision input (``float32``, ``complex64``) gives a single precision
+result; integers and double precision give double precision.
+
+Axes can be counted from the end like in NumPy. ``Diff(-1, dx)`` is the
+derivative along the last axis of whatever array it is applied to:
+
+.. code:: python
+
+    d_last = Diff(-1, dx)
+    d_last(np.sin(x))                      # along axis 0 of a 1D array
+    d_last(np.sin(x)[None, :] * np.ones((5, 1)))    # along axis 1 of a 2D array
+
 
 Simple 3D Case
 --------------

@@ -1,12 +1,16 @@
 """This module provides an interface to obsolete classes for backward compatibility."""
 
+from __future__ import annotations
+
+from typing import Any
+
 import warnings
 
 from findiff.interface import Diff
 from findiff.operators import FieldOperator, Identity
 
 
-def FinDiff(*args, **kwargs):
+def FinDiff(*args: Any, **kwargs: Any) -> Any:
     r"""A representation of a general linear differential operator expressed in finite differences.
 
         FinDiff objects can be added with other FinDiff objects. They can be multiplied by
@@ -76,7 +80,7 @@ def FinDiff(*args, **kwargs):
     """
     warnings.warn(
         "FinDiff is deprecated, use Diff instead. "
-        "See https://findiff.readthedocs.io/en/latest/ for the new API. "
+        "See https://maroba.github.io/findiff/migration.html for the new API. "
         "To suppress this warning: "
         "import warnings; warnings.filterwarnings('ignore', message='FinDiff is deprecated')",
         DeprecationWarning,

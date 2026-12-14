@@ -29,6 +29,10 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "Typing :: Typed",
     "Intended Audience :: Developers",
     "Topic :: Scientific/Engineering :: Mathematics",
     "Operating System :: OS Independent",
@@ -36,12 +40,17 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/maroba/findiff"
+Documentation = "https://maroba.github.io/findiff/"
+Changelog = "https://github.com/maroba/findiff/blob/master/CHANGES.md"
 source = "https://github.com/maroba/findiff"
 Issues = "https://github.com/maroba/findiff/issues"
 tracker = "https://github.com/maroba/findiff/issues"
 
 [tool.setuptools.packages.find]
 include = ["findiff"]
+
+[tool.setuptools.package-data]
+findiff = ["py.typed"]
 
 [tool.setuptools.dynamic]
 version = { attr = "findiff.__version__" }
@@ -80,7 +89,7 @@ report.exclude_lines = [
 requires = ["tox>=4.21"]
 env_list = [
     "fmt", "lint",
-    "3.13", "3.12", "3.11", "3.10", "3.9",
+    "3.15", "3.14", "3.13", "3.12", "3.11", "3.10", "3.9",
 ]
 
 [tool.tox.env_run_base]

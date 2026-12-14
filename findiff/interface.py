@@ -1,21 +1,34 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Union
+
+import numbers
+
+import numpy as np
+
 from .compact import CompactScheme
 from .grids import make_axis
 from .operators import Diff as _Diff
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from .grids import GridAxis
 
 
 class Diff(_Diff):
 
     def __init__(
         self,
-        axis=0,
-        grid=None,
-        periodic=False,
-        acc=_Diff.DEFAULT_ACC,
-        scheme=None,
-        compact=None,
-        spectral=False,
-        boundary="one-sided",
-    ):
+        axis: int = 0,
+        grid: Union[float, ArrayLike, GridAxis, None] = None,
+        periodic: bool = False,
+        acc: int = _Diff.DEFAULT_ACC,
+        scheme: CompactScheme | None = None,
+        compact: int | None = None,
+        spectral: bool = False,
+        boundary: str = "one-sided",
+    ) -> None:
         """Represents a partial derivative (along one axis).
 
         For higher derivatives, exponentiate. For mixed partial derivatives, multiply. See
@@ -25,6 +38,8 @@ class Diff(_Diff):
         ----------
         axis : int
             The 0-based index of the axis along which to differentiate.
+            Negative values count from the last axis of the array the
+            operator is applied to.
         grid : float, array or GridAxis, optional
             The grid along `axis`: a number is the (constant) grid spacing, a 1D
             array the coordinates of a non-uniform grid. Can also be set later
@@ -81,13 +96,23 @@ class Diff(_Diff):
             >>> d3_dxdydz.set_grid({0: dx, 1: dy, 2: dz})
             >>> d3f_dxdydz = d3_dxdydz(f)
         """
+        if not isinstance(periodic, (bool, np.bool_)):
+            raise TypeError("`periodic` must be True or False, got %r" % (periodic,))
+        if compact is not None and compact is not False and (
+            isinstance(compact, bool)
+            or not isinstance(compact, numbers.Integral)
+            or compact < 3
+            or compact % 2 == 0
+        ):
+            raise ValueError(
+                "`compact` must be odd integer >= 3 (the number of points on "
+                "the left-hand side of the compact scheme), got %r" % (compact,)
+            )
         if compact and scheme:
             raise ValueError("Cannot specify both `compact` and `scheme`")
         if spectral and not compact:
             raise ValueError("`spectral=True` requires `compact`")
         if compact:
-            if compact % 2 == 0:
-                raise ValueError("`compact` must be odd integer")
             if spectral:
                 scheme = CompactScheme.spectral(1, compact, compact + 2, acc=acc)
             else:

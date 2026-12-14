@@ -10,10 +10,18 @@ class GridAxis:
     def __init__(self, dim: int, periodic=False):
         if not isinstance(dim, numbers.Number) or int(dim) != dim:
             raise ValueError("Dimension must be an integer")
-        if dim < 0:
-            raise ValueError("Dimension must be >= 0.")
+        # A negative dimension counts from the last axis of the array, as in
+        # NumPy. It is resolved when the operator is applied.
         self.dim = dim
         self.periodic = periodic
+
+    def with_dim(self, dim):
+        """Returns a copy of this axis for another dimension."""
+        import copy
+
+        axis = copy.copy(self)
+        axis.dim = dim
+        return axis
 
 
 class EquidistantAxis(GridAxis):
@@ -94,10 +102,18 @@ def make_axis(dim, config_or_axis, periodic=False):
 
     if isinstance(config_or_axis, GridAxis):
         return config_or_axis
-    if isinstance(config_or_axis, numbers.Number):
+    if isinstance(config_or_axis, numbers.Number) and not isinstance(config_or_axis, bool):
         return EquidistantAxis(dim, spacing=config_or_axis, periodic=periodic)
     elif is_array(config_or_axis):
         coords = np.asarray(config_or_axis)
         if coords.ndim == 0:
             return EquidistantAxis(dim, spacing=float(coords), periodic=periodic)
-        return NonEquidistantAxis(dim, coords=coords, periodic=periodic) 
+        return NonEquidistantAxis(dim, coords=coords, periodic=periodic)
+    elif isinstance(config_or_axis, (list, tuple)):
+        return NonEquidistantAxis(dim, coords=np.asarray(config_or_axis), periodic=periodic)
+    elif config_or_axis is None:
+        return None
+    raise TypeError(
+        "The grid along an axis must be a number (the grid spacing) or a 1D "
+        "array (the coordinates), got %r." % (config_or_axis,)
+    )

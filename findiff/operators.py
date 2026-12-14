@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Callable, Sequence, Union
+
 import numbers
 from abc import ABC, abstractmethod
 from collections import namedtuple
@@ -10,6 +14,13 @@ from findiff.compact import CompactScheme
 from findiff.findiff import build_differentiator
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis, make_grid
 from findiff.stencils import StencilSet
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+    from findiff.pde import BoundaryConditions
+
+    Shape = Union[int, Sequence[int]]
 
 
 ErrorEstimate = namedtuple("ErrorEstimate", ["derivative", "error", "extrapolated"])
@@ -27,7 +38,7 @@ class Expression(ABC):
         return str(self)
 
     @abstractmethod
-    def __call__(self, f, *args, **kwargs):
+    def __call__(self, f: ArrayLike, *args: Any, **kwargs: Any) -> np.ndarray:
         """Applies the differential operator expression L to array f.
 
         Parameters
@@ -43,52 +54,52 @@ class Expression(ABC):
         pass
 
     @abstractmethod
-    def matrix(self, shape):
+    def matrix(self, shape: Shape) -> sparse.spmatrix:
         """Returns a matrix representation of the differential operator for a given grid shape."""
         pass
 
-    def stencil(self, shape):
+    def stencil(self, shape: Shape) -> StencilSet:
         """Returns a stencil representation of the differential operator for a given grid shape."""
         return StencilSet(self, shape)
 
-    def __add__(self, other):
+    def __add__(self, other: Any) -> Expression:
         """Allows to add differential operator expressions."""
         return Add(self, other)
 
-    def __radd__(self, other):
+    def __radd__(self, other: Any) -> Expression:
         """Allows to add differential operator expressions."""
         return Add(self, other)
 
-    def __sub__(self, other):
+    def __sub__(self, other: Any) -> Expression:
         """Allows to subtract differential operator expressions."""
         return Add(ScalarOperator(-1) * other, self)
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: Any) -> Expression:
         """Allows to subtract differential operator expressions."""
         return Add(other, ScalarOperator(-1) * self)
 
-    def __mul__(self, other):
+    def __mul__(self, other: Any) -> Expression:
         """Allows to multiply differential operator expressions."""
         return Mul(self, other)
 
-    def __rmul__(self, other):
+    def __rmul__(self, other: Any) -> Expression:
         """Allows to multiply differential operator expressions."""
         return Mul(other, self)
 
-    def __neg__(self):
+    def __neg__(self) -> Expression:
         """Allows to negate differential operator expressions."""
         return Mul(ScalarOperator(-1), self)
 
-    def __pos__(self):
+    def __pos__(self) -> Expression:
         return self
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: Any) -> Expression:
         """Allows to divide differential operator expressions by numbers or arrays."""
         if isinstance(other, numbers.Number) or is_array(other):
             return Mul(FieldOperator(1 / other), self)
         return NotImplemented
 
-    def __pow__(self, power):
+    def __pow__(self, power: int) -> Expression:
         """Applies the differential operator expression repeatedly."""
         power = _validate_power(power)
         if power == 0:
@@ -103,7 +114,7 @@ class Expression(ABC):
         """Returns the grid used."""
         return getattr(self, "_grid", None)
 
-    def set_grid(self, grid):
+    def set_grid(self, grid: Any) -> None:
         """Sets the grid for the given differential operator expression.
 
         Parameters
@@ -116,7 +127,7 @@ class Expression(ABC):
         for child in self.children:
             child.set_grid(self._grid)
 
-    def set_accuracy(self, acc):
+    def set_accuracy(self, acc: int) -> None:
         """Sets the requested accuracy for the given differential operator expression.
 
         Parameters
@@ -128,7 +139,7 @@ class Expression(ABC):
         for child in self.children:
             child.set_accuracy(acc)
 
-    def estimate_error(self, f, acc=None):
+    def estimate_error(self, f: ArrayLike, acc: int | None = None) -> ErrorEstimate:
         r"""Estimate truncation error by comparing results at two accuracy orders.
 
         Computes the derivative at accuracy order *p* and at *p + 2*, then
@@ -245,7 +256,9 @@ class Expression(ABC):
         full[interior_inds, :] = vecs
         return full.reshape(*shape, k)
 
-    def eigs(self, shape, k=6, which='SR', sigma=None, bc=None, M=None, **kwargs):
+    def eigs(self, shape: Shape, k: int = 6, which: str = 'SR',
+             sigma: complex | None = None, bc: BoundaryConditions | None = None,
+             M: Any = None, **kwargs: Any) -> tuple[np.ndarray, np.ndarray]:
         r"""Compute k eigenvalues and eigenvectors of this operator.
 
         Solves :math:`L u = \lambda u` (standard) or
@@ -309,7 +322,9 @@ class Expression(ABC):
 
         return eigenvalues, eigenvectors
 
-    def eigsh(self, shape, k=6, which='SM', sigma=None, bc=None, M=None, **kwargs):
+    def eigsh(self, shape: Shape, k: int = 6, which: str = 'SM',
+              sigma: float | None = None, bc: BoundaryConditions | None = None,
+              M: Any = None, **kwargs: Any) -> tuple[np.ndarray, np.ndarray]:
         r"""Compute k eigenvalues and eigenvectors of this symmetric operator.
 
         Like :meth:`eigs`, but uses ``scipy.sparse.linalg.eigsh`` which is
@@ -404,7 +419,7 @@ class FieldOperator(Expression):
             f = f(*args, **kwargs)
         return self.value * f
 
-    def matrix(self, shape):
+    def matrix(self, shape: Shape) -> sparse.spmatrix:
         shape = _as_shape(shape)
         try:
             diag_values = np.broadcast_to(np.asarray(self.value), shape)
@@ -428,7 +443,7 @@ class ScalarOperator(FieldOperator):
     def __str__(self):
         return str(self.value)
 
-    def matrix(self, shape):
+    def matrix(self, shape: Shape) -> sparse.spmatrix:
         siz = np.prod(shape)
         mat = sparse.lil_matrix((siz, siz))
         diag = list(range(siz))
@@ -472,7 +487,7 @@ class Add(BinaryOperation):
     def __str__(self):
         return f"{self.left} + {self.right}"
 
-    def matrix(self, shape):
+    def matrix(self, shape: Shape) -> sparse.spmatrix:
         return self.left.matrix(shape) + self.right.matrix(shape)
 
 
@@ -497,7 +512,7 @@ class Mul(BinaryOperation):
             right_str = f"({right_str})"
         return f"{left_str} * {right_str}"
 
-    def matrix(self, shape):
+    def matrix(self, shape: Shape) -> sparse.spmatrix:
         return self.left.matrix(shape) * self.right.matrix(shape)
 
 
@@ -505,8 +520,9 @@ class Diff(Expression):
 
     DEFAULT_ACC = 2
 
-    def __init__(self, dim, axis: GridAxis = None, acc=DEFAULT_ACC, scheme=None,
-                 boundary="one-sided"):
+    def __init__(self, dim: int, axis: GridAxis | None = None, acc: int = DEFAULT_ACC,
+                 scheme: CompactScheme | None = None,
+                 boundary: str = "one-sided") -> None:
         """Initializes a Diff instance.
 
         Parameters
@@ -529,6 +545,12 @@ class Diff(Expression):
         """
         super().__init__()
 
+        _check_scheme(scheme)
+        if boundary not in ("one-sided", "centered"):
+            raise ValueError(
+                "Unknown boundary closure %r; use 'one-sided' or 'centered'."
+                % (boundary,)
+            )
         self.set_axis(axis)
         self.dim = dim
         self.acc = acc
@@ -537,7 +559,7 @@ class Diff(Expression):
         self.scheme = scheme
         self.boundary = boundary
 
-    def set_grid(self, grid):
+    def set_grid(self, grid: Any) -> None:
         super().set_grid(grid)
         self.set_axis(self.grid.get_axis(self.dim))
 
@@ -553,11 +575,13 @@ class Diff(Expression):
     @property
     def _axis_label(self):
         labels = "xyzwvuts"
-        if self.dim < len(labels):
+        if 0 <= self.dim < len(labels):
             return labels[self.dim]
+        if self.dim < 0:
+            return f"x[{self.dim}]"
         return f"x{self.dim}"
 
-    def set_accuracy(self, acc):
+    def set_accuracy(self, acc: int) -> None:
         """Sets the requested accuracy order.
 
         Parameters
@@ -569,8 +593,9 @@ class Diff(Expression):
             self._differentiator = None
         super().set_accuracy(acc)
 
-    def set_scheme(self, scheme: CompactScheme = None):
+    def set_scheme(self, scheme: CompactScheme | None = None) -> None:
         """Allows to activate using compact (implicit) finite differences."""
+        _check_scheme(scheme)
         self.scheme = scheme
         self._differentiator = None
 
@@ -583,17 +608,76 @@ class Diff(Expression):
         """Returns the order of the derivative."""
         return self._order
 
-    def __call__(self, f, *args, **kwargs):
-        """Applies the differential operator."""
+    def __call__(self, f: ArrayLike, *args: Any, **kwargs: Any) -> np.ndarray:
+        """Applies the differential operator.
 
-        if "acc" in kwargs:
-            # allow to pass down new accuracy deep in expression tree
-            self.set_accuracy(kwargs["acc"])
+        Parameters
+        ----------
+        f : array-like
+            The values of the function on the grid.
+        acc : int, optional
+            Accuracy order for this call only; the operator keeps its own
+            accuracy order (see :meth:`set_accuracy`).
+
+        Returns
+        -------
+        numpy.ndarray
+            The derivative, with the shape of `f`. Single precision input
+            gives a single precision result.
+        """
 
         if isinstance(f, Expression):
             f = f(*args, **kwargs)
+        if isinstance(f, (list, tuple)):
+            f = np.asarray(f)
 
-        return self.differentiator(f)
+        # An accuracy order passed with the call applies to this call only
+        # and leaves the operator unchanged.
+        acc = kwargs.get("acc")
+        differentiator = self._differentiator_for(
+            self.acc if acc is None else acc, np.ndim(f)
+        )
+        result = differentiator(f)
+        # Like NumPy, keep single precision data in single precision.
+        dtype = getattr(f, "dtype", None)
+        if (
+            type(result) is np.ndarray
+            and isinstance(dtype, np.dtype)
+            and dtype.kind in "fc"
+            and result.dtype.kind == dtype.kind
+            and result.dtype.itemsize > dtype.itemsize
+        ):
+            result = result.astype(dtype)
+        return result
+
+    def _differentiator_for(self, acc, ndim):
+        """The differentiator for arrays of *ndim* dimensions.
+
+        Resolves a negative axis, which counts from the last axis of the
+        array, and an accuracy order other than the one of the operator.
+        """
+        if self.dim >= 0 and acc == self.acc:
+            return self.differentiator
+        axis = self.axis
+        dim = self.dim
+        if dim < 0:
+            dim += ndim
+            if dim < 0:
+                raise ValueError(
+                    "Cannot differentiate along axis %d of an array with %d "
+                    "dimension%s." % (self.dim, ndim, "" if ndim == 1 else "s")
+                )
+            if axis is not None:
+                axis = axis.with_dim(dim)
+        cache = self.__dict__.setdefault("_other_differentiators", {})
+        key = (acc, dim, self.order, id(self.axis), id(self.scheme), self.boundary)
+        if key not in cache:
+            if len(cache) >= 8:
+                cache.clear()
+            cache[key] = build_differentiator(
+                self.order, axis, acc, self.scheme, self.boundary
+            )
+        return cache[key]
 
     @property
     def differentiator(self):
@@ -603,17 +687,18 @@ class Diff(Expression):
             )
         return self._differentiator
 
-    def matrix(self, shape):
-        return self.differentiator.matrix(shape)
+    def matrix(self, shape: Shape) -> sparse.spmatrix:
+        ndim = 1 if isinstance(shape, numbers.Integral) else len(shape)
+        return self._differentiator_for(self.acc, ndim).matrix(shape)
 
-    def __pow__(self, power):
+    def __pow__(self, power: int) -> Expression:
         """Returns a Diff instance for a higher order derivative."""
         power = _validate_power(power)
         if power == 0:
             return Identity()
         return self._with_order(self.order * power)
 
-    def __mul__(self, other):
+    def __mul__(self, other: Any) -> Expression:
         """Multiplies with another operator.
 
         Derivatives along the same axis with the same settings are merged into
@@ -641,6 +726,16 @@ class Diff(Expression):
         if self.scheme is None or other.scheme is None:
             return self.scheme is other.scheme
         return self.scheme._family() == other.scheme._family()
+
+
+def _check_scheme(scheme):
+    if scheme is not None and not isinstance(scheme, CompactScheme):
+        raise TypeError(
+            "scheme must be a CompactScheme or None, got %r. One-sided "
+            "(forward or backward) differences are not selected here; see "
+            "findiff.coefficients and findiff.Stencil for custom stencils."
+            % (scheme,)
+        )
 
 
 def _validate_power(power):

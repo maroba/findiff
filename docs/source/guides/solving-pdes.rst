@@ -65,6 +65,19 @@ Solve :math:`\nabla^2 u = 0` on a square domain:
     pde = PDE(L, f, bc)
     u = pde.solve()
 
+If the solution is prescribed on the whole boundary, ``set_boundary`` sets
+all edges at once. It takes a scalar or an array on the whole grid, from which
+it picks the boundary values. The operator can be written as a ``Laplacian``:
+
+.. code:: python
+
+    from findiff import Laplacian
+
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(X + Y)      # u = x + y on all four edges
+
+    u = PDE(Laplacian(h=[dx, dy]), f, bc).solve()
+
 
 Neumann Boundary Conditions
 -----------------------------
@@ -108,6 +121,51 @@ Alternatively, you can construct the Robin operator yourself using
 
     robin_op = alpha * Identity() + beta * Diff(0, dx)
     bc[-1] = robin_op, g
+
+
+Problems Without a Unique Solution
+----------------------------------
+
+A boundary value problem needs enough boundary conditions. If conditions are
+missing, the linear system has no unique solution, and whatever a solver
+returns for it is meaningless. ``PDE.solve`` detects this and issues a
+``RuntimeWarning`` that names the probable cause:
+
+.. code:: python
+
+    x = np.linspace(0, np.pi, 100)
+    dx = x[1] - x[0]
+
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 0                       # nothing at the other end
+    PDE(Diff(0, dx)**2, np.sin(x), bc).solve()
+
+.. code:: text
+
+    RuntimeWarning: The linear system of this PDE is nearly singular
+    (estimated condition number 3e+18), so its solution is not unique and
+    the result is not reliable. 1 of the 2 grid points on the boundary has
+    no boundary condition.
+
+A common case is a problem with Neumann conditions on the whole boundary (or
+a periodic problem) whose operator only contains derivatives: the solution is
+only determined up to a constant then. Fix the value at one grid point to
+select one of the solutions:
+
+.. code:: python
+
+    bc = BoundaryConditions(x.shape)
+    bc[0] = Diff(0, dx), 0
+    bc[-1] = Diff(0, dx), 0
+    bc[1] = 0                       # pins the constant
+
+The check applies to the direct solver, which is the default. To turn the
+warning into an error, use the ``warnings`` module of the standard library:
+
+.. code:: python
+
+    import warnings
+    warnings.simplefilter("error", RuntimeWarning)
 
 
 Eigenvalue Problems

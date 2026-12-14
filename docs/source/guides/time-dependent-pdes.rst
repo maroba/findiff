@@ -400,6 +400,24 @@ diffusion problems with coefficient :math:`D`:
 If the time step is too large, the solution will blow up.  Forward Euler
 is the most restrictive; RK4 has a somewhat larger stability region.
 
+``solve`` checks this before it starts: for the explicit methods
+(``forward-euler``, ``rk4``, ``verlet``) it estimates the largest eigenvalue
+of the spatial operator and issues a ``RuntimeWarning`` if the time step lies
+outside of the stability region of the method.  The message states the largest
+stable time step:
+
+.. code:: text
+
+    RuntimeWarning: The time step 0.001 is too large for the explicit method
+    'rk4': the solution is unstable and will grow without bound. Use a time
+    step of at most 0.000435 or an implicit method ('crank-nicolson',
+    'backward-euler').
+
+Some combinations are unstable for every time step, for example forward
+Euler with central differences for the advection equation; the warning says
+so.  Solutions that grow because the equation demands it, such as
+:math:`u_t = 3u`, are not reported.
+
 **Implicit methods** (Backward Euler, Crank-Nicolson) are
 unconditionally stable — any time step will produce a bounded solution.
 However, accuracy still improves with smaller steps:
