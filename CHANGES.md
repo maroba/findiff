@@ -156,7 +156,10 @@
   are used.
 - 0.16.3: Tested on Python 3.9 to 3.15. The deprecation warning of `FinDiff` links to the
   current documentation.
-
+- 0.16.4: The minimum versions of the dependencies are declared and tested: NumPy 1.19.3,
+  SciPy 1.5.4 and SymPy 1.6, the oldest releases for Python 3.9.
+- 0.16.4: Iterative solvers: the tolerance keyword `tol` no longer causes a
+  `DeprecationWarning` with SciPy 1.12 and 1.13, which accept it next to `rtol`.
 
 ## Version 0.15.x
 

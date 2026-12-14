@@ -16,6 +16,17 @@
 
 * Ensure the PR description clearly describes the problem and solution. Include the relevant issue number if applicable.
 
+* The checks of a pull request can be run locally before pushing:
+
+  ```
+  pytest                         # the tests; warnings count as errors
+  pytest -W default              # ... or not, e.g. with old versions of NumPy and SciPy
+  tox run -e fmt,lint            # formatting and lint rules (ruff)
+  ruff format . && ruff check --fix .    # fixes most of what fmt and lint report
+  ```
+
+  `tox` installs the version of `ruff` that the checks use; another version may format differently.
+
 #### **Do you intend to add a new feature or change an existing one?**
 
 * Suggest your change in the [findiff discussion forum](https://github.com/maroba/findiff/discussions) and
@@ -34,8 +45,8 @@
 * Set `__version__` in `findiff/__init__.py` and make sure `CHANGES.md` is up to date.
 
 * Once the checks on `master` are green, publish a GitHub release with a new tag `vX.Y.Z` (or push that tag).
-  The tag starts the `Release` workflow, which builds the package and uploads it to PyPI. It refuses to run if
-  the tag does not match `__version__`.
+  The tag starts the `Release` workflow, which builds the package, runs the tests against the built wheel and
+  uploads it to PyPI. Nothing is uploaded if the tag does not match `__version__` or a test fails.
 
 Thanks! :heart: :heart: :heart:
 

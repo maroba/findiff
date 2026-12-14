@@ -3,33 +3,57 @@ name: Release
 # Publishes the package on PyPI when a version tag such as v0.16.2 is pushed
 # (creating a GitHub release with a new tag does the same). Authentication
 # uses PyPI's trusted publishing, so no API token is stored in the repository.
+#
+# Started by hand ("Run workflow"), it only builds and tests the package and
+# publishes nothing: a rehearsal of everything but the upload.
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  pypi:
+  # Nothing is published unless the package builds, its metadata are valid
+  # and the tests pass against the installed wheel.
+  build:
     runs-on: ubuntu-latest
-    environment:
-      name: pypi
-      url: https://pypi.org/project/findiff/
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@v7
       - name: Set up Python
         uses: actions/setup-python@v7
         with:
-          python-version: "3.12"
+          python-version: "3.13"
       - name: Check that the tag matches the package version
+        if: github.ref_type == 'tag'
         run: |
           version=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' findiff/__init__.py)
           echo "package version: $version, tag: $GITHUB_REF_NAME"
           test "v$version" = "$GITHUB_REF_NAME"
-      - name: Build sdist and wheel
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build
+      - name: Build and test the package
+        uses: ./.github/actions/build-and-test
+      - name: Keep the distributions for the upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  pypi:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/findiff/
+    permissions:
+      id-token: write
+    steps:
+      - name: Fetch the distributions
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
       - name: Publish on PyPI
         uses: pypa/gh-action-pypi-publish@release/v1

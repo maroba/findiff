@@ -1,0 +1,26 @@
+name: Build and test the package
+description: >
+  Builds the sdist and the wheel, checks their metadata and runs the tests
+  against the installed wheel. The distributions are left in dist/.
+
+runs:
+  using: composite
+  steps:
+    - name: Build sdist and wheel
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip build twine
+        python -m build
+        python -m twine check --strict dist/*
+    - name: Install the wheel
+      shell: bash
+      run: python -m pip install dist/*.whl pytest matplotlib
+    - name: Test the installed package
+      shell: bash
+      run: |
+        # Without the source directory the tests can only import the
+        # installed package, so a file missing in the wheel is noticed.
+        mv findiff findiff-source
+        python -c "import findiff; print(findiff.__version__, findiff.__file__)"
+        pytest --showlocals
+        mv findiff-source findiff
