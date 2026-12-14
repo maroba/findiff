@@ -44,9 +44,10 @@ jobs:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
   # The oldest supported Python. pip resolves the newest NumPy and SciPy
-  # that still support it, which are old releases.
+  # that still support it, which are old releases. Python 3.9 is not
+  # available for newer runner images than Ubuntu 24.04.
   oldest-supported:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - name: Set up Python 3.9
