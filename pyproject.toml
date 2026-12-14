@@ -21,11 +21,10 @@ dependencies = [
 ]
 dynamic = ["version"]
 
-requires-python = ">=3.8"
+requires-python = ">=3.9"
 keywords = ["finite-differences", "numerical-derivatives", "scientific-computing"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.8",
     "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -81,7 +80,7 @@ report.exclude_lines = [
 requires = ["tox>=4.21"]
 env_list = [
     "fmt", "lint",
-    "3.13", "3.12", "3.11", "3.10", "3.9", "3.8",
+    "3.13", "3.12", "3.11", "3.10", "3.9",
 ]
 
 [tool.tox.env_run_base]

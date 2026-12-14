@@ -107,6 +107,8 @@
   rejects fields of the wrong shape (the check was ineffective) and, like `Curl`, accepts a
   list of arrays; keyword arguments such as `periodic=True` are no longer ignored for uniform
   grids; creating an operator without `h` or `coords` raises a `ValueError`.
+- 0.16.2: Python 3.9 is the oldest supported version. Installing from source on Python 3.8
+  was already impossible, because the build requires `setuptools>=77`.
 - 0.16.2: Documentation: fixed examples that did not run (removed `tol` keyword, `cg` on a
   non-symmetric system, an iterative solver example that did not converge). The code examples
   of the documentation are now executed by the test suite.

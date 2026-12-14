@@ -43,9 +43,8 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  # The oldest Python the package can be built on (the build needs
-  # setuptools>=77). pip resolves the newest NumPy and SciPy that still
-  # support it, which are old releases.
+  # The oldest supported Python. pip resolves the newest NumPy and SciPy
+  # that still support it, which are old releases.
   oldest-supported:
     runs-on: ubuntu-latest
     steps:
