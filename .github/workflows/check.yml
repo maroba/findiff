@@ -42,3 +42,45 @@ jobs:
         uses: codecov/codecov-action@v7
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+  # The oldest supported Python. pip resolves the newest NumPy and SciPy
+  # that still support it, which are old releases. Python 3.9 is not
+  # available for newer runner images than Ubuntu 24.04.
+  oldest-supported:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python 3.9
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.9'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest matplotlib
+      - name: Install package
+        run: pip install -e .
+      - name: Show installed packages
+        run: pip freeze
+      - name: Test with pytest
+        run: pytest --showlocals
+
+  # The tests of the JAX backend are skipped unless JAX is installed.
+  jax-backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest matplotlib jax
+      - name: Install package
+        run: pip install -e .
+      - name: Show installed packages
+        run: pip freeze
+      - name: Test with pytest
+        run: pytest --showlocals

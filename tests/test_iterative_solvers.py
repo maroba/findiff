@@ -82,12 +82,14 @@ class TestIterativeSolvers1D:
     preconditioning is needed for reliable iterative convergence.
     """
 
+    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
     @pytest.mark.parametrize('solver', ['cg', 'gmres', 'bicgstab', 'lgmres'])
     def test_solvers_with_ilu_1d_dirichlet(self, solver):
         pde, expected = _make_1d_laplacian_problem()
         u = pde.solve(solver=solver, preconditioner='ilu')
         assert_array_almost_equal(u, expected, decimal=4)
 
+    @pytest.mark.filterwarnings("ignore:Solver .* requires a symmetric matrix:RuntimeWarning")
     def test_minres_available(self):
         """minres is available as a solver name (requires symmetric system)."""
         pde, expected = _make_1d_laplacian_problem()
@@ -318,3 +320,242 @@ class TestSolverReuse:
         cached = pde._L
         pde.solve(solver='gmres', preconditioner='ilu')  # reuses cache
         assert pde._L is cached
+
+
+def _make_2d_mixed_problem(n):
+    """Laplace equation with u = x^2 - y^2 and a Neumann condition on one side."""
+    x = y = np.linspace(0, 1, n)
+    dx = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing='ij')
+    exact = X**2 - Y**2
+    bc = BoundaryConditions((n, n))
+    bc[0, :] = exact
+    bc[-1, :] = exact
+    bc[:, 0] = exact
+    bc[1:-1, -1] = Diff(1, dx), -2.0
+    pde = PDE(Diff(0, dx) ** 2 + Diff(1, dx) ** 2, np.zeros_like(X), bc)
+    return pde, exact
+
+
+class TestILUOnLargerGrids:
+    """The rows of the boundary conditions are scaled very differently from
+    the rows of the operator, which used to break the incomplete factorization."""
+
+    @pytest.mark.parametrize("n", [21, 41, 50, 61])
+    @pytest.mark.parametrize("solver", ["gmres", "bicgstab", "lgmres"])
+    @pytest.mark.parametrize("problem", ["dirichlet", "mixed", "source"])
+    def test_ilu_2d(self, problem, solver, n):
+        if problem == "dirichlet":
+            pde, exact = _make_2d_laplacian_problem((n, n))
+        elif problem == "mixed":
+            pde, exact = _make_2d_mixed_problem(n)
+        else:
+            pde, _ = _make_2d_laplacian_problem((n, n))
+            pde.rhs = np.ones((n, n))
+            exact = pde.solve()
+
+        u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-9, maxiter=2000)
+
+        np.testing.assert_allclose(u, exact, atol=1e-6)
+
+    def test_ilu_2d_larger_grid(self):
+        pde, exact = _make_2d_mixed_problem(101)
+
+        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10, maxiter=2000)
+
+        np.testing.assert_allclose(u, exact, atol=1e-6)
+
+    def test_initial_guess_is_respected(self):
+        pde, exact = _make_2d_laplacian_problem()
+        calls = []
+
+        def solver(A, b, **kw):
+            calls.append(kw)
+            return exact.reshape(-1)
+
+        x0 = np.full(exact.size, 7.0)
+        pde.solve(solver='gmres', preconditioner='ilu', x0=x0, rtol=1e-9)
+        pde.solve(solver=solver, preconditioner='ilu')
+
+        # a custom solver gets the preconditioner but no initial guess it did not ask for
+        assert set(calls[0]) == {"M"}
+
+    def test_ilu_1d_fine_grid(self):
+        pde, expected = _make_1d_laplacian_problem(n=501)
+
+        u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-8)
+
+        np.testing.assert_allclose(u, expected, atol=1e-6)
+
+    def test_ilu_complex_system(self):
+        n = 201
+        x = np.linspace(0, 1, n)
+        dx = x[1] - x[0]
+        bc = BoundaryConditions((n,))
+        bc[0] = 0
+        bc[-1] = 0
+        pde = PDE(Diff(0, dx) ** 2 + 5j * Identity(), np.ones(n) * (1 + 1j), bc)
+
+        expected = pde.solve()
+        actual = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-9)
+
+        np.testing.assert_allclose(actual, expected, atol=1e-6)
+
+    def test_real_system_with_complex_rhs(self):
+        pde, _ = _make_1d_laplacian_problem(n=201)
+        pde.rhs = np.full(201, 1 + 2j)
+
+        expected = pde.solve()
+        actual = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-9)
+
+        assert np.abs(expected.imag).max() > 0.1
+        np.testing.assert_allclose(actual, expected, atol=1e-6)
+
+    def test_unknown_preconditioner_name_raises(self):
+        pde, _ = _make_1d_laplacian_problem()
+        with pytest.raises(ValueError, match="Unknown preconditioner"):
+            pde.solve(solver='gmres', preconditioner='jacobi')
+
+
+class TestToleranceKeyword:
+
+    @pytest.mark.parametrize("solver", ["gmres", "bicgstab", "lgmres"])
+    @pytest.mark.parametrize("keyword", ["rtol", "tol"])
+    def test_both_spellings_are_accepted(self, solver, keyword):
+        pde, expected = _make_1d_laplacian_problem(n=51)
+
+        u = pde.solve(solver=solver, preconditioner='ilu', **{keyword: 1e-9})
+
+        np.testing.assert_allclose(u, expected, atol=1e-7)
+
+    def test_keyword_is_translated_to_what_the_solver_understands(self):
+        from findiff.pde import _translate_tolerance
+
+        def new_style(A, b, x0=None, *, rtol=1e-5, atol=0.0):
+            pass
+
+        def old_style(A, b, x0=None, tol=1e-5, atol=None):
+            pass
+
+        def both(A, b, x0=None, tol=None, *, rtol=1e-5):
+            pass
+
+        assert _translate_tolerance(new_style, {"tol": 1e-3}) == {"rtol": 1e-3}
+        assert _translate_tolerance(new_style, {"rtol": 1e-3}) == {"rtol": 1e-3}
+        assert _translate_tolerance(old_style, {"rtol": 1e-3}) == {"tol": 1e-3}
+        assert _translate_tolerance(old_style, {"tol": 1e-3}) == {"tol": 1e-3}
+        assert _translate_tolerance(both, {"tol": 1e-3}) == {"tol": 1e-3}
+        assert _translate_tolerance(new_style, {"maxiter": 5}) == {"maxiter": 5}
+        for solver in (new_style, old_style, both):
+            with pytest.raises(ValueError, match="only one of"):
+                _translate_tolerance(solver, {"tol": 1e-3, "rtol": 1e-3})
+
+    def test_both_spellings_at_once_raise(self):
+        pde, _ = _make_1d_laplacian_problem(n=51)
+        with pytest.raises(ValueError, match="only one of"):
+            pde.solve(solver='gmres', rtol=1e-10, tol=1e-10)
+
+    def test_time_dependent_pde_accepts_tol(self):
+        from findiff import TimeDependentPDE
+
+        pde, _ = _make_1d_laplacian_problem(n=51)
+        t = np.linspace(0, 0.01, 11)
+        tdp = TimeDependentPDE(pde.lhs, np.zeros(51), pde.bcs, t)
+
+        expected = tdp.solve()
+        actual = tdp.solve(solver='gmres', tol=1e-10)
+
+        np.testing.assert_allclose(actual, expected, atol=1e-7)
+
+
+class TestRestartAfterBreakdown:
+
+    A = np.diag([1.0, 2.0, 4.0])
+    b = np.array([1.0, 2.0, 4.0])
+
+    def test_restart_continues_from_improved_iterate(self):
+        from findiff.pde import _solve_iteratively
+
+        calls = []
+        iterates = [np.array([0.5, 0.5, 0.5]), np.array([0.9, 0.9, 0.9]), np.ones(3)]
+
+        def solver(A, b, x0=None):
+            calls.append(x0)
+            x = iterates[len(calls) - 1]
+            return x, (0 if len(calls) == 3 else -10)
+
+        x = _solve_iteratively("fake", solver, self.A, self.b, {})
+
+        assert calls[0] is None
+        np.testing.assert_array_equal(calls[1], iterates[0])
+        np.testing.assert_array_equal(calls[2], iterates[1])
+        np.testing.assert_array_equal(x, 1.0)
+
+    @pytest.mark.parametrize("bad", [1e30, np.inf, np.nan])
+    def test_no_restart_from_diverged_iterate(self, bad):
+        from findiff.pde import _solve_iteratively
+
+        calls = []
+
+        def solver(A, b, x0=None):
+            calls.append(x0)
+            return np.full(3, bad), -11
+
+        with pytest.raises(RuntimeError, match="breakdown"):
+            _solve_iteratively("fake", solver, self.A, self.b, {})
+        assert len(calls) == 1
+
+    def test_persistent_breakdown_raises(self):
+        from findiff.pde import _MAX_RESTARTS, _solve_iteratively
+
+        calls = []
+
+        def solver(A, b, x0=None):
+            calls.append(x0)
+            return np.ones(3) * (1 - 0.5 ** len(calls)), -10
+
+        with pytest.raises(RuntimeError, match="breakdown"):
+            _solve_iteratively("fake", solver, self.A, self.b, {})
+        assert len(calls) == _MAX_RESTARTS + 1
+
+
+class TestSymmetricSolversOnNonSymmetricSystems:
+    """The rows of the boundary conditions make the system non-symmetric,
+    for which CG and MINRES are not defined."""
+
+    @pytest.mark.parametrize("solver", ["cg", "minres"])
+    def test_warning_for_non_symmetric_system(self, solver):
+        pde, expected = _make_1d_laplacian_problem(n=21)
+
+        with pytest.warns(RuntimeWarning, match="requires a symmetric matrix"):
+            pde.solve(solver=solver, x0=expected, maxiter=5)
+
+    @pytest.mark.parametrize("solver", ["cg", "minres"])
+    def test_no_warning_for_symmetric_system(self, solver):
+        import warnings
+
+        n = 32
+        dx = 2 * np.pi / n
+        x = np.arange(n) * dx
+        # periodic and without boundary conditions: -u'' + u = f is symmetric
+        L = Identity() - Diff(0, dx, periodic=True) ** 2
+        pde = PDE(L, 2 * np.sin(x), BoundaryConditions((n,)))
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            u = pde.solve(solver=solver, rtol=1e-12)
+
+        np.testing.assert_allclose(u, np.sin(x), atol=1e-2)
+        np.testing.assert_allclose(u, pde.solve(), atol=1e-8)
+
+    @pytest.mark.parametrize("solver", ["gmres", "bicgstab", "lgmres"])
+    def test_no_warning_for_general_solvers(self, solver):
+        import warnings
+
+        pde, expected = _make_1d_laplacian_problem(n=21)
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", RuntimeWarning)
+            u = pde.solve(solver=solver, preconditioner='ilu', rtol=1e-10)
+
+        np.testing.assert_allclose(u, expected, atol=1e-7)

@@ -75,6 +75,29 @@ class Expression(ABC):
         """Allows to multiply differential operator expressions."""
         return Mul(other, self)
 
+    def __neg__(self):
+        """Allows to negate differential operator expressions."""
+        return Mul(ScalarOperator(-1), self)
+
+    def __pos__(self):
+        return self
+
+    def __truediv__(self, other):
+        """Allows to divide differential operator expressions by numbers or arrays."""
+        if isinstance(other, numbers.Number) or is_array(other):
+            return Mul(FieldOperator(1 / other), self)
+        return NotImplemented
+
+    def __pow__(self, power):
+        """Applies the differential operator expression repeatedly."""
+        power = _validate_power(power)
+        if power == 0:
+            return Identity()
+        result = self
+        for _ in range(power - 1):
+            result = Mul(self, result)
+        return result
+
     @property
     def grid(self):
         """Returns the grid used."""
@@ -118,8 +141,10 @@ class Expression(ABC):
         f : numpy.ndarray
             The array to differentiate.
         acc : int or None
-            Base accuracy order.  If ``None``, uses the operator's current
-            accuracy (default 2).
+            Base accuracy order.  If ``None``, every derivative in the
+            expression is evaluated at its current accuracy order (default 2),
+            which is left unchanged.  If given, the accuracy order of the
+            operator is set to this value.
 
         Returns
         -------
@@ -150,17 +175,43 @@ class Expression(ABC):
                 "estimate_error does not support compact finite difference schemes"
             )
 
-        original_acc = acc if acc is not None else getattr(self, "acc", 2)
+        if acc is not None:
+            # An explicitly requested accuracy becomes the accuracy of the operator.
+            self.set_accuracy(acc)
 
-        result_low = self(f, acc=original_acc)
-        result_high = self(f, acc=original_acc + 2)
+        # Each derivative in the expression is evaluated at its own accuracy
+        # order and at the next higher one.
+        leaves = self._diff_leaves()
+        state = [(leaf, leaf.acc, leaf._differentiator) for leaf in leaves]
 
-        # Restore operator to its original accuracy
-        self.set_accuracy(original_acc)
+        result_low = self(f)
+        try:
+            for leaf, leaf_acc, _ in state:
+                leaf.set_accuracy(leaf_acc + 2)
+            result_high = self(f)
+        finally:
+            # Restore the operator to its original accuracy
+            for leaf, leaf_acc, differentiator in state:
+                leaf.set_accuracy(leaf_acc)
+                leaf._differentiator = differentiator
 
         xp = get_namespace(result_low)
         error = xp.abs(result_low - result_high)
         return ErrorEstimate(result_low, error, result_high)
+
+    def _diff_leaves(self):
+        """Returns the distinct partial derivatives in the expression tree."""
+        leaves = []
+
+        def collect(node):
+            if isinstance(node, Diff):
+                if not any(node is leaf for leaf in leaves):
+                    leaves.append(node)
+            for child in node.children:
+                collect(child)
+
+        collect(self)
+        return leaves
 
     def _has_compact_scheme(self):
         """Check whether any node in the expression tree uses a compact scheme."""
@@ -265,6 +316,14 @@ class Expression(ABC):
         more efficient for symmetric/Hermitian operators (e.g. Laplacian).
         Eigenvalues are guaranteed real.
 
+        The matrix of the operator must be symmetric (after the boundary
+        points have been eliminated).  This is the case for symmetric
+        operators on periodic grids and for second order accuracy with
+        Dirichlet boundary conditions.  One-sided stencils near a
+        non-periodic boundary (``acc > 2``) and non-uniform grids give
+        non-symmetric matrices; a ``ValueError`` is raised then, use
+        :meth:`eigs` instead.
+
         Parameters
         ----------
         shape : tuple of ints
@@ -301,6 +360,10 @@ class Expression(ABC):
             if B is not None:
                 B = self._eliminate_boundary_dofs(B, bc)[0]
 
+        _require_hermitian(A, "The matrix of the operator")
+        if B is not None:
+            _require_hermitian(B, "The matrix of M")
+
         eig_kwargs = dict(k=k, which=which, **kwargs)
         if sigma is not None:
             eig_kwargs['sigma'] = sigma
@@ -332,22 +395,26 @@ class FieldOperator(Expression):
         self.value = value
 
     def __str__(self):
-        if is_array(self.value):
+        if is_array(self.value) and np.ndim(self.value) > 0:
             return "f(x)"
         return str(self.value)
 
     def __call__(self, f, *args, **kwargs):
-        if isinstance(f, numbers.Number) or is_array(f):
-            return self.value * f
-        return self.value * super().__call__(f, *args, **kwargs)
+        if isinstance(f, Expression):
+            f = f(*args, **kwargs)
+        return self.value * f
 
     def matrix(self, shape):
-        if is_array(self.value):
-            diag_values = np.asarray(self.value).reshape(-1)
-            return sparse.diags(diag_values)
-        elif isinstance(self.value, numbers.Number):
-            siz = int(np.prod(shape))
-            return sparse.diags(self.value * np.ones(siz))
+        shape = _as_shape(shape)
+        try:
+            diag_values = np.broadcast_to(np.asarray(self.value), shape)
+        except ValueError:
+            raise ValueError(
+                "A coefficient array of shape %r does not fit the grid shape %r."
+                % (np.shape(self.value), shape)
+            ) from None
+        dtype = np.result_type(diag_values.dtype, float)
+        return sparse.diags(diag_values.reshape(-1).astype(dtype))
 
 
 class ScalarOperator(FieldOperator):
@@ -541,6 +608,9 @@ class Diff(Expression):
 
     def __pow__(self, power):
         """Returns a Diff instance for a higher order derivative."""
+        power = _validate_power(power)
+        if power == 0:
+            return Identity()
         return self._with_order(self.order * power)
 
     def __mul__(self, other):
@@ -571,6 +641,36 @@ class Diff(Expression):
         if self.scheme is None or other.scheme is None:
             return self.scheme is other.scheme
         return self.scheme._family() == other.scheme._family()
+
+
+def _validate_power(power):
+    if isinstance(power, numbers.Real) and not isinstance(power, numbers.Integral):
+        if float(power).is_integer():
+            power = int(power)
+    if isinstance(power, bool) or not isinstance(power, numbers.Integral) or power < 0:
+        raise ValueError(
+            "Operators can only be raised to non-negative integer powers, got %r."
+            % (power,)
+        )
+    return int(power)
+
+
+def _as_shape(shape):
+    if isinstance(shape, numbers.Integral):
+        return (int(shape),)
+    return tuple(int(n) for n in shape)
+
+
+def _require_hermitian(mat, name):
+    mat = sparse.csr_matrix(mat)
+    asymmetry = abs(mat - mat.getH())
+    if asymmetry.nnz and asymmetry.max() > 1.0e-10 * abs(mat).max():
+        raise ValueError(
+            name + " is not symmetric, so eigsh cannot be used. One-sided "
+            "stencils near a non-periodic boundary (acc > 2), missing boundary "
+            "conditions or non-uniform grids lead to non-symmetric matrices. "
+            "Use eigs instead."
+        )
 
 
 def _is_same_axis(axis, other):

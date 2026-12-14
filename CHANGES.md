@@ -56,6 +56,62 @@
   (and thus `**` and `*` of compact operators) now skips such schemes and returns the next
   wider one. **Note:** results of the affected derivatives change. A user-defined scheme whose
   left-hand side is singular on a periodic grid now raises a `ValueError`.
+- 0.16.2: Fix `Stencil.__call__` with a boolean mask (`on=mask`): the mask was shifted into
+  the wrong direction, so every non-symmetric stencil gave wrong results, e.g. a first
+  derivative with the opposite sign. Evaluations reaching outside of the grid raise an
+  `IndexError`. `Stencil` and `StencilSet` can be imported from `findiff`.
+- 0.16.2: Fix `StencilSet.apply` and `apply_all` (returned by `operator.stencil(shape)`), which
+  gave wrong values or an `IndexError` at points next to the boundary for `acc >= 4` or
+  derivatives of order three and higher.
+- 0.16.2: `BoundaryConditions` accepts arrays with the shape of the selected boundary points
+  (as used throughout the documentation) in addition to arrays on the whole grid, for
+  Dirichlet, Neumann and Robin conditions; previously this failed with an `IndexError`, in 1D
+  with a `TypeError`. Assigning to a face of a 3D grid (`bc[0, :, :] = 0`) no longer fails.
+  Complex boundary values are supported.
+- 0.16.2: `PDE.solve` raises a `ValueError` if the shape of the right hand side differs from
+  the grid instead of silently reshaping it, and accepts a scalar right hand side.
+- 0.16.2: Coefficients that are NumPy scalars (`np.float64`, `x[1] - x[0]`, 0-d arrays) or
+  arrays that broadcast to the grid now work in `matrix()` and therefore in `PDE.solve`,
+  implicit time stepping and `eigs`. They failed with "dimension mismatch" before.
+- 0.16.2: `eigsh` raises a `ValueError` if the matrix of the operator is not symmetric instead
+  of silently returning wrong eigenvalues. This is the case for one-sided boundary stencils
+  (`acc > 2`), without boundary conditions on non-periodic grids and on non-uniform grids;
+  use `eigs` there.
+- 0.16.2: Fix `estimate_error` on sums and products of derivatives: it used accuracy order 2
+  regardless of the operator and left all derivatives at order 2 afterwards.
+- 0.16.2: Operators support negation (`-d_dx`), division by numbers and arrays (`d_dx / 2`)
+  and non-negative integer powers of arbitrary expressions (`(d_dx + d_dy)**2`). Power 0
+  gives the identity.
+- 0.16.2: `TimeDependentPDE` keeps complex initial conditions, boundary values and source
+  terms (e.g. for the Schroedinger equation); the imaginary part was dropped before.
+- 0.16.2: `preconditioner='ilu'` no longer fails with "Factor is exactly singular" on grids
+  finer than about 60 x 60 points, nor silently yields a useless preconditioner on
+  medium-sized grids: the rows of the system are scaled before the incomplete factorization,
+  and the solver starts from the preconditioned right hand side. In `TimeDependentPDE` the
+  preconditioner is built once per time step size instead of in every step.
+- 0.16.2: The tolerance of iterative solvers can be passed as `rtol` or `tol` with any SciPy
+  version (SciPy removed `tol`). `cg` and `minres` warn (`RuntimeWarning`) if the system
+  matrix is not symmetric, which is usually the case because of the boundary condition rows.
+- 0.16.2: Fix derivatives on non-uniform grids silently accepting arrays longer than the
+  coordinates (the excess points came out as zeros) and non-monotonic coordinates.
+- 0.16.2: Fix the matrix of periodic derivatives on grids smaller than the stencil, where it
+  differed from the result of applying the operator.
+- 0.16.2: Clear error messages instead of cryptic ones or wrong results for: grids too small
+  for the stencils (`GridSizeError`, a `ValueError` and `IndexError`), an axis beyond the
+  dimensions of the array, operators without a grid, boolean arrays (now differentiated like
+  numbers), invalid accuracy and derivative orders, invalid grid spacings, `store_every=0`,
+  and invalid arguments of the legacy `FinDiff`, which also rejected more than three tuples.
+- 0.16.2: Fix compact operators staying unusable after a failed call (e.g. with an array
+  whose length does not match the coordinates): later calls failed with an `AttributeError`.
+- 0.16.2: Vector operators: `Laplacian(h=np.array([...]))` no longer fails; `Divergence`
+  rejects fields of the wrong shape (the check was ineffective) and, like `Curl`, accepts a
+  list of arrays; keyword arguments such as `periodic=True` are no longer ignored for uniform
+  grids; creating an operator without `h` or `coords` raises a `ValueError`.
+- 0.16.2: Python 3.9 is the oldest supported version. Installing from source on Python 3.8
+  was already impossible, because the build requires `setuptools>=77`.
+- 0.16.2: Documentation: fixed examples that did not run (removed `tol` keyword, `cg` on a
+  non-symmetric system, an iterative solver example that did not converge). The code examples
+  of the documentation are now executed by the test suite.
 
 ## Version 0.15.x
 

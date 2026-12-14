@@ -83,8 +83,10 @@ def FinDiff(*args, **kwargs):
         stacklevel=2,
     )
 
-    if len(args) > 3:
-        raise ValueError("FinDiff accepts not more than 3 positional arguments.")
+    usage = (
+        "FinDiff expects (axis, spacing) or (axis, spacing, count), or several "
+        "such tuples."
+    )
 
     def diff_from_tuple(tpl):
         if len(tpl) == 3:
@@ -93,8 +95,14 @@ def FinDiff(*args, **kwargs):
         elif len(tpl) == 2:
             axis, h = tpl
             return Diff(axis, h, **kwargs)
+        raise ValueError(usage + " Got %r." % (tuple(tpl),))
+
+    if len(args) == 0:
+        raise ValueError(usage)
 
     if isinstance(args[0], (list, tuple)):
+        if not all(isinstance(tpl, (list, tuple)) for tpl in args):
+            raise ValueError(usage)
         diffs = []
         for tpl in args:
             diffs.append(diff_from_tuple(tpl))

@@ -38,7 +38,7 @@ class TestDiff_1D:
     def test_diff_deferred_called_too_early(self):
         u = np.zeros(10)
         fd = Diff(0)
-        with pytest.raises(TypeError, match="Unknown axis type."):
+        with pytest.raises(TypeError, match="No grid has been set"):
             fd(u)
 
     @pytest.mark.default_args

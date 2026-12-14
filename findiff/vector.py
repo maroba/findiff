@@ -32,23 +32,28 @@ class VectorOperator:
         else:
             self.acc = 2
 
-        if (
-            "spac" in kwargs or "h" in kwargs
-        ):  # necessary for backward compatibility 0.5.2 => 0.6
-            if "spac" in kwargs:
-                kw = "spac"
-            else:
-                kw = "h"
-            self.h = kwargs.pop(kw)
-            self.ndims = len(self.h)
-            self.components = [_Diff(k, self.h[k]) for k in range(self.ndims)]
+        # "spac" is necessary for backward compatibility 0.5.2 => 0.6
+        given = [kw for kw in ("spac", "h", "coords") if kwargs.get(kw) is not None]
+        if len(given) != 1:
+            raise ValueError(
+                "Specify exactly one of 'h' (grid spacings of a uniform grid) and "
+                "'coords' (coordinates of a non-uniform grid)."
+            )
+        grid = kwargs.pop(given[0])
+        for kw in ("spac", "h", "coords"):
+            kwargs.pop(kw, None)
+        if not hasattr(grid, "__len__"):
+            raise ValueError(
+                "'%s' must be a list with one entry for each axis, got %r."
+                % (given[0], grid)
+            )
 
-        if "coords" in kwargs:
-            coords = kwargs.pop("coords")
-            self.ndims = self.__get_dimension(coords)
-            self.components = [
-                _Diff(k, coords[k], **kwargs) for k in range(self.ndims)
-            ]
+        if given[0] == "coords":
+            self.ndims = self.__get_dimension(grid)
+        else:
+            self.h = grid
+            self.ndims = len(grid)
+        self.components = [_Diff(k, grid[k], **kwargs) for k in range(self.ndims)]
 
     def __get_dimension(self, coords):
         return len(coords)
@@ -144,12 +149,9 @@ class Divergence(VectorOperator):
                the divergence, which is a scalar function of N variables, so it's array dimension has N axes
 
         """
-        if not is_array(f) and not isinstance(f, list):
-            raise TypeError(
-                "Function to differentiate must be an array or list of arrays"
-            )
+        f = _as_vector_field(f)
 
-        if len(f.shape) != self.ndims + 1 and f.shape[0] != self.ndims:
+        if len(f.shape) != self.ndims + 1 or f.shape[0] != self.ndims:
             raise ValueError(
                 "Divergence can only be applied to vector functions of the same dimension"
             )
@@ -212,10 +214,7 @@ class Curl(VectorOperator):
 
         """
 
-        if not is_array(f) and not isinstance(f, list):
-            raise TypeError(
-                "Function to differentiate must be an array or list of arrays"
-            )
+        f = _as_vector_field(f)
 
         if self.ndims == 2:
             return self._curl_2d(f)
@@ -279,7 +278,8 @@ class Laplacian:
             ndims = len(coords)
             self._parts = [_Diff(k, coords[k]) ** 2 for k in range(ndims)]
         else:
-            h = h or [1.0]
+            if h is None:
+                h = [1.0]
             h = wrap_in_ndarray(h)
             self._parts = [_Diff(k, h[k]) ** 2 for k in range(len(h))]
 
@@ -306,6 +306,21 @@ class Laplacian:
             laplace_f = laplace_f + part(f)
 
         return laplace_f
+
+
+def _as_vector_field(f):
+    """Returns a vector field given as array or as list of arrays as one array."""
+    if isinstance(f, (list, tuple)):
+        if len(f) == 0 or not all(is_array(component) for component in f):
+            raise TypeError(
+                "Function to differentiate must be an array or list of arrays"
+            )
+        return get_namespace(*f).stack(list(f))
+    if not is_array(f):
+        raise TypeError(
+            "Function to differentiate must be an array or list of arrays"
+        )
+    return f
 
 
 def wrap_in_ndarray(value):

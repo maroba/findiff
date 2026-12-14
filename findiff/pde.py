@@ -4,6 +4,9 @@ with Dirichlet, Neumann and Robin Boundary Conditions.
 """
 
 
+import numbers
+import warnings
+
 import numpy as np
 import scipy.sparse as sparse
 from scipy.sparse.linalg import spsolve
@@ -48,7 +51,9 @@ class PDE:
             - ``None`` or ``'direct'``: use ``scipy.sparse.linalg.spsolve``
               (default, backward compatible).
             - ``'cg'``: Conjugate Gradient (requires symmetric positive
-              definite system).
+              definite system). Note that the rows of the boundary
+              conditions usually make the system non-symmetric; a
+              warning is issued then.
             - ``'gmres'``: Generalized Minimal Residual (general systems).
             - ``'bicgstab'``: BiConjugate Gradient Stabilized (general
               non-symmetric systems).
@@ -63,7 +68,8 @@ class PDE:
             Additional keyword arguments passed to the iterative solver.
             Common options include:
 
-            - ``rtol`` (float): Relative convergence tolerance.
+            - ``rtol`` (float): Relative convergence tolerance. The older
+              name ``tol`` is translated for the installed SciPy version.
             - ``maxiter`` (int): Maximum number of iterations.
             - ``x0`` (ndarray): Initial guess for the solution.
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
@@ -85,11 +91,19 @@ class PDE:
             passed with the direct solver.
         """
 
-        shape = self.bcs.shape
+        shape = tuple(self.bcs.shape)
         if getattr(self.bcs, "is_time_dependent", False):
             raise ValueError(
                 "Time-dependent boundary conditions are only supported by "
                 "TimeDependentPDE."
+            )
+        rhs = np.asarray(self.rhs)
+        if rhs.ndim == 0:
+            rhs = np.full(shape, rhs)
+        elif rhs.shape != shape:
+            raise ValueError(
+                f"The right hand side has shape {rhs.shape}, but the grid of "
+                f"the boundary conditions has shape {shape}."
             )
         if self._L is None:
             self._L = self.lhs.matrix(shape)  # expensive operation, so cache it
@@ -97,7 +111,7 @@ class PDE:
         L = sparse.lil_matrix(self._L)
         # Boundary values may require a wider dtype; keep the caller's rhs intact.
         f = np.array(
-            self.rhs, dtype=np.result_type(self.rhs.dtype, self.bcs.rhs.dtype), copy=True
+            rhs, dtype=np.result_type(rhs.dtype, self.bcs.rhs.dtype, float), copy=True
         ).reshape(-1, 1)
 
         nz = list(self.bcs.row_inds())
@@ -120,10 +134,10 @@ class PDE:
 
         # Handle preconditioner shorthand
         preconditioner = solver_options.pop('preconditioner', None)
-        if preconditioner == 'ilu':
-            from scipy.sparse.linalg import spilu, LinearOperator
-            ilu = spilu(sparse.csc_matrix(L))
-            solver_options['M'] = LinearOperator(L.shape, matvec=ilu.solve)
+        if isinstance(preconditioner, str):
+            solver_options['M'] = _make_preconditioner(L, preconditioner)
+            if isinstance(solver, str):
+                _set_initial_guess(solver_options, f_flat)
         elif preconditioner is not None:
             solver_options['M'] = preconditioner
 
@@ -140,18 +154,9 @@ class PDE:
             return x.reshape(shape)
 
         if isinstance(solver, str):
-            solve_func = self._get_iterative_solver(solver)
-            x, info = solve_func(L, f_flat, **solver_options)
-            if info > 0:
-                raise RuntimeError(
-                    f"Solver '{solver}' did not converge within "
-                    f"the maximum number of iterations"
-                )
-            elif info < 0:
-                raise RuntimeError(
-                    f"Solver '{solver}' encountered an illegal input "
-                    f"or breakdown (info={info})"
-                )
+            x = _solve_iteratively(
+                solver, self._get_iterative_solver(solver), L, f_flat, solver_options
+            )
             return x.reshape(shape)
 
         raise ValueError(
@@ -187,6 +192,124 @@ class PDE:
                 f"Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
+
+
+def _make_preconditioner(A, name):
+    """Builds a preconditioner for the sparse matrix A from its name."""
+    if name != 'ilu':
+        raise ValueError(
+            f"Unknown preconditioner '{name}'. Use 'ilu' or pass a "
+            f"scipy.sparse.linalg.LinearOperator."
+        )
+    from scipy.sparse.linalg import LinearOperator, spilu
+
+    # The rows of the boundary conditions have entries of order one, while
+    # the rows of the differential operator scale with a negative power of
+    # the grid spacing. On such a badly scaled matrix the incomplete
+    # factorization is useless on medium-sized grids and breaks down on
+    # finer ones ("Factor is exactly singular"). So scale all rows to unit
+    # maximum first: (D A)^-1 D = A^-1.
+    A = sparse.csr_matrix(A)
+    row_max = np.asarray(abs(A).max(axis=1).todense()).ravel()
+    scale = 1.0 / np.where(row_max > 0, row_max, 1.0)
+    ilu = spilu(sparse.csc_matrix(sparse.diags(scale) @ A))
+    real_factors = A.dtype.kind != "c"
+
+    def apply(v):
+        return _solve_factorized(ilu, scale * v, real_factors)
+
+    dtype = None if real_factors else A.dtype
+    return LinearOperator(A.shape, matvec=apply, dtype=dtype)
+
+
+def _set_initial_guess(options, b):
+    """Starts the iteration from the preconditioned right hand side.
+
+    The right hand side often vanishes except in the rows of the boundary
+    conditions, and these rows are solved exactly in the first iteration.
+    Starting from zero, BiCGSTAB then breaks down, because the residual
+    becomes orthogonal to the initial one.
+    """
+    if "x0" not in options:
+        options["x0"] = options["M"].matvec(b)
+
+
+_MAX_RESTARTS = 5
+_SYMMETRIC_SOLVERS = ("cg", "minres")
+
+
+def _is_hermitian(A, rtol=1.0e-10):
+    A = sparse.csr_matrix(A)
+    asymmetry = abs(A - A.getH())
+    return asymmetry.nnz == 0 or asymmetry.max() <= rtol * abs(A).max()
+
+
+def _solve_iteratively(name, solve_func, A, b, options):
+    """Runs a SciPy Krylov solver and turns its status into exceptions."""
+    if name in _SYMMETRIC_SOLVERS and not _is_hermitian(A):
+        warnings.warn(
+            f"Solver '{name}' requires a symmetric matrix, but the matrix of "
+            f"this problem is not symmetric (the rows of the boundary "
+            f"conditions usually break the symmetry of the operator). The "
+            f"result may be wrong. Use 'gmres' or 'bicgstab' instead.",
+            RuntimeWarning,
+            stacklevel=3,
+        )
+    options = _translate_tolerance(solve_func, options)
+    x0 = options.get("x0")
+    residual = np.linalg.norm(b if x0 is None else b - A @ x0)
+    for _ in range(_MAX_RESTARTS + 1):
+        x, info = solve_func(A, b, **options)
+        if info >= 0:
+            break
+        # A breakdown of the recurrence happens in particular with a very
+        # good preconditioner and is cured by restarting from the current
+        # iterate. Only do so if that iterate is an improvement: after a
+        # divergence the solver must not be trusted any further.
+        with np.errstate(all="ignore"):
+            new_residual = np.linalg.norm(b - A @ x)
+        if not new_residual < residual:
+            break
+        residual = new_residual
+        options = dict(options, x0=x)
+    if info > 0:
+        raise RuntimeError(
+            f"Solver '{name}' did not converge within "
+            f"the maximum number of iterations"
+        )
+    elif info < 0:
+        raise RuntimeError(
+            f"Solver '{name}' encountered an illegal input "
+            f"or breakdown (info={info})"
+        )
+    return x
+
+
+def _solve_factorized(factorization, b, real_factors):
+    """Solves with a SuperLU factorization, also for real factors and complex b."""
+    if real_factors and np.iscomplexobj(b):
+        return factorization.solve(b.real.copy()) + 1j * factorization.solve(b.imag.copy())
+    return factorization.solve(b)
+
+
+def _translate_tolerance(solve_func, options):
+    """Renames the tolerance keyword to the one the SciPy solver understands.
+
+    SciPy 1.12 renamed ``tol`` to ``rtol`` and later removed ``tol``.
+    """
+    import inspect
+
+    if "tol" in options and "rtol" in options:
+        raise ValueError("Pass only one of `rtol` and `tol`.")
+    try:
+        params = inspect.signature(solve_func).parameters
+    except (TypeError, ValueError):
+        return options
+    options = dict(options)
+    for given, wanted in (("tol", "rtol"), ("rtol", "tol")):
+        if given in options and given not in params and wanted in params:
+            options[wanted] = options.pop(given)
+    return options
 
 
 class BoundaryConditions:
@@ -228,9 +351,12 @@ class BoundaryConditions:
 
         """
 
+        if isinstance(shape, numbers.Integral):
+            shape = (shape,)
+        shape = tuple(int(n) for n in shape)
         self.shape = shape
-        siz = np.prod(shape)
-        self.long_indices = np.array(list(range(siz))).reshape(shape)
+        siz = int(np.prod(shape))
+        self.long_indices = np.arange(siz).reshape(shape)
         self.lhs = sparse.lil_matrix((siz, siz))
         self.rhs = sparse.lil_matrix((siz, 1))
         # time-dependent values: list of (flat row indices, callable g(t))
@@ -249,7 +375,10 @@ class BoundaryConditions:
         value:
             The boundary condition to apply.
 
-            - **Dirichlet**: a scalar or array — ``bc[idx] = g``
+            - **Dirichlet**: a scalar or array — ``bc[idx] = g``. An array
+              either has the shape of the selected grid points (or can be
+              broadcast to it), or the shape of the whole grid, in which
+              case the values at the selected points are used.
             - **Neumann**: a 2-tuple ``(diff_op, g)`` — ``bc[idx] = (Diff(0, dx), g)``
             - **Robin**: a 4-tuple ``(alpha, diff_op, beta, g)`` representing
               :math:`\\alpha u + \\beta \\frac{\\partial u}{\\partial n} = g`.
@@ -259,6 +388,9 @@ class BoundaryConditions:
         from findiff.operators import Identity
 
         lng_inds = self.long_indices[key]
+        selection_shape = np.shape(lng_inds)
+        # Always address the grid points by a flat list of row indices. That
+        # works for points, edges, faces and boolean masks alike.
         flat_inds = np.atleast_1d(lng_inds).reshape(-1)
         # a new assignment overrides earlier time-dependent values on these rows
         self._time_dependent = [
@@ -271,28 +403,72 @@ class BoundaryConditions:
             # Robin BC: (alpha, diff_op, beta, rhs_value)
             alpha, diff_op, beta, rhs_value = value
             robin_op = alpha * Identity() + beta * diff_op
-            mat = sparse.lil_matrix(robin_op.matrix(self.shape))
-            self.lhs[lng_inds, :] = mat[lng_inds, :]
+            self._set_lhs_rows(flat_inds, robin_op.matrix(self.shape))
             value = rhs_value
-        elif isinstance(value, tuple):
+        elif isinstance(value, tuple) and len(value) == 2:
             # Neumann BC: (diff_op, rhs_value)
             op, value = value
-            mat = sparse.lil_matrix(op.matrix(self.shape))
-            self.lhs[lng_inds, :] = mat[lng_inds, :]
+            if not hasattr(op, "matrix"):
+                raise TypeError(
+                    "A boundary condition given as a 2-tuple must be "
+                    "(operator, value), got %r as operator." % (op,)
+                )
+            self._set_lhs_rows(flat_inds, op.matrix(self.shape))
+        elif isinstance(value, tuple):
+            raise ValueError(
+                "A boundary condition must be a value (Dirichlet), a 2-tuple "
+                "(operator, value) or a 4-tuple (alpha, operator, beta, value), "
+                "got a tuple of length %d. Pass several boundary values as "
+                "an array." % len(value)
+            )
         else:
             # Dirichlet BC: scalar or array
-            self.lhs[lng_inds, :] = 0
-            self.lhs[lng_inds, lng_inds] = 1
+            self.lhs[flat_inds, :] = 0
+            self.lhs[flat_inds, flat_inds] = 1
 
         if callable(value):
             self._time_dependent.append((flat_inds, value))
-            self.rhs[lng_inds] = 0
-        elif isinstance(value, np.ndarray):
-            value = value.reshape(-1)[lng_inds]
-            for i, v in zip(lng_inds, value):
-                self.rhs[i] = v
+            self.rhs[flat_inds, 0] = 0
         else:
-            self.rhs[lng_inds] = value
+            values = self._values_on_selection(value, selection_shape, flat_inds)
+            if np.iscomplexobj(values) and self.rhs.dtype.kind != "c":
+                self.rhs = self.rhs.astype(complex).tolil()
+            self.rhs[flat_inds, 0] = values
+
+    def _set_lhs_rows(self, flat_inds, matrix):
+        matrix = sparse.csr_matrix(matrix)
+        if matrix.dtype.kind == "c" and self.lhs.dtype.kind != "c":
+            self.lhs = self.lhs.astype(complex).tolil()
+        self.lhs[flat_inds, :] = matrix[flat_inds, :]
+
+    def _values_on_selection(self, value, selection_shape, flat_inds):
+        """Returns one boundary value for each of the selected grid points.
+
+        The value may be a scalar, an array on the whole grid (the selected
+        points are picked from it) or an array that can be broadcast to the
+        shape of the selection.
+        """
+        values = np.asarray(value)
+        if values.dtype.kind not in "biufc":
+            raise TypeError(
+                "Boundary values must be numbers or arrays of numbers, got %r."
+                % (value,)
+            )
+        if values.size == 1:
+            return np.full(len(flat_inds), values.reshape(-1)[0])
+        grid_size = self.long_indices.size
+        if values.shape == self.shape or (
+            values.size == grid_size and len(flat_inds) != grid_size
+        ):
+            return values.reshape(-1)[flat_inds]
+        try:
+            return np.broadcast_to(values, selection_shape).reshape(-1)
+        except ValueError:
+            raise ValueError(
+                f"Boundary values of shape {values.shape} fit neither the "
+                f"selected grid points (shape {tuple(selection_shape)}) nor "
+                f"the grid (shape {self.shape})."
+            ) from None
 
     def row_inds(self):
         nz_rows, nz_cols = self.lhs.nonzero()
@@ -306,14 +482,22 @@ class BoundaryConditions:
     def values_at(self, rows, t):
         """Returns the boundary values for the flat row indices `rows` at time `t`."""
         rows = np.asarray(rows, dtype=int)
-        values = np.asarray(self.rhs.tocsr()[rows].toarray(), dtype=float).ravel()
+        values = np.asarray(self.rhs.tocsr()[rows].toarray()).ravel()
+        values = values.astype(np.result_type(values.dtype, float))
         if not self._time_dependent:
             return values
         position = {row: i for i, row in enumerate(rows)}
         for td_rows, func in self._time_dependent:
-            g = np.asarray(func(t), dtype=float)
+            g = np.asarray(func(t))
+            if g.dtype.kind not in "biufc":
+                raise TypeError(
+                    "Time-dependent boundary values must be numbers or arrays "
+                    f"of numbers, got {g.dtype}."
+                )
+            if np.iscomplexobj(g) and not np.iscomplexobj(values):
+                values = values.astype(complex)
             if g.size == 1:
-                g = np.full(len(td_rows), float(g))
+                g = np.full(len(td_rows), g.reshape(-1)[0])
             elif g.size == len(td_rows):
                 g = g.reshape(-1)
             elif g.shape == tuple(self.shape):

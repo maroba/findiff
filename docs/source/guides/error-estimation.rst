@@ -94,6 +94,11 @@ sums and products:
 
     print("Max estimated error:", result.error.max())
 
+Every derivative in the expression is evaluated at its own accuracy order
+and at the next higher one, so derivatives with different ``acc`` can be
+mixed. Pass ``acc`` to ``estimate_error`` to use one accuracy order for all
+of them.
+
 
 Limitations
 -----------

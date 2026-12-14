@@ -208,7 +208,7 @@ use less memory than the default direct solver:
     import numpy as np
     from findiff import Diff, PDE, BoundaryConditions
 
-    N = 300
+    N = 200
     x = y = np.linspace(0, 1, N)
     dx, dy = x[1] - x[0], y[1] - y[0]
     X, Y = np.meshgrid(x, y, indexing='ij')
@@ -223,7 +223,7 @@ use less memory than the default direct solver:
     bc[:, -1] = 0
 
     pde = PDE(L, f, bc)
-    u = pde.solve(solver='cg', preconditioner='ilu', tol=1e-10)
+    u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10)
 
 
 1D Heat Equation (Time-Dependent)
