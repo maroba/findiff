@@ -118,6 +118,45 @@
   `ErrorEstimate`, `GridSizeError` and the legacy names in the API reference, operator algebra,
   options of the vector operators (`Curl` also works in 2D), complex-valued problems, values
   accepted by `BoundaryConditions`, release process.
+- 0.16.3: `PDE.solve` warns (`RuntimeWarning`) if the linear system is singular or nearly
+  singular, i.e. if the problem has no unique solution, and names the probable cause: boundary
+  points without a boundary condition, or an equation and boundary conditions that only
+  contain derivatives (pure Neumann or periodic problems), which determine the solution only up
+  to a constant. Such problems used to return meaningless numbers without notice.
+- 0.16.3: `TimeDependentPDE.solve` warns (`RuntimeWarning`) if the time step is too large for
+  an explicit method (`forward-euler`, `rk4`, `verlet`) and states the largest stable time
+  step, or that no time step is stable (e.g. forward Euler for advection with central
+  differences). It also warns if the solution is not finite.
+- 0.16.3: `Laplacian` is an operator expression like `Diff`: it can be added to and multiplied
+  with other operators and numbers, has `matrix()`, `stencil()`, `eigs()` and `estimate_error()`
+  and can be used in `PDE` and `TimeDependentPDE`. It passes further keyword arguments such as
+  `periodic=True` on to `Diff`.
+- 0.16.3: New `BoundaryConditions.set_boundary(value)` sets Dirichlet conditions on the whole
+  boundary of the grid in one step.
+- 0.16.3: `PDE.solve` is faster for problems with many boundary points: setting the boundary
+  conditions of a 31x31x31 grid takes 0.06 s instead of 2.2 s, the whole solve about half the
+  time.
+- 0.16.3: **Behavior change:** an accuracy order passed with a call, `d_dx(f, acc=6)`, applies
+  to that call only. It used to change the operator permanently, including every expression
+  that contained it. Use `set_accuracy` to change an operator.
+- 0.16.3: Negative axes count from the last axis like in NumPy, e.g. `Diff(-1, dx)`; they
+  raised a `ValueError` before.
+- 0.16.3: Operators accept lists and tuples of numbers, as do the coordinates of a non-uniform
+  grid. Single precision input (`float32`, `complex64`) gives a single precision result
+  instead of double precision.
+- 0.16.3: Clear errors for invalid arguments of `Diff`: `scheme` that is not a `CompactScheme`
+  (e.g. `scheme="forward"`), an unknown `boundary` (now reported when the operator is created),
+  `periodic` that is not a boolean, an invalid `compact` (also `compact=0`) and a grid that is
+  neither a number nor an array.
+- 0.16.3: Stencils hold plain Python numbers, so they print as `{(-1,): 1.0, (0,): -2.0, ...}`
+  instead of `{(np.int64(-1),): np.float64(1.0), ...}`. Readable `repr` for `Gradient`,
+  `Divergence`, `Curl`, `Laplacian`, `PDE` and `BoundaryConditions`.
+- 0.16.3: Type hints for the public interface; the package is marked as typed (`py.typed`).
+- 0.16.3: `import findiff` is about 40 % faster: SymPy is only imported when symbolic features
+  are used.
+- 0.16.3: Tested on Python 3.9 to 3.15. The deprecation warning of `FinDiff` links to the
+  current documentation.
+
 
 ## Version 0.15.x
 
@@ -195,41 +234,3 @@
 
 - Generation of stencils for given FinDiff object
 - Generation of matrix representation for arbitrary linear differential operator
-- 0.16.3: `PDE.solve` warns (`RuntimeWarning`) if the linear system is singular or nearly
-  singular, i.e. if the problem has no unique solution, and names the probable cause: boundary
-  points without a boundary condition, or an equation and boundary conditions that only
-  contain derivatives (pure Neumann or periodic problems), which determine the solution only up
-  to a constant. Such problems used to return meaningless numbers without notice.
-- 0.16.3: `TimeDependentPDE.solve` warns (`RuntimeWarning`) if the time step is too large for
-  an explicit method (`forward-euler`, `rk4`, `verlet`) and states the largest stable time
-  step, or that no time step is stable (e.g. forward Euler for advection with central
-  differences). It also warns if the solution is not finite.
-- 0.16.3: `Laplacian` is an operator expression like `Diff`: it can be added to and multiplied
-  with other operators and numbers, has `matrix()`, `stencil()`, `eigs()` and `estimate_error()`
-  and can be used in `PDE` and `TimeDependentPDE`. It passes further keyword arguments such as
-  `periodic=True` on to `Diff`.
-- 0.16.3: New `BoundaryConditions.set_boundary(value)` sets Dirichlet conditions on the whole
-  boundary of the grid in one step.
-- 0.16.3: `PDE.solve` is faster for problems with many boundary points: setting the boundary
-  conditions of a 31x31x31 grid takes 0.06 s instead of 2.2 s, the whole solve about half the
-  time.
-- 0.16.3: **Behavior change:** an accuracy order passed with a call, `d_dx(f, acc=6)`, applies
-  to that call only. It used to change the operator permanently, including every expression
-  that contained it. Use `set_accuracy` to change an operator.
-- 0.16.3: Negative axes count from the last axis like in NumPy, e.g. `Diff(-1, dx)`; they
-  raised a `ValueError` before.
-- 0.16.3: Operators accept lists and tuples of numbers, as do the coordinates of a non-uniform
-  grid. Single precision input (`float32`, `complex64`) gives a single precision result
-  instead of double precision.
-- 0.16.3: Clear errors for invalid arguments of `Diff`: `scheme` that is not a `CompactScheme`
-  (e.g. `scheme="forward"`), an unknown `boundary` (now reported when the operator is created),
-  `periodic` that is not a boolean, an invalid `compact` (also `compact=0`) and a grid that is
-  neither a number nor an array.
-- 0.16.3: Stencils hold plain Python numbers, so they print as `{(-1,): 1.0, (0,): -2.0, ...}`
-  instead of `{(np.int64(-1),): np.float64(1.0), ...}`. Readable `repr` for `Gradient`,
-  `Divergence`, `Curl`, `Laplacian`, `PDE` and `BoundaryConditions`.
-- 0.16.3: Type hints for the public interface; the package is marked as typed (`py.typed`).
-- 0.16.3: `import findiff` is about 40 % faster: SymPy is only imported when symbolic features
-  are used.
-- 0.16.3: Tested on Python 3.9 to 3.15. The deprecation warning of `FinDiff` links to the
-  current documentation.
