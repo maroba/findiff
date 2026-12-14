@@ -8,17 +8,14 @@
 [![PyPI downloads](https://img.shields.io/pypi/dm/findiff.svg)](https://pypi.org/project/findiff/)
 [![Downloads](https://static.pepy.tech/personalized-badge/findiff?period=total&units=international_system&left_color=black&right_color=blue&left_text=Downloads)](https://pepy.tech/project/findiff)
 
-**Finite differences for NumPy arrays: derivatives of any order and accuracy in any number of
-dimensions, and a solver for partial differential equations built on them.**
+**Finite difference derivatives for NumPy arrays: any order, any accuracy, any number of
+dimensions.**
 
 <p align="center">
-  <a href="https://maroba.github.io/findiff/gallery.html">
-    <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/double_slit.gif" width="520" alt="A wave passes a double slit and interferes with itself">
-  </a>
+  <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/derivatives.png" width="840" alt="A function on a two-dimensional grid and three of its derivatives">
 </p>
 <p align="center">
-  <em>The wave equation at a double slit, solved with findiff. The code is
-  <a href="#time-dependent-problems">below</a>.</em>
+  <em>A function on a grid and three of its derivatives. Each one is a line of code.</em>
 </p>
 
 ## Quick Start
@@ -31,19 +28,22 @@ pip install --upgrade findiff
 import numpy as np
 from findiff import Diff
 
-x = np.linspace(0, 10, 100)
-dx = x[1] - x[0]
-f = np.sin(x)
+x = y = np.linspace(-3, 3, 200)
+dx = dy = x[1] - x[0]
+X, Y = np.meshgrid(x, y, indexing="ij")
+f = np.sin(2 * X) * np.cos(Y) * np.exp(-(X**2 + Y**2) / 4)
 
-d_dx = Diff(0, dx)                # first derivative along axis 0
-d2_dx2 = Diff(0, dx, acc=6) ** 2  # second derivative, sixth order accurate
+d_dx = Diff(0, dx)  # the derivative along axis 0
+d_dy = Diff(1, dy)  # the derivative along axis 1
 
 df_dx = d_dx(f)
-d2f_dx2 = d2_dx2(f)
+d2f_dxdy = (d_dx * d_dy)(f)
+laplace_f = (d_dx**2 + d_dy**2)(f)
 ```
 
-Operators are objects that you combine the way you write the math. This is
-`2x ∂³/∂x²∂z + 3 sin(y) z² ∂³/∂x∂y²` on a three-dimensional grid:
+`Diff` is a first derivative along one axis. Everything else is built from it with `+`, `*` and
+`**`, the way you write the math, also with coefficients that vary over the grid. This is
+`2x ∂³/∂x²∂z + 3 sin(y) z² ∂³/∂x∂y²` in three dimensions:
 
 ```python
 x = y = z = np.linspace(0, 1, 40)
@@ -55,28 +55,27 @@ L = (
     2 * X * Diff(0, dx) ** 2 * Diff(2, dz)
     + 3 * np.sin(Y) * Z**2 * Diff(0, dx) * Diff(1, dy) ** 2
 )
-result = L(f, acc=4)
+result = L(f, acc=4)  # fourth order accurate
 ```
 
 ## Features
 
-* **Derivatives** of any order along any axis of an array with any number of dimensions, with
-  any even accuracy order, also at the boundary of the grid
+* **Derivatives** of any order along any axis of an array with any number of dimensions
+* **Any even accuracy order**, kept up to the boundary of the grid by one-sided stencils
 * **Grids**: uniform, non-uniform and periodic
 * **Operators**: arbitrary linear combinations of derivatives with constant or variable
   coefficients; gradient, divergence, curl and Laplacian
-* **Partial differential equations**: boundary value problems with Dirichlet, Neumann and Robin
-  conditions, eigenvalue problems, and time-dependent problems (heat, wave and Schrödinger
-  equations) with explicit and implicit time stepping
 * **Compact finite differences** with spectral-like resolution
-* **Building blocks**: sparse matrix representations, raw finite difference coefficients,
+* **Building blocks**: raw finite difference coefficients, sparse matrix representations,
   custom stencils and symbolic schemes
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`
 * Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
+* On top of that, a solver for linear differential equations: boundary value, eigenvalue and
+  time-dependent problems
 
 Is *findiff* the right tool for your problem?
 [When to use findiff](https://maroba.github.io/findiff/comparison.html) compares it with
-`numpy.gradient`, automatic differentiation and other PDE packages.
+`numpy.gradient`, automatic differentiation and other packages.
 
 ## Documentation
 
@@ -134,86 +133,6 @@ grad_f = Gradient(h=[h, h, h])(f)        # shape (3, 40, 40, 40)
 laplace_f = Laplacian(h=[h, h, h])(f)
 curl_grad_f = Curl(h=[h, h, h])(grad_f)  # zero up to rounding errors
 ```
-
-## Partial Differential Equations
-
-### Boundary Value Problems
-
-A plate with a given temperature profile on two edges and no heat flux across the other two,
-that is `∂²u/∂x² + ∂²u/∂y² = 0` with
-
-* `u = 300` at `y = 0` and `u = 300 - 200y` at `x = 1` (Dirichlet conditions)
-* `∂u/∂x = 0` at `x = 0` and `∂u/∂y = 0` at `y = 1` (Neumann conditions)
-
-```python
-from findiff import PDE, BoundaryConditions
-
-x = y = np.linspace(0, 1, 100)
-h = x[1] - x[0]
-X, Y = np.meshgrid(x, y, indexing="ij")
-
-bc = BoundaryConditions(X.shape)
-bc[0, :] = Diff(0, h), 0      # Neumann
-bc[-1, :] = 300 - 200 * Y     # Dirichlet
-bc[:, 0] = 300                # Dirichlet
-bc[1:-1, -1] = Diff(1, h), 0  # Neumann
-
-pde = PDE(Laplacian(h=[h, h]), np.zeros_like(X), bc)
-u = pde.solve()
-```
-
-<p align="center">
-<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/heat.png" alt="Temperature of the plate"/>
-</p>
-
-### Eigenvalue Problems
-
-The energy levels of the quantum harmonic oscillator, `-½ ψ'' + ½ x² ψ = E ψ`:
-
-```python
-from findiff import Identity
-
-x = np.linspace(-8, 8, 300)
-dx = x[1] - x[0]
-
-H = -0.5 * Diff(0, dx) ** 2 + 0.5 * x**2 * Identity()
-
-bc = BoundaryConditions(x.shape)
-bc.set_boundary(0)
-
-energies, states = H.eigsh(x.shape, k=4, which="SM", bc=bc)
-# energies: 0.5, 1.5, 2.5, 3.5 up to the discretization error
-```
-
-### Time-Dependent Problems
-
-The animation at the top of this page is the wave equation `∂²u/∂t² = ∂²u/∂x² + ∂²u/∂y²` in a
-basin. The wall on the left oscillates at two slits and is fixed everywhere else:
-
-```python
-from findiff import TimeDependentPDE
-
-x = np.linspace(0, 3, 241)
-y = np.linspace(-2, 2, 321)
-h = x[1] - x[0]
-
-slits = np.abs(np.abs(y) - 0.3) < 0.04
-omega = 2 * np.pi / 0.2  # wavelength 0.2, wave speed 1
-
-bc = BoundaryConditions((len(x), len(y)))
-bc.set_boundary(0)
-bc[0, slits] = lambda t: np.sin(omega * t)
-
-at_rest = np.zeros((len(x), len(y)))
-t = np.linspace(0, 3, 601)
-pde = TimeDependentPDE(Laplacian(h=[h, h]), at_rest, bc, t, v0=at_rest)
-solution = pde.solve(method="verlet", store_every=20)  # solution.u[k] is a snapshot
-```
-
-Besides `"verlet"` for wave equations there are `"forward-euler"`, `"rk4"`, `"backward-euler"`
-and `"crank-nicolson"` for equations of first order in time, with time-dependent boundary values
-and source terms. The [gallery](https://maroba.github.io/findiff/gallery.html) has the complete
-programs for this animation and for a quantum wave packet tunneling through a barrier.
 
 ## Building Blocks
 
@@ -317,6 +236,49 @@ df_dx = d_dx(jnp.sin(x))              # a JAX array
 
 This applies to `operator(array)`. Matrix representations and the PDE solvers use NumPy and
 SciPy. See the [guide on GPU backends](https://maroba.github.io/findiff/guides/gpu-backends.html).
+
+## Differential Equations
+
+Because every operator has a matrix representation, *findiff* can also solve linear differential
+equations. Here is a plate with a given temperature on two edges and no heat flux across the
+other two, that is `∂²u/∂x² + ∂²u/∂y² = 0` with
+
+* `u = 300` at `y = 0` and `u = 300 - 200y` at `x = 1` (Dirichlet conditions)
+* `∂u/∂x = 0` at `x = 0` and `∂u/∂y = 0` at `y = 1` (Neumann conditions)
+
+```python
+from findiff import PDE, BoundaryConditions
+
+x = y = np.linspace(0, 1, 100)
+h = x[1] - x[0]
+X, Y = np.meshgrid(x, y, indexing="ij")
+
+bc = BoundaryConditions(X.shape)
+bc[0, :] = Diff(0, h), 0      # Neumann
+bc[-1, :] = 300 - 200 * Y     # Dirichlet
+bc[:, 0] = 300                # Dirichlet
+bc[1:-1, -1] = Diff(1, h), 0  # Neumann
+
+pde = PDE(Laplacian(h=[h, h]), np.zeros_like(X), bc)
+u = pde.solve()
+```
+
+<p align="center">
+<img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/assets/heat.png" width="420" alt="Temperature of the plate"/>
+</p>
+
+Eigenvalue problems and time-dependent problems such as heat, wave and Schrödinger equations work
+along the same lines; see the guides on
+[boundary value and eigenvalue problems](https://maroba.github.io/findiff/guides/solving-pdes.html)
+and on [time-dependent problems](https://maroba.github.io/findiff/guides/time-dependent-pdes.html).
+The [gallery](https://maroba.github.io/findiff/gallery.html) has two complete programs with
+animations, one of them this wave behind a double slit:
+
+<p align="center">
+  <a href="https://maroba.github.io/findiff/gallery.html">
+    <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/double_slit.gif" width="360" alt="A wave passes a double slit and interferes with itself">
+  </a>
+</p>
 
 ## Citing
 
