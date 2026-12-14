@@ -197,3 +197,26 @@ def test_citation_file_names_the_current_version():
     version = re.search(r"^version: *(\S+)$", text, flags=re.M).group(1)
     assert version.strip("\"'") == findiff.__version__
     assert re.search(r'^date-released: *"\d{4}-\d{2}-\d{2}"$', text, flags=re.M)
+
+
+def test_readme_figure(tmp_path):
+    import importlib.util
+
+    import numpy as np
+
+    pytest.importorskip("matplotlib").use("Agg")
+    script = DOCS / "scripts" / "make_readme_figure.py"
+    spec = importlib.util.spec_from_file_location("make_readme_figure", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    f, df_dx, d2f_dxdy, laplace_f = (values for _, _, values in module.derivatives())
+    x = np.linspace(-3, 3, 200)
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    envelope = np.exp(-(X**2 + Y**2) / 4)
+    exact = (2 * np.cos(2 * X) - X / 2 * np.sin(2 * X)) * np.cos(Y) * envelope
+    np.testing.assert_allclose(df_dx, exact, atol=2e-3)
+    assert d2f_dxdy.shape == laplace_f.shape == f.shape
+
+    module.make_figure(tmp_path / "derivatives.png")
+    assert (tmp_path / "derivatives.png").stat().st_size > 1000
