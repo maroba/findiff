@@ -29,6 +29,7 @@ __version__ = "0.16.2"
 from .coefs import coefficients
 from .compact import CompactScheme
 from .compatible import Coef, Coefficient, FinDiff, Id
+from .findiff import GridSizeError
 from .interface import Diff
 from .ivp import MOLSolution, TimeDependentPDE
 from .operators import ErrorEstimate, Identity
@@ -44,6 +45,7 @@ __all__ = [
     "Coefficient",
     "ErrorEstimate",
     "FinDiff",
+    "GridSizeError",
     "Id",
     "Diff",
     "Identity",

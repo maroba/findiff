@@ -284,6 +284,30 @@ The second argument defines the derivative operator:
 ``{(2, 0): 1, (0, 2): 1}`` corresponds to
 :math:`\frac{\partial^2}{\partial x_0^2} + \frac{\partial^2}{\partial x_1^2}`.
 
+Pass the grid spacing with ``spacings`` and apply the stencil by calling it.
+Select where to evaluate with exactly one of ``at`` (a single grid point)
+and ``on`` (several points, given as one slice per axis or as a boolean
+mask):
+
+.. code-block:: python
+
+    stencil = Stencil(offsets, {(2, 0): 1, (0, 2): 1}, spacings=x[1] - x[0])
+
+    stencil(f, at=(50, 50))    # value at a single point → 6
+
+    # all interior points
+    lap_f = stencil(f, on=(slice(1, -1), slice(1, -1)))
+
+    # the same with a boolean mask
+    mask = np.zeros(f.shape, dtype=bool)
+    mask[1:-1, 1:-1] = True
+    lap_f = stencil(f, on=mask)
+
+With ``on``, the result has the shape of ``f`` and is zero at the points
+that were not selected. A stencil that reaches outside of the grid raises
+an ``IndexError``. ``stencil.values`` holds the coefficients and
+``stencil.accuracy`` the accuracy order.
+
 
 Legacy API
 ==========

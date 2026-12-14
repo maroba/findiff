@@ -62,7 +62,13 @@ scalar or array directly:
 Boundary slicing uses standard NumPy indexing. The assigned value can be:
 
 - A **scalar** (applied to every point on that boundary)
-- A **1D array** matching the boundary size
+- An **array with the shape of the selected points**, e.g. a 1D array for
+  an edge of a 2D grid or a 2D array for a face of a 3D grid
+  (``bc[0, :, :] = values``)
+- An **array with the shape of the whole grid**, from which the values at
+  the selected points are taken (``bc[:, 0] = Y``)
+
+Values may be complex; the solution is complex then.
 
 
 Neumann Boundary Conditions

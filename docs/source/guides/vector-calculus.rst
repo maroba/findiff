@@ -82,5 +82,38 @@ The curl of a vector field yields another vector field:
     curl_g.shape  # (3, 100, 100, 100)
 
 .. note::
-   The curl is only defined for three dimensions. Defining the operator on
-   some other dimension raises an exception.
+   The curl is defined in two and three dimensions. In 2D it maps a vector
+   field with two components to a scalar field, the z-component of the
+   curl. Any other number of dimensions raises a ``ValueError``.
+
+
+Accuracy Order and Periodic Grids
+---------------------------------
+
+All four operators accept the accuracy order ``acc``:
+
+.. code:: python
+
+    grad = Gradient(h=[dx, dy, dz], acc=4)
+    laplace = Laplacian(h=[dx, dy, dz], acc=4)
+
+``Gradient``, ``Divergence`` and ``Curl`` pass any further keyword argument
+on to the underlying ``Diff`` operators, for example ``periodic=True`` for
+periodic grids:
+
+.. code:: python
+
+    xp = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    hp = xp[1] - xp[0]
+
+    grad = Gradient(h=[hp, hp, hp], periodic=True)
+    div = Divergence(h=[hp, hp, hp], periodic=True, acc=4)
+
+``Laplacian`` only takes ``h`` or ``coords`` and ``acc``. For a periodic
+Laplacian, add up the second derivatives:
+
+.. code:: python
+
+    from findiff import Diff
+
+    laplace = sum(Diff(k, hp, periodic=True)**2 for k in range(3))

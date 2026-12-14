@@ -10,3 +10,24 @@ Differential Operators
 .. autoclass:: findiff.Identity
     :members:
     :undoc-members:
+
+
+Error Estimates
+---------------
+
+.. py:class:: findiff.ErrorEstimate(derivative, error, extrapolated)
+
+    Named tuple returned by :meth:`findiff.Diff.estimate_error`, which is
+    available for every operator expression.
+
+    - **derivative** -- the result at the base accuracy order *p*
+    - **error** -- the estimated pointwise absolute truncation error of that result
+    - **extrapolated** -- the result at accuracy order *p + 2*
+
+    See :doc:`../guides/error-estimation`.
+
+
+Exceptions
+----------
+
+.. autoexception:: findiff.GridSizeError

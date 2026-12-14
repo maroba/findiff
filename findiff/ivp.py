@@ -32,7 +32,7 @@ class MOLSolution:
     ----------
     t : ndarray, shape (nt_stored,)
         Time points at which the solution is stored.
-    u : ndarray, shape (nt_stored, *spatial_shape)
+    u : ndarray, shape (nt_stored, \\*spatial_shape)
         Solution snapshots.  ``u[i]`` is the solution at time ``t[i]``.
     v : ndarray or None
         Snapshots of the time derivative :math:`u_t` for problems of second
@@ -684,7 +684,7 @@ class TimeDependentPDE:
         callback : callable or None
             Called as ``callback(step, t_i, u_i)`` after each time step.
             Return ``False`` to stop early.
-        **solver_options
+        \\*\\*solver_options
             Passed to the linear solver (``rtol``, ``maxiter``,
             ``preconditioner``, etc.).
 

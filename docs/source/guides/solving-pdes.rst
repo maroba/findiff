@@ -1,6 +1,6 @@
-==============================
+======================================
 Solving Partial Differential Equations
-==============================
+======================================
 
 *findiff* can solve linear partial differential equations with Dirichlet,
 Neumann or Robin boundary conditions using sparse matrix representations.

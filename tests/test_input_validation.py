@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from findiff import Diff, FinDiff, coefficients
-from findiff.findiff import GridSizeError
+from findiff import GridSizeError
 
 
 def minimal_points(order, acc):

@@ -79,7 +79,12 @@ def _as_shape(shape):
 
 
 class GridSizeError(ValueError, IndexError):
-    """The grid does not fit to the finite difference scheme."""
+    """The grid does not fit to the finite difference scheme.
+
+    Raised when an array or grid has fewer points along an axis than the
+    stencils of the requested derivative and accuracy order need. It is a
+    ``ValueError`` as well as an ``IndexError``.
+    """
 
 
 class _FinDiffBase:

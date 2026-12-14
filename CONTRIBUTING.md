@@ -29,6 +29,14 @@
 * Ask any question about how to use *findiff* in
   the [discussion forum](https://github.com/maroba/findiff/discussions).
 
+#### **Releasing a new version** (maintainers)
+
+* Set `__version__` in `findiff/__init__.py` and make sure `CHANGES.md` is up to date.
+
+* Once the checks on `master` are green, publish a GitHub release with a new tag `vX.Y.Z` (or push that tag).
+  The tag starts the `Release` workflow, which builds the package and uploads it to PyPI. It refuses to run if
+  the tag does not match `__version__`.
+
 Thanks! :heart: :heart: :heart:
 
 The *findiff* Team

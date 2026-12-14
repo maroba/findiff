@@ -291,6 +291,39 @@ stable for both diffusion and waves.
 operator and emits a ``RuntimeWarning`` if the problem would be unstable.
 
 
+Complex-Valued Problems
+-----------------------
+
+Initial conditions, velocities, sources, boundary values and operator
+coefficients may be complex. An example is the free Schroedinger equation
+:math:`i\,u_t = -\tfrac{1}{2} u_{xx}`, i.e. :math:`u_t = \tfrac{i}{2} u_{xx}`,
+for a moving wave packet:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import Diff, TimeDependentPDE, BoundaryConditions
+
+    nx = 201
+    x = np.linspace(-10, 10, nx)
+    dx = x[1] - x[0]
+
+    L = 0.5j * Diff(0, dx)**2
+    u0 = np.exp(-x**2) * np.exp(2j * x)
+
+    bc = BoundaryConditions((nx,))
+    bc[0] = 0
+    bc[-1] = 0
+
+    t = np.linspace(0, 1, 401)
+    u = TimeDependentPDE(L, u0, bc, t).solve(method='crank-nicolson')
+
+    # Crank-Nicolson conserves the norm of the wave function
+    print(np.sum(np.abs(u0)**2) * dx, np.sum(np.abs(u)**2) * dx)
+
+The solution is complex whenever one of the inputs is.
+
+
 Using Iterative Solvers
 -------------------------
 

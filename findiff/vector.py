@@ -13,19 +13,10 @@ class VectorOperator:
     """
 
     def __init__(self, **kwargs):
-        """Constructor for the VectorOperator base class.
-
-        kwargs:
-        -------
-
-        h       list with the grid spacings of an N-dimensional uniform grid
-
-        coords  list of 1D arrays with the coordinate values along the N axes.
-                This is used for non-uniform grids.
-
-        Either specify "h" or "coords", not both.
-
-        """
+        # Keyword arguments: "h" (list with the grid spacings of a uniform
+        # grid) or "coords" (list of 1D coordinate arrays of a non-uniform
+        # grid), "acc" and anything Diff accepts. They are documented in the
+        # child classes.
 
         if "acc" in kwargs:
             self.acc = kwargs.pop("acc")
@@ -76,6 +67,9 @@ class Gradient(VectorOperator):
 
              *acc*
                      accuracy order, must be positive integer, default is 2
+
+             *further keyword arguments*
+                     are passed on to :class:`~findiff.Diff` for each axis, e.g. ``periodic=True``
     """
 
     def __init__(self, **kwargs):
@@ -130,6 +124,9 @@ class Divergence(VectorOperator):
 
          *acc*
                  accuracy order, must be positive integer, default is 2
+
+         *further keyword arguments*
+                 are passed on to :class:`~findiff.Diff` for each axis, e.g. ``periodic=True``
 
     """
 
@@ -186,6 +183,9 @@ class Curl(VectorOperator):
 
      *acc*
              accuracy order, must be positive integer, default is 2
+
+     *further keyword arguments*
+             are passed on to :class:`~findiff.Diff` for each axis, e.g. ``periodic=True``
 
 
     """

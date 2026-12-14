@@ -112,6 +112,12 @@
 - 0.16.2: Documentation: fixed examples that did not run (removed `tol` keyword, `cg` on a
   non-symmetric system, an iterative solver example that did not converge). The code examples
   of the documentation are now executed by the test suite.
+- 0.16.3: `GridSizeError` can be imported from `findiff`.
+- 0.16.3: The images of the README use absolute URLs, so that they are shown on PyPI.
+- 0.16.3: Documentation: `Stencil` (docstrings, API reference, applying it with `at` and `on`),
+  `ErrorEstimate`, `GridSizeError` and the legacy names in the API reference, operator algebra,
+  options of the vector operators (`Curl` also works in 2D), complex-valued problems, values
+  accepted by `BoundaryConditions`, release process.
 
 ## Version 0.15.x
 

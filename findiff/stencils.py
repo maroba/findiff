@@ -140,6 +140,40 @@ class StencilSet:
 
 
 class Stencil:
+    r"""A finite difference stencil on user-defined grid points.
+
+    The stencil approximates a linear combination of partial derivatives
+    using the grid points at the given offsets around a point. The
+    coefficients are determined from the Taylor expansion, so any set of
+    offsets can be used as long as it can represent the derivatives.
+
+    :param offsets: list of ints (1D) or list of tuples of ints
+        The positions of the stencil points relative to the point of
+        evaluation, in units of the grid spacing, e.g. ``[-1, 0, 1]`` or
+        ``[(0, 0), (1, 0), (-1, 0), (0, 1), (0, -1)]``.
+
+    :param partials: dict
+        The derivative to approximate. Each key is a tuple with the
+        derivative order along each axis, each value is the weight of that
+        term. ``{(2, 0): 1, (0, 2): 1}`` is the 2D Laplacian
+        :math:`\partial_x^2 + \partial_y^2`, and ``{(1, 1): 2}`` is
+        :math:`2\,\partial_x \partial_y`.
+
+    :param spacings: float or list of floats
+        The grid spacing, either one value for all axes or one value per
+        axis. Default is 1.
+
+    **Example**:
+
+    >>> stencil = Stencil([-1, 0, 1], {(2,): 1}, spacings=0.1)
+    >>> stencil.values      # doctest: +SKIP
+    {(-1,): 100.0, (0,): -200.0, (1,): 100.0}
+    >>> stencil.accuracy
+    2
+
+    Apply the stencil by calling it with the array and exactly one of the
+    parameters *at* and *on*, see :meth:`__call__`.
+    """
 
     def __init__(self, offsets, partials, spacings=None):
 
@@ -162,6 +196,29 @@ class Stencil:
         self.sol, self.sol_as_dict = self._make_stencil()
 
     def __call__(self, f, at=None, on=None):
+        """Applies the stencil to an array.
+
+        Exactly one of *at* and *on* must be given.
+
+        :param f: ``numpy.ndarray``
+            The array to apply the stencil to.
+
+        :param at: int or tuple of ints
+            Index of a single grid point. The result is the value at that
+            point.
+
+        :param on: slice, tuple of slices or boolean ``numpy.ndarray``
+            Several grid points at once: either one slice per axis (without
+            step), e.g. ``(slice(1, -1), slice(1, -1))`` for the interior of
+            a 2D grid, or a boolean mask with the shape of *f*. The result
+            is an array with the shape of *f* that holds the values at the
+            selected points and zeros elsewhere.
+
+        :return: a number (for *at*) or a ``numpy.ndarray`` (for *on*).
+
+        :raises IndexError: if the stencil reaches outside of the grid at
+            one of the selected points.
+        """
         if (at is None) == (on is None):
             raise ValueError("Specify exactly one of the parameters *at* and *on*.")
         if at is not None:
@@ -267,10 +324,12 @@ class Stencil:
 
     @property
     def values(self):
+        """The coefficients of the stencil as a dict ``{offset: coefficient}``."""
         return self.sol_as_dict
 
     @property
     def accuracy(self):
+        """The accuracy order of the stencil."""
         return self._calc_accuracy()
 
     def _calc_accuracy(self):

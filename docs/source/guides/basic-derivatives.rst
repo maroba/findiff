@@ -1,6 +1,6 @@
-================
+=================
 Basic Derivatives
-================
+=================
 
 *findiff* works in any number of dimensions. Here we demonstrate the basics
 with 1D and 3D examples on uniform (equidistant) grids.
@@ -116,3 +116,47 @@ General Linear Differential Operators
     linear_op = X * Diff(0, dx) + Y**2 * Diff(1, dy)
 
     result = linear_op(f)
+
+Operators can also be negated, divided by numbers or arrays, and raised to
+non-negative integer powers:
+
+.. code:: python
+
+    d_dx = Diff(0, dx)
+    d_dy = Diff(1, dy)
+
+    minus_d_dx = -d_dx                     # negation
+    half_d_dx = d_dx / 2                   # division by a number ...
+    scaled = (d_dx + d_dy) / (1 + X**2)    # ... or by an array
+    identity = d_dx ** 0                   # the identity operator
+
+A power of a single ``Diff`` is one higher derivative: ``Diff(0, dx)**2``
+uses the stencils of the second derivative, and so does the product
+``Diff(0, dx) * Diff(0, dx)`` of operators with the same settings. A power
+of a sum applies the whole operator repeatedly instead, so
+``(d_dx + d_dy)**2`` evaluates ``d_dx + d_dy`` twice. This is a valid
+approximation, but less accurate than the expanded form, in particular
+near the boundary:
+
+.. code:: python
+
+    # preferred over (d_dx + d_dy)**2
+    op = d_dx**2 + 2 * d_dx * d_dy + d_dy**2
+
+
+Grids That Are Too Small
+------------------------
+
+The stencils need a minimum number of grid points along the axis of the
+derivative, which grows with the order of the derivative and the accuracy
+order. If an array is too small, a ``GridSizeError`` is raised. It is a
+``ValueError`` as well as an ``IndexError``:
+
+.. code:: python
+
+    from findiff import GridSizeError
+
+    try:
+        Diff(0, 0.1, acc=6)(np.arange(4.0))
+    except GridSizeError as err:
+        print(err)

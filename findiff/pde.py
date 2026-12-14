@@ -64,7 +64,7 @@ class PDE:
               2-tuple the second element is treated as a convergence flag
               (0 = success).
 
-        **solver_options
+        \\*\\*solver_options
             Additional keyword arguments passed to the iterative solver.
             Common options include:
 
