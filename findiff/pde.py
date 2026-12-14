@@ -454,9 +454,11 @@ def _translate_tolerance(solve_func, options):
     except (TypeError, ValueError):
         return options
     options = dict(options)
-    for given, wanted in (("tol", "rtol"), ("rtol", "tol")):
-        if given in options and given not in params and wanted in params:
-            options[wanted] = options.pop(given)
+    if "tol" in options and "rtol" in params:
+        # also where SciPy still accepts ``tol`` but warns about it
+        options["rtol"] = options.pop("tol")
+    elif "rtol" in options and "rtol" not in params and "tol" in params:
+        options["tol"] = options.pop("rtol")
     return options
 
 

@@ -440,7 +440,9 @@ class TestToleranceKeyword:
         assert _translate_tolerance(new_style, {"rtol": 1e-3}) == {"rtol": 1e-3}
         assert _translate_tolerance(old_style, {"rtol": 1e-3}) == {"tol": 1e-3}
         assert _translate_tolerance(old_style, {"tol": 1e-3}) == {"tol": 1e-3}
-        assert _translate_tolerance(both, {"tol": 1e-3}) == {"tol": 1e-3}
+        # SciPy 1.12 and 1.13 accept both, but warn about the old name
+        assert _translate_tolerance(both, {"tol": 1e-3}) == {"rtol": 1e-3}
+        assert _translate_tolerance(both, {"rtol": 1e-3}) == {"rtol": 1e-3}
         assert _translate_tolerance(new_style, {"maxiter": 5}) == {"maxiter": 5}
         for solver in (new_style, old_style, both):
             with pytest.raises(ValueError, match="only one of"):
