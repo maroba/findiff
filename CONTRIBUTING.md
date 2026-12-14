@@ -42,7 +42,8 @@
 
 #### **Releasing a new version** (maintainers)
 
-* Set `__version__` in `findiff/__init__.py` and make sure `CHANGES.md` is up to date.
+* Set `__version__` in `findiff/__init__.py`, set `version` and `date-released` in `CITATION.cff` and make sure
+  `CHANGES.md` is up to date.
 
 * Once the checks on `master` are green, publish a GitHub release with a new tag `vX.Y.Z` (or push that tag).
   The tag starts the `Release` workflow, which builds the package, runs the tests against the built wheel and

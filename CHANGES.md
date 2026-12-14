@@ -160,6 +160,16 @@
   SciPy 1.5.4 and SymPy 1.6, the oldest releases for Python 3.9.
 - 0.16.4: Iterative solvers: the tolerance keyword `tol` no longer causes a
   `DeprecationWarning` with SciPy 1.12 and 1.13, which accept it next to `rtol`.
+- 0.16.4: `coefficients(..., symbolic=True)` reports the correct accuracy order for
+  one-sided and irregular stencils again. Since version 0.13 it was too low, for example 1 instead
+  of 4 for the forward scheme of `coefficients(deriv=2, acc=4, symbolic=True)`. The
+  coefficients themselves were correct.
+- 0.16.4: Documentation: a gallery with two animated examples (waves at a double slit,
+  quantum tunneling), a page "When to Use findiff" that compares *findiff* with
+  `numpy.gradient`, automatic differentiation and other PDE packages, and a shorter README
+  whose examples are complete programs. The heat conduction example of the cookbook sets
+  the Neumann condition at `x = 0` on the first row of the grid, not on the second.
+- 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x
 

@@ -480,6 +480,7 @@ class CoefficientCalculator:
 
 class Solver:
     atol = 1.0e-6
+    exact = False  # whether the coefficients are exact numbers and not floats
 
     def __init__(self, wrapper=None):
         self.wrapper = wrapper or NumericMatrixWrapper()
@@ -513,14 +514,14 @@ class Solver:
             # high-order schemes have genuinely small but non-zero error terms.
             b = 0
             scale = 0
-            fac = 1 / math.factorial(n_plus_s)
+            fac = self._inverse_factorial(n_plus_s)
             for o, coef in zip(offsets, coefs):
                 term = coef * o**n_plus_s * fac
                 b += term
                 scale += abs(term)
 
             s = n_plus_s - deriv
-            fac = 1 / math.factorial(s)
+            fac = self._inverse_factorial(s)
             for o, alpha in alphas.items():
                 term = alpha * fac * o**s
                 b -= term
@@ -534,6 +535,13 @@ class Solver:
                 raise Exception("Cannot compute accuracy.")
 
         return round(n_plus_s - deriv)
+
+    def _inverse_factorial(self, n):
+        if self.exact:
+            # a float would turn the exact coefficients into floats, whose
+            # rounding errors look like a truncation error
+            return _sympy().Rational(1, math.factorial(n))
+        return 1 / math.factorial(n)
 
 
 def _solve_exactly(deriv, offsets, alphas):
@@ -584,6 +592,7 @@ def _to_fraction(value):
 
 class SymbolicSolver(Solver):
     atol = 0
+    exact = True
 
     def __init__(self):
         super().__init__(SymbolicMatrixWrapper())
@@ -609,6 +618,7 @@ class AnalyticSolver(Solver):
 class SymbolicAnalyticSolver(AnalyticSolver):
     symbolic = True
     atol = 0
+    exact = True
 
 
 class SymbolicMatrixWrapper:
