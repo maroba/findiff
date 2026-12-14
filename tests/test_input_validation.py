@@ -139,7 +139,7 @@ class TestArraysThatDoNotFitTheOperator:
 
     def test_not_an_array(self):
         with pytest.raises(ValueError, match="can only be applied to arrays"):
-            Diff(0, 0.1)([1.0, 2.0, 3.0])
+            Diff(0, 0.1)(3.0)
 
     def test_boolean_and_integer_arrays_are_treated_as_numbers(self):
         d = Diff(0, 1.0)

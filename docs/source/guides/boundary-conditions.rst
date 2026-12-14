@@ -70,6 +70,25 @@ Boundary slicing uses standard NumPy indexing. The assigned value can be:
 
 Values may be complex; the solution is complex then.
 
+To set Dirichlet conditions on the whole boundary of the grid in one step,
+use ``set_boundary``:
+
+.. code:: python
+
+    bc = BoundaryConditions((50, 50))
+    bc.set_boundary(0)          # u = 0 on all four edges
+    bc.set_boundary(X + Y)      # values taken from an array on the whole grid
+
+Conditions set afterwards replace it where they overlap, so a problem with
+one Neumann edge can be set up as ``bc.set_boundary(0)`` followed by
+``bc[-1, :] = Diff(0, dx), 0``.
+
+``print(bc)`` shows how many grid points have a condition:
+
+.. code:: text
+
+    BoundaryConditions(shape=(50, 50)): conditions on 196 of 2500 grid points
+
 
 Neumann Boundary Conditions
 -----------------------------
@@ -168,6 +187,9 @@ Summary of Syntax
    * - Dirichlet
      - ``bc[slice] = value``
      - ``bc[0] = 0``
+   * - Dirichlet on the whole boundary
+     - ``bc.set_boundary(value)``
+     - ``bc.set_boundary(0)``
    * - Neumann
      - ``bc[slice] = (Diff(...), value)``
      - ``bc[-1] = Diff(0, dx), 0``

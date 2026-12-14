@@ -10,6 +10,10 @@ to calculate the finite difference coefficients for a given derivative
 order and given accuracy order to given offsets.
 """
 
+from __future__ import annotations
+
+from typing import Sequence
+
 import math
 import numbers
 from fractions import Fraction
@@ -17,11 +21,23 @@ from functools import lru_cache
 from itertools import combinations
 
 import numpy as np
-import sympy
-from sympy import Matrix, Rational
 
 
-def coefficients(deriv, acc=None, offsets=None, symbolic=False, analytic_inv=False):
+def _sympy():
+    """Imports sympy on first use.
+
+    Only the symbolic features need it, and importing it takes a noticeable
+    part of the time to import findiff.
+    """
+    import sympy
+
+    return sympy
+
+
+
+def coefficients(deriv: int, acc: int | None = None,
+                 offsets: Sequence[int] | None = None, symbolic: bool = False,
+                 analytic_inv: bool = False) -> dict:
     """
     Calculates the finite difference coefficients for given derivative order and accuracy order.
 
@@ -332,7 +348,7 @@ def _build_rhs(
     """The right hand side of the equation system matrix"""
 
     if symbolic:
-        frac = lambda num, denom: sympy.Rational(num, denom)  # noqa: E731
+        frac = lambda num, denom: _sympy().Rational(num, denom)  # noqa: E731
     else:
         frac = lambda num, denom: num / denom  # noqa: E731
 
@@ -343,7 +359,7 @@ def _build_rhs(
         )
 
     if symbolic:
-        return sympy.Matrix(b)
+        return _sympy().Matrix(b)
     else:
         return np.array(b, dtype="float")
 
@@ -381,9 +397,9 @@ class InverseVandermondeColumn:
         self.symbolic = symbolic
         if symbolic:
             self.take = lambda arr, ids: [arr[idx] for idx in ids]  # noqa: E731
-            self.prod = sympy.prod
+            self.prod = _sympy().prod
             self.minus = lambda x, arr: [x - val for val in arr]  # noqa: E731
-            self.frac = lambda num, denom: sympy.Rational(num, denom)  # noqa: E731
+            self.frac = lambda num, denom: _sympy().Rational(num, denom)  # noqa: E731
         else:
             self.take = lambda arr, ids: arr[ids]  # noqa: E731
             self.prod = np.prod
@@ -573,7 +589,7 @@ class SymbolicSolver(Solver):
         super().__init__(SymbolicMatrixWrapper())
 
     def solve(self, deriv, offsets, alphas):
-        sol = sympy.linsolve(
+        sol = _sympy().linsolve(
             (self.lhs(deriv, offsets), self.rhs(deriv, offsets, alphas))
         )
         sol = list(tuple(sol)[0])
@@ -597,10 +613,10 @@ class SymbolicAnalyticSolver(AnalyticSolver):
 
 class SymbolicMatrixWrapper:
     def __call__(self, arr):
-        return Matrix(arr)
+        return _sympy().Matrix(arr)
 
     def frac(self, num, denom):
-        return Rational(num, denom)
+        return _sympy().Rational(num, denom)
 
 
 class NumericMatrixWrapper:

@@ -35,7 +35,6 @@ from .ivp import MOLSolution, TimeDependentPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
 from .stencils import Stencil, StencilSet
-from .symbolic import SymbolicDiff, SymbolicMesh
 from .vector import Curl, Divergence, Gradient, Laplacian
 
 __all__ = [
@@ -62,3 +61,22 @@ __all__ = [
     "Gradient",
     "Laplacian",
 ]
+
+
+# The symbolic classes need sympy, whose import takes a noticeable part of
+# the time to import findiff. They are loaded on first access.
+_LAZY = {"SymbolicDiff": "symbolic", "SymbolicMesh": "symbolic"}
+
+
+def __getattr__(name):
+    if name in _LAZY:
+        import importlib
+
+        value = getattr(importlib.import_module("." + _LAZY[name], __name__), name)
+        globals()[name] = value
+        return value
+    raise AttributeError("module %r has no attribute %r" % (__name__, name))
+
+
+def __dir__():
+    return sorted(set(globals()) | set(__all__))

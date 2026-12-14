@@ -19,7 +19,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        python-version: [ '3.11', '3.12', '3.13' ]
+        python-version: [ '3.11', '3.12', '3.13', '3.14', '3.15' ]
         os: [ ubuntu-latest, windows-latest, macos-latest ]
 
     steps:
@@ -43,17 +43,24 @@ jobs:
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
 
-  # The oldest supported Python. pip resolves the newest NumPy and SciPy
-  # that still support it, which are old releases. Python 3.9 is not
+  # The oldest supported Pythons. pip resolves the newest NumPy and SciPy
+  # that still support them, which are old releases. Python 3.9 is not
   # available for newer runner images than Ubuntu 24.04.
-  oldest-supported:
-    runs-on: ubuntu-24.04
+  older-pythons:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - python-version: '3.9'
+            os: ubuntu-24.04
+          - python-version: '3.10'
+            os: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Set up Python 3.9
+      - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v7
         with:
-          python-version: '3.9'
+          python-version: ${{ matrix.python-version }}
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip

@@ -55,6 +55,19 @@ For non-uniform grids, pass coordinate arrays instead:
     laplace = Laplacian(coords=[x, y, z])
     laplace_f = laplace(f)
 
+A ``Laplacian`` is a differential operator like the sum of second derivatives
+it stands for. It can be combined with other operators, converted to a matrix
+and used as the left-hand side of a PDE:
+
+.. code:: python
+
+    from findiff import Diff, Identity
+
+    helmholtz = Laplacian(h=[dx, dy, dz]) + 4 * Identity()
+    helmholtz_f = helmholtz(f)
+
+    Laplacian(h=[0.1, 0.1]).matrix((10, 10))    # sparse matrix
+
 
 Divergence
 ----------
@@ -97,9 +110,8 @@ All four operators accept the accuracy order ``acc``:
     grad = Gradient(h=[dx, dy, dz], acc=4)
     laplace = Laplacian(h=[dx, dy, dz], acc=4)
 
-``Gradient``, ``Divergence`` and ``Curl`` pass any further keyword argument
-on to the underlying ``Diff`` operators, for example ``periodic=True`` for
-periodic grids:
+All four operators pass any further keyword argument on to the underlying
+``Diff`` operators, for example ``periodic=True`` for periodic grids:
 
 .. code:: python
 
@@ -108,12 +120,4 @@ periodic grids:
 
     grad = Gradient(h=[hp, hp, hp], periodic=True)
     div = Divergence(h=[hp, hp, hp], periodic=True, acc=4)
-
-``Laplacian`` only takes ``h`` or ``coords`` and ``acc``. For a periodic
-Laplacian, add up the second derivatives:
-
-.. code:: python
-
-    from findiff import Diff
-
-    laplace = sum(Diff(k, hp, periodic=True)**2 for k in range(3))
+    laplace = Laplacian(h=[hp, hp, hp], periodic=True)

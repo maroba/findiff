@@ -58,8 +58,8 @@ class TestDiff_1D:
     @pytest.mark.invalid_args
     def test_diff_invalid_args(self):
 
-        with pytest.raises(ValueError, match="Dimension must be >= 0"):
-            Diff(-1, 1)
+        with pytest.raises(ValueError, match="Dimension must be an integer"):
+            Diff(0.5, 1)
 
         with pytest.raises(ValueError, match="Spacing must be > 0."):
             Diff(0, -1)

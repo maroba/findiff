@@ -1,9 +1,16 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Sequence, Union
+
 import math
 from itertools import product
 
 import numpy as np
 
 from .utils import to_index_tuple, to_long_index
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 
 class StencilSet:
@@ -43,7 +50,7 @@ class StencilSet:
     def __repr__(self):
         return str(self.data)
 
-    def apply(self, u, idx0):
+    def apply(self, u: ArrayLike, idx0: Union[int, Sequence[int]]) -> Any:
         """ Applies the stencil to a point in an equidistant grid.
 
         :param u: ndarray
@@ -81,7 +88,7 @@ class StencilSet:
         row = self._matrix[to_long_index(tuple(index), self.shape), :]
         return (row @ np.asarray(u).reshape(-1))[0]
 
-    def apply_all(self, u):
+    def apply_all(self, u: ArrayLike) -> np.ndarray:
         """ Applies the stencil to all grid points.
 
         :param u: ndarray
@@ -119,7 +126,10 @@ class StencilSet:
             for long_offset_ind in long_col_inds:
                 offset_ind_tuple = np.array(to_index_tuple(long_offset_ind, self.shape), dtype=int)
                 offset_ind_tuple -= np.array(index_tuple_for_char_pt, dtype=int)
-                char_point_stencil[tuple(offset_ind_tuple)] = row[0, long_offset_ind]
+                # plain Python numbers print without NumPy type names
+                char_point_stencil[tuple(offset_ind_tuple.tolist())] = row[
+                    0, long_offset_ind
+                ].item()
 
     def _typical_index_tuple_for_char_point(self, pt):
         index_tuple_for_char_pt = []
@@ -175,7 +185,8 @@ class Stencil:
     parameters *at* and *on*, see :meth:`__call__`.
     """
 
-    def __init__(self, offsets, partials, spacings=None):
+    def __init__(self, offsets: Sequence, partials: dict,
+                 spacings: Union[float, Sequence[float], None] = None) -> None:
 
         self.partials = partials
         self.max_order = 100
@@ -195,7 +206,7 @@ class Stencil:
         self.ndims = ndims
         self.sol, self.sol_as_dict = self._make_stencil()
 
-    def __call__(self, f, at=None, on=None):
+    def __call__(self, f: np.ndarray, at: Any = None, on: Any = None) -> Any:
         """Applies the stencil to an array.
 
         Exactly one of *at* and *on* must be given.
@@ -323,12 +334,12 @@ class Stencil:
         return slice(start, stop)
 
     @property
-    def values(self):
+    def values(self) -> dict:
         """The coefficients of the stencil as a dict ``{offset: coefficient}``."""
         return self.sol_as_dict
 
     @property
-    def accuracy(self):
+    def accuracy(self) -> int:
         """The accuracy order of the stencil."""
         return self._calc_accuracy()
 
@@ -360,7 +371,12 @@ class Stencil:
 
         sol = np.linalg.solve(sys_matrix, rhs)
         assert len(sol) == len(self.offsets)
-        return sol, {off: coef for off, coef in zip(self.offsets, sol) if coef != 0}
+        # plain Python numbers print without NumPy type names
+        return sol, {
+            tuple(int(o) for o in off): coef.item()
+            for off, coef in zip(self.offsets, sol)
+            if coef != 0
+        }
 
     def _system_matrix(self):
         rows = []

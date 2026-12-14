@@ -1,10 +1,18 @@
 """A module for the common differential operators of vector calculus"""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any, Sequence
+
 import numpy as np
 
 from .backend import get_namespace, is_array
 from .compatible import FinDiff
 from .interface import Diff as _Diff
+from .operators import Expression
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
 
 
 class VectorOperator:
@@ -12,7 +20,7 @@ class VectorOperator:
     Shall not be instantiated directly, but through the child classes.
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         # Keyword arguments: "h" (list with the grid spacings of a uniform
         # grid) or "coords" (list of 1D coordinate arrays of a non-uniform
         # grid), "acc" and anything Diff accepts. They are documented in the
@@ -49,6 +57,12 @@ class VectorOperator:
     def __get_dimension(self, coords):
         return len(coords)
 
+    def __repr__(self):
+        return "%s(%s)" % (
+            type(self).__name__,
+            ", ".join(str(component) for component in self.components),
+        )
+
 
 class Gradient(VectorOperator):
     r"""
@@ -72,10 +86,10 @@ class Gradient(VectorOperator):
                      are passed on to :class:`~findiff.Diff` for each axis, e.g. ``periodic=True``
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
 
-    def __call__(self, f):
+    def __call__(self, f: ArrayLike) -> np.ndarray:
         """
         Applies the N-dimensional gradient to the array f.
 
@@ -130,10 +144,10 @@ class Divergence(VectorOperator):
 
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
 
-    def __call__(self, f):
+    def __call__(self, f: ArrayLike) -> np.ndarray:
         """
         Applies the divergence to the array f.
 
@@ -190,7 +204,7 @@ class Curl(VectorOperator):
 
     """
 
-    def __init__(self, **kwargs):
+    def __init__(self, **kwargs: Any) -> None:
         super().__init__(**kwargs)
 
         if self.ndims not in (2, 3):
@@ -198,7 +212,7 @@ class Curl(VectorOperator):
                 f"Curl operation is only defined in 2 or 3 dimensions. {self.ndims} were given."
             )
 
-    def __call__(self, f):
+    def __call__(self, f: ArrayLike) -> np.ndarray:
         """
         Applies the curl to the array f.
 
@@ -255,7 +269,7 @@ class Curl(VectorOperator):
         return xp.stack([comp0, comp1, comp2])
 
 
-class Laplacian:
+class Laplacian(Expression):
     r"""
     The N-dimensional Laplace operator.
 
@@ -266,27 +280,38 @@ class Laplacian:
     :param h: list of grid spacings for a uniform grid
     :param coords: list of 1D coordinate arrays for a non-uniform grid
     :param acc: accuracy order, must be positive integer, default is 2
+    :param kwargs: further keyword arguments, e.g. ``periodic=True``, are
+        passed on to :class:`~findiff.Diff` for each axis
 
     Exactly one of *h* and *coords* must be specified.
+
+    The Laplacian is an operator expression like :class:`~findiff.Diff`: it
+    can be combined with other operators and numbers, has a matrix
+    representation and can be used as the left hand side of a
+    :class:`~findiff.PDE`.
     """
 
-    def __init__(self, h=None, acc=2, coords=None):
+    def __init__(self, h: ArrayLike | None = None, acc: int = 2,
+                 coords: Sequence[ArrayLike] | None = None, **kwargs: Any) -> None:
+        super().__init__()
         if h is not None and coords is not None:
             raise ValueError("Specify either 'h' or 'coords', not both.")
 
         if coords is not None:
-            ndims = len(coords)
-            self._parts = [_Diff(k, coords[k]) ** 2 for k in range(ndims)]
+            grids = list(coords)
         else:
             if h is None:
                 h = [1.0]
-            h = wrap_in_ndarray(h)
-            self._parts = [_Diff(k, h[k]) ** 2 for k in range(len(h))]
+            grids = list(wrap_in_ndarray(h))
 
-        for part in self._parts:
-            part.set_accuracy(acc)
+        self._parts = [_Diff(k, grid, **kwargs) ** 2 for k, grid in enumerate(grids)]
+        self.children = list(self._parts)
+        self.set_accuracy(acc)
 
-    def __call__(self, f):
+    def __str__(self):
+        return " + ".join(str(part) for part in self._parts)
+
+    def __call__(self, f: ArrayLike, *args: Any, **kwargs: Any) -> np.ndarray:
         """
         Applies the Laplacian to the array f.
 
@@ -303,9 +328,16 @@ class Laplacian:
         laplace_f = xp.zeros_like(f)
 
         for part in self._parts:
-            laplace_f = laplace_f + part(f)
+            laplace_f = laplace_f + part(f, *args, **kwargs)
 
         return laplace_f
+
+    def matrix(self, shape):
+        """Returns the matrix representation of the Laplacian for a grid shape."""
+        result = self._parts[0].matrix(shape)
+        for part in self._parts[1:]:
+            result = result + part.matrix(shape)
+        return result
 
 
 def _as_vector_field(f):
