@@ -2,61 +2,181 @@
 Gallery
 =======
 
-Two complete programs that show what a few lines of *findiff* can do. Each
-one solves a time-dependent partial differential equation and writes the
-animation shown above it.
+Complete programs that show what a few lines of *findiff* can do. Each
+example has a page with the picture, an explanation and the code.
 
 
-Double Slit
-===========
+Derivatives of Data
+===================
 
-.. image:: images/double_slit.gif
-    :width: 420
-    :align: center
-    :alt: Waves behind a double slit interfere
+.. toctree::
+    :hidden:
 
-The wave equation :math:`u_{tt} = u_{xx} + u_{yy}` in a basin. A plane wave
-arrives at the left wall and passes through two slits. Behind the wall the
-two circular waves add up where crest meets crest and cancel where crest
-meets trough: the interference pattern of Young's experiment.
+    gallery/convergence
+    gallery/error_estimate
+    gallery/boundary_layer
+    gallery/short_waves
+    gallery/kepler
 
-The whole physics is in the boundary conditions. The slits are points of the
-left wall whose value is prescribed as a function of time; everywhere else
-on the boundary the solution is zero. The equation is of second order in
-time, so the initial velocity ``v0`` is passed, and the explicit Verlet
-method does the time stepping.
+.. container:: gallery-grid
 
-.. literalinclude:: gallery/double_slit.py
-    :language: python
-    :pyobject: simulate
+    .. figure:: images/gallery/convergence_preview.png
+        :target: gallery/convergence.html
+        :alt: Error against grid spacing for four accuracy orders
 
-The complete program, including the animation, is
-:download:`double_slit.py <gallery/double_slit.py>`. See
-:doc:`guides/time-dependent-pdes` for wave equations and time-dependent
-boundary values.
+        :doc:`Accuracy orders <gallery/convergence>`:
+        how fast the error falls when the grid gets finer.
+
+    .. figure:: images/gallery/error_estimate_preview.png
+        :target: gallery/error_estimate.html
+        :alt: True and estimated error of a derivative
+
+        :doc:`Estimating the error <gallery/error_estimate>`
+        without knowing the exact result.
+
+    .. figure:: images/gallery/boundary_layer_preview.png
+        :target: gallery/boundary_layer.html
+        :alt: Derivative of a boundary layer on two grids
+
+        :doc:`A boundary layer <gallery/boundary_layer>`
+        on a non-uniform grid.
+
+    .. figure:: images/gallery/short_waves_preview.png
+        :target: gallery/short_waves.html
+        :alt: Error of four schemes against the points per wavelength
+
+        :doc:`Short waves <gallery/short_waves>`:
+        compact schemes against explicit ones.
+
+    .. figure:: images/gallery/kepler_preview.png
+        :target: gallery/kepler.html
+        :alt: An orbit with acceleration arrows
+
+        :doc:`Newton's law from an orbit <gallery/kepler>`:
+        second derivatives in time.
 
 
-Quantum Tunneling
-=================
+Fields in Two Dimensions
+========================
 
-.. image:: images/tunneling.gif
-    :width: 480
-    :align: center
-    :alt: A wave packet is partly reflected by a barrier and partly transmitted
+.. toctree::
+    :hidden:
 
-The time-dependent Schrödinger equation
-:math:`i\,\psi_t = -\tfrac{1}{2}\psi_{xx} + V(x)\,\psi` for a particle that
-runs against a potential barrier. The barrier is higher than the energy of
-the particle, so a classical particle would bounce back. The wave function
-splits instead: most of it is reflected, the rest appears on the other side.
+    gallery/critical_points
+    gallery/curvature
+    gallery/edges
+    gallery/field_lines
+    gallery/vortices
+    gallery/polar
 
-The operator has an imaginary factor and a variable coefficient, the
-potential. The Crank-Nicolson method conserves the total probability, which
-is one before and after the collision.
+.. container:: gallery-grid
 
-.. literalinclude:: gallery/tunneling.py
-    :language: python
-    :pyobject: simulate
+    .. figure:: images/gallery/critical_points_preview.png
+        :target: gallery/critical_points.html
+        :alt: A contour map with marked critical points
 
-The complete program is :download:`tunneling.py <gallery/tunneling.py>`.
-See :doc:`guides/time-dependent-pdes` for complex-valued problems.
+        :doc:`Peaks, pits and passes <gallery/critical_points>`:
+        the critical points of a landscape.
+
+    .. figure:: images/gallery/curvature_preview.png
+        :target: gallery/curvature.html
+        :alt: A surface coloured by its curvature
+
+        :doc:`The curvature of a surface <gallery/curvature>`
+        from first and second derivatives.
+
+    .. figure:: images/gallery/edges_preview.png
+        :target: gallery/edges.html
+        :alt: An image, its gradient and its Laplacian
+
+        :doc:`Edges in an image <gallery/edges>`
+        with gradient and Laplacian.
+
+    .. figure:: images/gallery/field_lines_preview.png
+        :target: gallery/field_lines.html
+        :alt: Field lines of three charges
+
+        :doc:`The electric field of three charges <gallery/field_lines>`:
+        the gradient of a potential.
+
+    .. figure:: images/gallery/vortices_preview.png
+        :target: gallery/vortices.html
+        :alt: Streamlines and vorticity of a flow
+
+        :doc:`Vortices in a flow <gallery/vortices>`:
+        curl and divergence.
+
+    .. figure:: images/gallery/polar_preview.png
+        :target: gallery/polar.html
+        :alt: A mode of a circular membrane and its Laplacian
+
+        :doc:`The Laplacian in polar coordinates <gallery/polar>`:
+        variable coefficients.
+
+
+Under the Hood
+==============
+
+.. toctree::
+    :hidden:
+
+    gallery/stencils
+    gallery/matrices
+
+.. container:: gallery-grid
+
+    .. figure:: images/gallery/stencils_preview.png
+        :target: gallery/stencils.html
+        :alt: Three stencils of the Laplacian
+
+        :doc:`Stencils at the boundary <gallery/stencils>`:
+        interior, edge and corner.
+
+    .. figure:: images/gallery/matrices_preview.png
+        :target: gallery/matrices.html
+        :alt: Patterns of sparse matrices
+
+        :doc:`Operators as matrices <gallery/matrices>`:
+        the sparse matrices behind the operators.
+
+
+Differential Equations
+======================
+
+.. toctree::
+    :hidden:
+
+    gallery/drum
+    gallery/double_well
+    gallery/double_slit
+    gallery/tunneling
+
+.. container:: gallery-grid
+
+    .. figure:: images/gallery/drum_preview.png
+        :target: gallery/drum.html
+        :alt: Vibration modes of a circular membrane
+
+        :doc:`The modes of a drum <gallery/drum>`:
+        an eigenvalue problem on a circle.
+
+    .. figure:: images/gallery/double_well_preview.png
+        :target: gallery/double_well.html
+        :alt: Energy levels in a double well
+
+        :doc:`Energy levels in a double well <gallery/double_well>`:
+        the stationary Schrödinger equation.
+
+    .. figure:: images/gallery/double_slit_preview.png
+        :target: gallery/double_slit.html
+        :alt: Waves behind a double slit
+
+        :doc:`Double slit <gallery/double_slit>`:
+        the wave equation, animated.
+
+    .. figure:: images/gallery/tunneling_preview.png
+        :target: gallery/tunneling.html
+        :alt: A wave packet at a barrier
+
+        :doc:`Quantum tunneling <gallery/tunneling>`:
+        the time-dependent Schrödinger equation, animated.

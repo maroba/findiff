@@ -77,12 +77,27 @@ Is *findiff* the right tool for your problem?
 [When to use findiff](https://maroba.github.io/findiff/comparison.html) compares it with
 `numpy.gradient`, automatic differentiation and other packages.
 
+## Gallery
+
+<p align="center">
+  <a href="https://maroba.github.io/findiff/gallery/critical_points.html"><img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/critical_points_preview.png" width="32%" alt="Critical points of a landscape"></a>
+  <a href="https://maroba.github.io/findiff/gallery/field_lines.html"><img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/field_lines_preview.png" width="32%" alt="Field lines of three charges"></a>
+  <a href="https://maroba.github.io/findiff/gallery/vortices.html"><img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/vortices_preview.png" width="32%" alt="Vortices in a flow"></a>
+  <a href="https://maroba.github.io/findiff/gallery/kepler.html"><img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/kepler_preview.png" width="32%" alt="Acceleration of a planet from its orbit"></a>
+  <a href="https://maroba.github.io/findiff/gallery/stencils.html"><img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/stencils_preview.png" width="32%" alt="Stencils at the boundary"></a>
+  <a href="https://maroba.github.io/findiff/gallery/drum.html"><img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/drum_preview.png" width="32%" alt="Vibration modes of a drum"></a>
+</p>
+
+The [gallery](https://maroba.github.io/findiff/gallery.html) has these and more examples, each
+with the picture, an explanation and the complete program: accuracy orders, error estimates,
+non-uniform grids, compact schemes, curvature, edges in an image, polar coordinates and more.
+
 ## Documentation
 
 The documentation is at **https://maroba.github.io/findiff/**:
 
 * [Getting started](https://maroba.github.io/findiff/getting-started/index.html)
-* [Gallery](https://maroba.github.io/findiff/gallery.html) of animated examples
+* [Gallery](https://maroba.github.io/findiff/gallery.html) of examples with pictures and code
 * [Guides](https://maroba.github.io/findiff/guides/index.html) for every feature and a
   [cookbook](https://maroba.github.io/findiff/guides/cookbook.html) of complete programs
 * [API reference](https://maroba.github.io/findiff/api/index.html)
@@ -271,12 +286,13 @@ Eigenvalue problems and time-dependent problems such as heat, wave and Schrödin
 along the same lines; see the guides on
 [boundary value and eigenvalue problems](https://maroba.github.io/findiff/guides/solving-pdes.html)
 and on [time-dependent problems](https://maroba.github.io/findiff/guides/time-dependent-pdes.html).
-The [gallery](https://maroba.github.io/findiff/gallery.html) has two complete programs with
-animations, one of them this wave behind a double slit:
+The [gallery](https://maroba.github.io/findiff/gallery.html) has complete programs for the modes
+of a drum, the energy levels of a double well, quantum tunneling and this wave behind a double
+slit:
 
 <p align="center">
   <a href="https://maroba.github.io/findiff/gallery.html">
-    <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/double_slit.gif" width="360" alt="A wave passes a double slit and interferes with itself">
+    <img src="https://raw.githubusercontent.com/maroba/findiff/master/docs/source/images/gallery/double_slit.gif" width="360" alt="A wave passes a double slit and interferes with itself">
   </a>
 </p>
 
