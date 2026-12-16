@@ -57,8 +57,10 @@ most of all at the boundary:
     print(abs((Diff(0, dx) ** 2)(f) - exact).max())              # 2.1e-03
     print(abs((Diff(0, dx, acc=6) ** 2)(f) - exact).max())       # 1.7e-06
 
-For a first derivative with the default accuracy both give the same result;
-if that is all you need, ``numpy.gradient`` is enough.
+For a first derivative with the default accuracy both give the same result,
+provided that ``numpy.gradient`` is called with ``edge_order=2``; if that is
+all you need, ``numpy.gradient`` is enough. The gallery example
+:doc:`gallery/convergence` compares the two on a series of grids.
 
 
 Derivatives of Functions and Formulas
