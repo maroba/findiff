@@ -1,0 +1,28 @@
+/* The overview page of the gallery: preview images in a grid. */
+.gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 24px 20px;
+    margin-bottom: 32px;
+}
+
+.gallery-grid figure,
+.gallery-grid .figure {
+    margin: 0;
+    text-align: left;
+}
+
+.gallery-grid img {
+    width: 100%;
+    border: 1px solid #e1e4e5;
+    border-radius: 4px;
+}
+
+.gallery-grid figcaption p,
+.gallery-grid .caption,
+.gallery-grid .legend p {
+    font-size: 90%;
+    line-height: 1.4;
+    margin: 6px 0 0;
+    text-align: left;
+}
