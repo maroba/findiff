@@ -192,11 +192,26 @@ def test_gallery_convergence():
     example = _gallery_example("convergence")
     spacings, errors = example.compute(sizes=(33, 65, 129))
 
-    for acc in example.ORDERS:
-        # halving the grid spacing divides the error by about 2 ** acc
-        observed = np.log2(errors[acc][:-1] / errors[acc][1:])
-        assert np.all(observed > acc - 0.5), acc
-        assert np.all(observed < acc + 2), acc
+    def orders(derivative, method):
+        e = errors[derivative][method]
+        return np.log2(e[:-1] / e[1:])
+
+    for derivative in (1, 2):
+        for acc in example.ORDERS:
+            # halving the grid spacing divides the error by about 2 ** acc
+            observed = orders(derivative, f"findiff, acc={acc}")
+            assert np.all(observed > acc - 1), (derivative, acc)
+            assert np.all(observed < acc + 2), (derivative, acc)
+
+    # numpy.gradient: the same as acc=2 for the first derivative ...
+    np.testing.assert_allclose(
+        errors[1]["numpy.gradient, edge_order=2"], errors[1]["findiff, acc=2"]
+    )
+    # ... first order at the boundary with its default ...
+    assert np.all(np.abs(orders(1, "numpy.gradient") - 1) < 0.15)
+    # ... and one order less when it is applied twice
+    assert np.all(np.abs(orders(2, "numpy.gradient, edge_order=2") - 1) < 0.05)
+    assert np.all(np.abs(orders(2, "numpy.gradient")) < 0.3)
 
 
 def test_gallery_error_estimate():

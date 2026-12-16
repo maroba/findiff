@@ -22,10 +22,10 @@ Derivatives of Data
 
     .. figure:: images/gallery/convergence_preview.png
         :target: gallery/convergence.html
-        :alt: Error against grid spacing for four accuracy orders
+        :alt: Error against grid spacing for four accuracy orders and numpy.gradient
 
         :doc:`Accuracy orders <gallery/convergence>`:
-        how fast the error falls when the grid gets finer.
+        how fast the error falls, compared with ``numpy.gradient``.
 
     .. figure:: images/gallery/error_estimate_preview.png
         :target: gallery/error_estimate.html
