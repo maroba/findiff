@@ -32,6 +32,10 @@ For the practical use of each feature, see the :doc:`user guide
     Derivatives halfway between grid points: their accuracy, odd-even
     decoupling, and the identities of vector calculus they keep.
 
+:doc:`upwind-schemes`
+    Upwind stencils for advection, their damping and stable time steps,
+    and the nonlinear WENO scheme for jumps and shocks.
+
 :doc:`fourier-analysis`
     How well schemes resolve short waves, numerical dispersion, and compact
     schemes.
@@ -59,6 +63,7 @@ For the practical use of each feature, see the :doc:`user guide
     boundaries
     non-uniform-grids
     staggered-grids
+    upwind-schemes
     fourier-analysis
     boundary-value-problems
     time-dependent

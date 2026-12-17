@@ -65,7 +65,8 @@ result = L(f, acc=4)  # fourth order accurate
 * **Grids**: uniform, non-uniform, periodic and staggered
 * **Operators**: arbitrary linear combinations of derivatives with constant or variable
   coefficients; gradient, divergence, curl and Laplacian
-* **Compact finite differences** with spectral-like resolution
+* **Compact finite differences** with spectral-like resolution; **upwind** and **WENO** schemes
+  for advection and shocks
 * **Building blocks**: raw finite difference coefficients, sparse matrix representations,
   custom stencils and symbolic schemes
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`

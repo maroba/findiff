@@ -149,8 +149,10 @@ GALLERY = DOCS / "gallery"
 # examples with a figure: compute() and plot(result, path)
 FIGURES = [
     "advection_diffusion",
+    "advection_schemes",
     "boundary_layer",
     "boundary_stability",
+    "burgers",
     "capacitor",
     "coefficients",
     "convergence",
@@ -939,6 +941,39 @@ def test_gallery_yee_cavity():
         np.testing.assert_allclose(measured, example.discrete_frequency(n), rtol=1e-5)
     error = np.pi * np.sqrt(2) - example.mode_frequency(41)
     assert 0 < error / (np.pi * np.sqrt(2)) < 2e-4
+
+
+def test_gallery_advection_schemes():
+    import numpy as np
+
+    example = _gallery_example("advection_schemes")
+    x, u0, results = example.compute()
+    errors = {name: np.abs(u - u0).mean() for name, u in results.items()}
+    assert errors["WENO5"] < errors["upwind, acc=3"] < errors["centered, acc=4"]
+    assert errors["upwind, acc=1"] > 0.15
+    # WENO and first order upwind do not oscillate
+    for name in ("WENO5", "upwind, acc=1"):
+        assert results[name].max() < 1 + 1e-3
+        assert results[name].min() > -1e-3
+    assert results["centered, acc=4"].min() < -0.2
+
+
+def test_gallery_burgers():
+    import numpy as np
+
+    example = _gallery_example("burgers")
+    x, results = example.compute(n=100, times=(0.0, 0.1, 0.3))
+    times, solutions = results["WENO5"]
+    np.testing.assert_allclose(times, [0, 0.1, 0.3], atol=0.01)
+    for time, u in zip(times, solutions):
+        far = np.abs(x - 0.5) > 0.06
+        assert np.abs(u - example.exact(x, time))[far].max() < 1e-4
+        assert np.abs(u).max() <= 1 + 1e-6
+    times, solutions = results["centered, acc=4"]
+    assert np.abs(solutions[-1]).max() > 1.2  # wiggles at the shock
+    # the exact solution: odd, and with the shock at x = 1/2
+    np.testing.assert_allclose(example.exact(np.array([0.25, 0.75]), 0), [1, -1])
+    assert example.exact(np.array([0.499]), 0.5) > 0.6
 
 
 @pytest.mark.parametrize("name", FIGURES)

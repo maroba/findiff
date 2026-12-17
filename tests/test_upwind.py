@@ -1,0 +1,193 @@
+import warnings
+
+import numpy as np
+import pytest
+
+from findiff import WENO, BoundaryConditions, Diff, TimeDependentPDE
+
+
+def _order(errors, ns):
+    return np.log(errors[0] / errors[1]) / np.log(ns[1] / ns[0])
+
+
+@pytest.mark.parametrize("acc", [1, 2, 3, 4, 5])
+@pytest.mark.parametrize("velocity", [1.0, -2.0])
+@pytest.mark.parametrize("periodic", [False, True])
+def test_upwind_converges_with_order_acc(acc, velocity, periodic):
+    ns = (40, 80)
+    errors = []
+    for n in ns:
+        x = np.linspace(0, 1, n, endpoint=not periodic)
+        d = Diff(0, x[1] - x[0], acc=acc, periodic=periodic, upwind=velocity)
+        f = np.sin(2 * np.pi * x)
+        errors.append(np.abs(d(f) - 2 * np.pi * np.cos(2 * np.pi * x)).max())
+    assert _order(errors, ns) > acc - 0.3
+
+
+def test_upwind_stencils():
+    def row(acc, velocity):
+        return Diff(0, 1.0, acc=acc, upwind=velocity).matrix(9).toarray()[4, 1:8]
+
+    np.testing.assert_allclose(row(1, 1), [0, 0, -1, 1, 0, 0, 0])
+    np.testing.assert_allclose(row(1, -1), [0, 0, 0, -1, 1, 0, 0])
+    np.testing.assert_allclose(6 * row(3, 1), [0, 1, -6, 3, 2, 0, 0])
+    np.testing.assert_allclose(6 * row(3, -1), [0, 0, -2, -3, 6, -1, 0])
+    np.testing.assert_allclose(2 * row(2, 1), [0, 1, -4, 3, 0, 0, 0])
+    # only the sign of the velocity matters
+    np.testing.assert_allclose(row(3, 0.01), row(3, 100))
+
+
+def test_upwind_with_velocity_field():
+    x = np.linspace(0, 1, 51)
+    y = np.linspace(0, 2, 31)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    velocity = np.sin(2 * np.pi * Y)  # changes sign along y
+    f = np.sin(X) * np.cos(Y)
+    d = Diff(0, x[1] - x[0], acc=3, upwind=velocity)
+    left = Diff(0, x[1] - x[0], acc=3, upwind=1)(f)
+    right = Diff(0, x[1] - x[0], acc=3, upwind=-1)(f)
+    np.testing.assert_allclose(d(f), np.where(velocity >= 0, left, right))
+    np.testing.assert_allclose(d.matrix(f.shape) @ f.ravel(), d(f).ravel())
+    # a velocity that varies along the axis of the derivative only
+    d1 = Diff(1, y[1] - y[0], acc=2, upwind=np.cos(y))
+    np.testing.assert_allclose(d1.matrix(f.shape) @ f.ravel(), d1(f).ravel())
+    with pytest.raises(ValueError, match="velocity"):
+        Diff(0, 0.1, upwind=np.ones(7))(f)
+
+
+def test_upwind_on_non_uniform_grid():
+    ns = (40, 80)
+    errors = []
+    for n in ns:
+        x = np.linspace(0, 1, n) ** 1.3
+        d = Diff(0, x, acc=3, upwind=-1)
+        errors.append(np.abs(d(np.sin(3 * x)) - 3 * np.cos(3 * x)).max())
+    assert _order(errors, ns) > 2.7
+
+
+def test_upwind_operator_algebra():
+    d = Diff(0, 0.1, acc=3, upwind=1)
+    assert str(d) == "d/dx[upwind]"
+    assert "upwind" in str(d**2)
+    assert not isinstance(d * d, Diff)
+    x = np.linspace(0, 1, 41)
+    np.testing.assert_allclose((d**2)(x**2), d(d(x**2)))
+    estimate = Diff(0, x[1] - x[0], acc=1, upwind=1).estimate_error(np.sin(x))
+    assert estimate.error.max() > 0
+    with pytest.raises(ValueError, match="compact"):
+        Diff(0, 0.1, compact=3, upwind=1)
+    with pytest.raises(ValueError, match="staggered"):
+        Diff(0, 0.1, to="nodes", upwind=1)
+    with pytest.raises(ValueError, match="centered"):
+        Diff(0, 0.1, boundary="centered", upwind=1)
+    with pytest.raises(TypeError, match="upwind"):
+        Diff(0, 0.1, upwind="left")
+    with pytest.raises(ValueError, match="finite"):
+        Diff(0, 0.1, upwind=np.nan)
+    with pytest.raises(ValueError, match="acc"):
+        Diff(0, 0.1, acc=0, upwind=1)(x)
+
+
+def test_upwind_advection_is_stable_where_centered_is_not():
+    x = np.linspace(0, 1, 100, endpoint=False)
+    h = x[1] - x[0]
+    u0 = np.exp(-(((x - 0.5) / 0.08) ** 2))
+    bc = BoundaryConditions(x.shape)
+    t = np.linspace(0, 1, 201)  # Courant number 0.5, once around
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        u = TimeDependentPDE(-Diff(0, h, acc=1, periodic=True, upwind=1), u0, bc, t)
+        u = u.solve(method="forward-euler")
+        u3 = TimeDependentPDE(-Diff(0, h, acc=3, periodic=True, upwind=1), u0, bc, t)
+        u3 = u3.solve(method="rk4")
+    assert np.abs(u).max() <= 1  # first order upwind: damped, never grows
+    assert np.abs(u3 - u0).max() < 0.05
+    with pytest.warns(RuntimeWarning, match="too large"):
+        TimeDependentPDE(-Diff(0, h, acc=3, periodic=True, upwind=1), u0, bc, t).solve(
+            method="forward-euler"
+        )
+
+
+@pytest.mark.parametrize("periodic", [True, False])
+def test_weno_is_fifth_order_where_smooth(periodic):
+    ns = (40, 80)
+    errors = []
+    for n in ns:
+        x = np.linspace(0, 1, n, endpoint=not periodic)
+        f = np.sin(2 * np.pi * x)
+        error = np.abs(
+            WENO(0, x[1] - x[0], periodic=periodic)(f)
+            - 2 * np.pi * np.cos(2 * np.pi * x)
+        )
+        errors.append(error[3:-3].max())
+    assert _order(errors, ns) > 4.7
+
+
+def test_weno_does_not_oscillate_at_a_jump():
+    x = np.linspace(0, 1, 101)
+    h = x[1] - x[0]
+    step = np.where(x < 0.5, 1.0, 0.0)
+    for upwind in (1, -1):
+        derivative = WENO(0, h, upwind=upwind)(step)
+        jump = np.abs(derivative) > 1e-10
+        assert jump.sum() <= 2
+        assert np.all(derivative <= 1e-10)
+    # centered differences of fourth order oscillate
+    assert np.sum(np.abs(Diff(0, h, acc=4)(step)) > 1e-10) >= 4
+
+
+def test_weno_directions_and_axes():
+    x = np.linspace(0, 1, 61)
+    y = np.linspace(0, 2, 41)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    f = np.sin(3 * X) * np.cos(Y)
+    for axis, exact in (
+        (0, 3 * np.cos(3 * X) * np.cos(Y)),
+        (-1, -np.sin(3 * X) * np.sin(Y)),
+    ):
+        spacing = (x[1] - x[0]) if axis == 0 else (y[1] - y[0])
+        for upwind in (1, -1):
+            result = WENO(axis, spacing, upwind=upwind)(f)
+            assert np.abs(result - exact).max() < 5e-3
+
+
+def test_weno_flux_splitting():
+    x = np.linspace(0, 1, 200, endpoint=False)
+    u = 0.5 + np.sin(2 * np.pi * x)
+    d = WENO(0, x[1] - x[0], periodic=True, flux=lambda u: u**2 / 2, speed=lambda u: u)
+    np.testing.assert_allclose(d(u), u * 2 * np.pi * np.cos(2 * np.pi * x), atol=1e-6)
+
+
+def test_weno_with_time_dependent_pde():
+    x = np.linspace(0, 1, 100, endpoint=False)
+    h = x[1] - x[0]
+    square = np.where(np.abs(x - 0.5) < 0.15, 1.0, 0.0)
+    bc = BoundaryConditions(x.shape)
+    t = np.linspace(0, 1, 251)
+    u = TimeDependentPDE(-WENO(0, h, periodic=True), square, bc, t).solve(method="rk4")
+    assert u.max() < 1 + 1e-3 and u.min() > -1e-3
+    assert np.abs(u - square).mean() < 0.05
+
+
+def test_weno_errors_and_misc():
+    with pytest.raises(NotImplementedError):
+        WENO(0, np.linspace(0, 1, 11) ** 2)
+    with pytest.raises(ValueError, match="together"):
+        WENO(0, 0.1, flux=lambda u: u)
+    with pytest.raises(ValueError, match="upwind"):
+        WENO(0, 0.1, upwind=0)
+    with pytest.raises(TypeError, match="periodic"):
+        WENO(0, 0.1, periodic="yes")
+    with pytest.raises(TypeError, match="matrix"):
+        WENO(0, 0.1).matrix(10)
+    with pytest.raises(TypeError, match="grid"):
+        WENO(0)(np.ones(10))
+    with pytest.raises(ValueError, match="points"):
+        WENO(0, 0.1)(np.ones(2))
+    with pytest.raises(ValueError, match="axis"):
+        WENO(1, 0.1)(np.ones(10))
+    d = WENO(0)
+    d.set_grid({0: 0.5})
+    np.testing.assert_allclose(d(np.arange(10)), 2)
+    assert str(d) == "WENO(d/dx0)"
+    np.testing.assert_allclose((2 * d)(np.arange(10.0)), 4)

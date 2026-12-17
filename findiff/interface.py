@@ -27,6 +27,7 @@ class Diff(_Diff):
         spectral: bool = False,
         boundary: str = "one-sided",
         to: str | None = None,
+        upwind: float | ArrayLike | None = None,
     ) -> None:
         """Represents a partial derivative (along one axis).
 
@@ -69,6 +70,12 @@ class Diff(_Diff):
             non-periodic axis with N nodes there are N - 1 midpoints, along a
             periodic axis N. The default None returns the derivative on the
             same points.
+        upwind : number or array, optional
+            Use upwind stencils for the first derivative: the velocity of the
+            flow, or just its sign. The stencils take one point more from the
+            side the flow comes from (from the left for positive values); an
+            array chooses the side at each grid point. With `upwind`, `acc`
+            can be any positive integer, e.g. 1 or 3.
 
         Examples
         --------
@@ -130,7 +137,9 @@ class Diff(_Diff):
                 scheme = CompactScheme.from_accuracy(acc, 1, compact)
 
         grid_axis = make_axis(axis, grid, periodic)
-        super().__init__(axis, grid_axis, acc, scheme, boundary=boundary, to=to)
+        super().__init__(
+            axis, grid_axis, acc, scheme, boundary=boundary, to=to, upwind=upwind
+        )
 
 
 class Interpolation(_Diff):

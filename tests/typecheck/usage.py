@@ -13,6 +13,7 @@ import numpy as np
 
 from findiff import (
     PDE,
+    WENO,
     BoundaryConditions,
     Diff,
     ErrorEstimate,
@@ -42,6 +43,12 @@ d_mid = Diff(0, dx, acc=4, to="midpoints")
 assert_type(d_mid(f), np.ndarray)
 assert_type(d_mid.output_shape(f.shape), tuple[int, ...])
 assert_type(Interpolation(0, acc=4, to="nodes")(f[:-1]), np.ndarray)
+
+# upwind and WENO
+assert_type(Diff(0, dx, acc=3, upwind=-1.0)(f), np.ndarray)
+assert_type(Diff(0, dx, upwind=np.cos(x))(f), np.ndarray)
+assert_type(WENO(0, dx, periodic=True)(f), np.ndarray)
+WENO(0, dx, flux=lambda u: u**2 / 2, speed=lambda u: u)
 
 # vector calculus
 laplace = Laplacian(h=[dx, dx], acc=4)

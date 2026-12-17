@@ -21,7 +21,7 @@ Features:
 - Version 0.14.*: Time-dependent PDEs, eigenvalue problems, iterative solvers, error estimation, GPU / JAX / CuPy backends
 - Version 0.15.*: Compact schemes on non-uniform grids, optimal and spectral-like compact schemes
 - Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
-  staggered grids
+  staggered grids, upwind and WENO schemes
 """
 
 __version__ = "0.16.3"
@@ -37,6 +37,7 @@ from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
 from .stencils import Stencil, StencilSet
 from .vector import Curl, Divergence, Gradient, Laplacian
+from .weno import WENO
 
 __all__ = [
     "coefficients",
@@ -62,6 +63,7 @@ __all__ = [
     "Divergence",
     "Gradient",
     "Laplacian",
+    "WENO",
 ]
 
 
