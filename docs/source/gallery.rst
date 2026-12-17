@@ -17,6 +17,7 @@ Derivatives of Data
     gallery/boundary_layer
     gallery/short_waves
     gallery/kepler
+    gallery/noisy_data
 
 .. container:: gallery-grid
 
@@ -55,6 +56,13 @@ Derivatives of Data
         :doc:`Newton's law from an orbit <gallery/kepler>`:
         second derivatives in time.
 
+    .. figure:: images/gallery/noisy_data_preview.png
+        :target: gallery/noisy_data.html
+        :alt: Error of the derivative of noisy data against the grid spacing
+
+        :doc:`Noisy data <gallery/noisy_data>`:
+        where noise beats accuracy, and how averaging helps.
+
 
 Fields in Two Dimensions
 ========================
@@ -68,6 +76,8 @@ Fields in Two Dimensions
     gallery/field_lines
     gallery/vortices
     gallery/polar
+    gallery/helmholtz
+    gallery/strain
 
 .. container:: gallery-grid
 
@@ -113,6 +123,20 @@ Fields in Two Dimensions
         :doc:`The Laplacian in polar coordinates <gallery/polar>`:
         variable coefficients.
 
+    .. figure:: images/gallery/helmholtz_preview.png
+        :target: gallery/helmholtz.html
+        :alt: A flow and its curl-free and divergence-free parts
+
+        :doc:`Helmholtz decomposition <gallery/helmholtz>`:
+        a flow split into its curl-free and divergence-free parts.
+
+    .. figure:: images/gallery/strain_preview.png
+        :target: gallery/strain.html
+        :alt: Strain around a hole in a plate under tension
+
+        :doc:`Strain around a hole <gallery/strain>`:
+        principal strains from displacements on a polar grid.
+
 
 Under the Hood
 ==============
@@ -122,6 +146,13 @@ Under the Hood
 
     gallery/stencils
     gallery/matrices
+    gallery/coefficients
+    gallery/error_along_grid
+    gallery/modified_wavenumber
+    gallery/dispersion
+    gallery/boundary_stability
+    gallery/stability_regions
+    gallery/fill_in
 
 .. container:: gallery-grid
 
@@ -139,6 +170,55 @@ Under the Hood
         :doc:`Operators as matrices <gallery/matrices>`:
         the sparse matrices behind the operators.
 
+    .. figure:: images/gallery/coefficients_preview.png
+        :target: gallery/coefficients.html
+        :alt: Finite difference coefficients of the first four derivatives
+
+        :doc:`The numbers behind the stencils <gallery/coefficients>`:
+        coefficients of all orders and their limit.
+
+    .. figure:: images/gallery/error_along_grid_preview.png
+        :target: gallery/error_along_grid.html
+        :alt: The relative error of a derivative at every grid point
+
+        :doc:`Where the error sits <gallery/error_along_grid>`:
+        one-sided and centered stencils at the boundary.
+
+    .. figure:: images/gallery/modified_wavenumber_preview.png
+        :target: gallery/modified_wavenumber.html
+        :alt: Modified wavenumber of explicit and compact schemes
+
+        :doc:`The modified wavenumber <gallery/modified_wavenumber>`:
+        how many points per wavelength a scheme needs.
+
+    .. figure:: images/gallery/dispersion_preview.png
+        :target: gallery/dispersion.html
+        :alt: A wave packet advected by three schemes
+
+        :doc:`Numerical dispersion <gallery/dispersion>`:
+        a wave packet falls behind, animated.
+
+    .. figure:: images/gallery/boundary_stability_preview.png
+        :target: gallery/boundary_stability.html
+        :alt: Eigenvalues of the second derivative in the complex plane
+
+        :doc:`Stability at the boundary <gallery/boundary_stability>`:
+        why high orders can make a problem explode.
+
+    .. figure:: images/gallery/stability_regions_preview.png
+        :target: gallery/stability_regions.html
+        :alt: Stability regions of forward Euler and RK4
+
+        :doc:`Stability regions <gallery/stability_regions>`:
+        time steps for diffusion and advection.
+
+    .. figure:: images/gallery/fill_in_preview.png
+        :target: gallery/fill_in.html
+        :alt: Sparsity patterns of a matrix and its LU factors
+
+        :doc:`Fill-in <gallery/fill_in>`:
+        why direct solvers get expensive in 3D.
+
 
 Differential Equations
 ======================
@@ -155,6 +235,10 @@ Differential Equations
     gallery/double_well
     gallery/double_slit
     gallery/tunneling
+    gallery/ground_temperature
+    gallery/hydrogen
+    gallery/capacitor
+    gallery/plucked_string
 
 .. container:: gallery-grid
 
@@ -220,3 +304,31 @@ Differential Equations
 
         :doc:`Quantum tunneling <gallery/tunneling>`:
         the time-dependent Schrödinger equation, animated.
+
+    .. figure:: images/gallery/ground_temperature_preview.png
+        :target: gallery/ground_temperature.html
+        :alt: Temperature profiles in the ground over a day
+
+        :doc:`The daily temperature in the ground <gallery/ground_temperature>`:
+        a boundary value that changes in time.
+
+    .. figure:: images/gallery/hydrogen_preview.png
+        :target: gallery/hydrogen.html
+        :alt: Radial wave functions of hydrogen and the errors of their energies
+
+        :doc:`The hydrogen atom <gallery/hydrogen>`:
+        energy levels on a non-uniform grid.
+
+    .. figure:: images/gallery/capacitor_preview.png
+        :target: gallery/capacitor.html
+        :alt: Potential and field lines of a plate capacitor
+
+        :doc:`A plate capacitor <gallery/capacitor>`:
+        conductors as conditions inside the grid.
+
+    .. figure:: images/gallery/plucked_string_preview.png
+        :target: gallery/plucked_string.html
+        :alt: A plucked string and the error of its kinks
+
+        :doc:`A plucked string <gallery/plucked_string>`:
+        the wave equation with kinks, animated.

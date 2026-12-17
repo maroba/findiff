@@ -37,9 +37,26 @@ FIGURES = [
     "heat_equation",
     "drum",
     "double_well",
+    "coefficients",
+    "error_along_grid",
+    "modified_wavenumber",
+    "boundary_stability",
+    "stability_regions",
+    "fill_in",
+    "noisy_data",
+    "helmholtz",
+    "strain",
+    "ground_temperature",
+    "hydrogen",
+    "capacitor",
 ]
 # name: number of colors of the palette
-ANIMATIONS = {"double_slit": 48, "tunneling": 32}
+ANIMATIONS = {
+    "double_slit": 48,
+    "tunneling": 32,
+    "dispersion": 32,
+    "plucked_string": 32,
+}
 
 PREVIEW_SIZE = (480, 320)
 

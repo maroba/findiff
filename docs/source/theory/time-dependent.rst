@@ -1,0 +1,127 @@
+=======================
+Time-Dependent Problems
+=======================
+
+*findiff* solves time-dependent problems with the **method of lines**:
+derivatives in space become finite differences, which turns the partial
+differential equation into a system of ordinary differential equations in
+time, one for each grid point. A time stepper integrates this system. This
+page explains when that works and what limits the time step. For the
+practical side, see :doc:`../guides/time-dependent-pdes`.
+
+
+The Method of Lines
+-------------------
+
+With the matrix :math:`A` of the spatial operator (:doc:`operators`), the
+equation :math:`u_t = L u + s(t)` becomes
+
+.. math::
+
+    \frac{d\mathbf{u}}{dt} = A\,\mathbf{u} + \mathbf{s}(t),
+
+where :math:`\mathbf{u}` holds the values at all grid points. Boundary
+conditions enter as in :doc:`boundary-value-problems`: Dirichlet values are
+imposed at every time, and the rows of the other conditions are enforced at
+every step. Problems of second order in time, :math:`u_{tt} = L u + s`, are
+treated as the first-order system for :math:`u` and :math:`v = u_t`, or
+directly with the Störmer-Verlet method.
+
+
+Stability
+---------
+
+Expand the solution in eigenvectors of :math:`A`. Each component evolves on
+its own, like the scalar equation :math:`y' = \lambda y` with the eigenvalue
+:math:`\lambda`. A time stepper with step :math:`\Delta t` multiplies the
+component in each step by the *stability function*
+:math:`R(z)` at :math:`z = \lambda \Delta t`:
+
+.. list-table::
+    :header-rows: 1
+
+    * - method
+      - :math:`R(z)`
+      - order
+    * - forward Euler
+      - :math:`1 + z`
+      - 1
+    * - RK4
+      - :math:`1 + z + z^2/2 + z^3/6 + z^4/24`
+      - 4
+    * - backward Euler
+      - :math:`1 / (1 - z)`
+      - 1
+    * - Crank-Nicolson
+      - :math:`(1 + z/2) / (1 - z/2)`
+      - 2
+
+The numerical solution stays bounded only if :math:`|R(\lambda \Delta t)|
+\le 1` for all eigenvalues: all the scaled eigenvalues must lie in the
+*stability region* of the method. :doc:`../gallery/stability_regions` shows
+the regions together with the eigenvalues of typical operators.
+
+**Diffusion.** The second derivative with ``acc=2`` has real eigenvalues down
+to about :math:`-4D/h^2` (:doc:`boundaries`). Forward Euler is stable on the
+interval :math:`[-2, 0]` of the real axis, so it needs
+
+.. math::
+
+    \Delta t \le \frac{h^2}{2D}.
+
+RK4 reaches to :math:`-2.79`, which allows a step 1.4 times larger. Both limits
+shrink with the square of the grid spacing: halving :math:`h` costs four times
+as many steps. Such *stiff* problems are better solved with implicit methods.
+
+**Advection.** The centered first derivative has purely imaginary
+eigenvalues, up to :math:`\pm i c/h` for ``acc=2``. The stability region of
+forward Euler contains no point of the imaginary axis except zero, so forward
+Euler with centered differences is unstable for advection, whatever the time
+step. RK4 contains the imaginary axis up to :math:`\pm 2.83i`, so it is
+stable for Courant numbers :math:`c \Delta t / h \le 2.83`. Higher accuracy
+orders have larger eigenvalues and need smaller steps.
+
+**Implicit methods.** Backward Euler and Crank-Nicolson are *A-stable*: their
+stability region contains the whole left half-plane, so they are stable for
+every time step as long as no eigenvalue has a positive real part.
+Crank-Nicolson is of second order but damps the stiffest modes only weakly,
+:math:`R(z) \to -1` for :math:`z \to -\infty`, so sharp initial data can leave
+slowly decaying oscillations from step to step. Backward Euler damps them
+strongly, at first order. Each implicit step solves a linear system with the
+matrix :math:`I - \theta \Delta t A`. The time step is constant, so *findiff*
+factorizes this matrix once and reuses the factors in every step.
+
+**Waves.** The Störmer-Verlet method integrates
+:math:`u_{tt} = \lambda u` stably if :math:`\Delta t^2 |\lambda| \le 4`, which
+for the wave equation with ``acc=2`` is the Courant condition
+:math:`c \Delta t \le h`. It needs real, negative eigenvalues; complex ones,
+as produced by one-sided boundary stencils from ``acc=4`` on, make it
+unstable (:doc:`boundaries`).
+
+**Accuracy in time.** The total error is the sum of the errors in space and
+in time. A time stepper of order :math:`q` has an error that falls like
+:math:`\Delta t^q`. If the time step is limited by stability, as for explicit
+methods in diffusion problems, the temporal error is usually much smaller than
+the spatial one. With implicit methods, the time step is limited only by
+accuracy.
+
+
+What findiff Checks
+-------------------
+
+Instabilities are easy to produce and hard to diagnose from a solution full
+of overflow. *findiff* checks two things before it integrates:
+
+- **The spectrum of each second derivative.** One-sided boundary stencils of
+  high order can give eigenvalues with positive real part (unstable for any
+  method) or complex eigenvalues (unstable for waves). *findiff* computes the
+  eigenvalues of the one-dimensional operator along each axis, on at most 201
+  points, and warns if they make the problem unstable, recommending
+  ``boundary="centered"`` (:doc:`boundaries`,
+  :doc:`../gallery/boundary_stability`).
+- **The time step of explicit methods.** *findiff* estimates the eigenvalue of
+  largest magnitude of the operator with ARPACK, applying the operator without
+  assembling its matrix, and checks whether :math:`|R(\lambda \Delta t)|`
+  exceeds the growth of the exact solution. If it does, the warning names the
+  largest stable time step, or an implicit method if no time step helps, as
+  for forward Euler with advection.

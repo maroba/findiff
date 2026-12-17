@@ -262,7 +262,7 @@ class Expression(ABC):
         self,
         shape: Shape,
         k: int = 6,
-        which: str = "SR",
+        which: str | None = None,
         sigma: complex | None = None,
         bc: BoundaryConditions | None = None,
         M: Any = None,
@@ -280,10 +280,13 @@ class Expression(ABC):
             Grid shape.
         k : int
             Number of eigenvalues to compute.
-        which : str
+        which : str or None
             Which eigenvalues: 'SR' (smallest real), 'LR', 'SM', 'LM'.
+            Default: 'SR', or with *sigma* 'LM', which selects the
+            eigenvalues closest to *sigma*.
         sigma : float or None
-            Shift for shift-invert mode.
+            Shift for shift-invert mode: finds the eigenvalues closest to
+            *sigma*.
         bc : BoundaryConditions or None
             Boundary DOFs are eliminated (homogeneous Dirichlet).
         M : Expression or None
@@ -309,7 +312,7 @@ class Expression(ABC):
             if B is not None:
                 B = self._eliminate_boundary_dofs(B, bc)[0]
 
-        eig_kwargs = dict(k=k, which=which, **kwargs)
+        eig_kwargs = dict(k=k, which=_default_which(which, sigma, "SR"), **kwargs)
         if sigma is not None:
             eig_kwargs["sigma"] = sigma
         if B is not None:
@@ -335,7 +338,7 @@ class Expression(ABC):
         self,
         shape: Shape,
         k: int = 6,
-        which: str = "SM",
+        which: str | None = None,
         sigma: float | None = None,
         bc: BoundaryConditions | None = None,
         M: Any = None,
@@ -361,11 +364,13 @@ class Expression(ABC):
             Grid shape.
         k : int
             Number of eigenvalues to compute.
-        which : str
+        which : str or None
             Which eigenvalues: 'SM' (smallest magnitude), 'LM', 'SA'
-            (smallest algebraic), 'LA', 'BE'.
+            (smallest algebraic), 'LA', 'BE'. Default: 'SM', or with
+            *sigma* 'LM', which selects the eigenvalues closest to *sigma*.
         sigma : float or None
-            Shift for shift-invert mode.
+            Shift for shift-invert mode: finds the eigenvalues closest to
+            *sigma*.
         bc : BoundaryConditions or None
             Boundary DOFs are eliminated (homogeneous Dirichlet).
         M : Expression or None
@@ -395,7 +400,7 @@ class Expression(ABC):
         if B is not None:
             _require_hermitian(B, "The matrix of M")
 
-        eig_kwargs = dict(k=k, which=which, **kwargs)
+        eig_kwargs = dict(k=k, which=_default_which(which, sigma, "SM"), **kwargs)
         if sigma is not None:
             eig_kwargs["sigma"] = sigma
         if B is not None:
@@ -416,6 +421,16 @@ class Expression(ABC):
             eigenvectors = eigenvectors.reshape(*shape, k)
 
         return eigenvalues, eigenvectors
+
+
+def _default_which(which, sigma, default):
+    """The eigenvalues to look for: in shift-invert mode, ARPACK finds the
+    eigenvalues closest to sigma with which='LM'. Other choices refer to the
+    transformed eigenvalues 1 / (lambda - sigma) and give surprising results
+    (eigs) or do not converge (eigsh)."""
+    if which is not None:
+        return which
+    return "LM" if sigma is not None else default
 
 
 class FieldOperator(Expression):

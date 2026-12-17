@@ -150,27 +150,39 @@ GALLERY = DOCS / "gallery"
 FIGURES = [
     "advection_diffusion",
     "boundary_layer",
+    "boundary_stability",
+    "capacitor",
+    "coefficients",
     "convergence",
     "critical_points",
     "curvature",
     "double_well",
     "drum",
     "edges",
+    "error_along_grid",
     "error_estimate",
     "field_lines",
+    "fill_in",
+    "ground_temperature",
     "heat_equation",
     "heat_plate",
+    "helmholtz",
+    "hydrogen",
     "kepler",
     "laplace_poisson",
     "matrices",
+    "modified_wavenumber",
+    "noisy_data",
     "oscillator",
     "polar",
     "short_waves",
+    "stability_regions",
     "stencils",
+    "strain",
     "vortices",
 ]
 # examples with an animation: simulate() and animate(*result, path)
-ANIMATIONS = ["double_slit", "tunneling"]
+ANIMATIONS = ["dispersion", "double_slit", "plucked_string", "tunneling"]
 
 
 def _gallery_example(name):
@@ -542,6 +554,349 @@ def test_gallery_tunneling():
     reflected = np.sum(np.abs(psi[-1][x < -1]) ** 2) * dx
     assert 0.2 < transmitted < 0.5 < reflected
     assert transmitted + reflected == pytest.approx(1, abs=1e-3)
+
+
+def test_gallery_boundary_stability():
+    import numpy as np
+
+    example = _gallery_example("boundary_stability")
+    spectra, runs = example.compute()
+
+    # centered stencils: negative real eigenvalues for every order
+    for values in spectra["centered"].values():
+        assert np.abs(values.imag).max() < 1e-8
+        assert values.real.max() < 0
+    one_sided = spectra["one-sided"]
+    assert np.abs(one_sided[2].imag).max() < 1e-8
+    # acc=4: complex, but decaying; acc=6 and 8: growing modes
+    assert np.abs(one_sided[4].imag).max() == pytest.approx(1.46, abs=0.01)
+    assert one_sided[4].real.max() < 0
+    assert one_sided[6].real.max() == pytest.approx(1.92, abs=0.01)
+    assert one_sided[8].real.max() == pytest.approx(4.81, abs=0.01)
+    # the scaled eigenvalues hardly depend on the grid
+    finer = example.spectrum(6, "one-sided", n=101)
+    assert finer.real.max() == pytest.approx(1.92, abs=0.01)
+
+    t, error = runs["one-sided"]
+    assert error[-1] > 1e20
+    k = np.searchsorted(t, [0.01, 0.015])
+    assert error[k[1]] / error[k[0]] > 1e9
+    t, error = runs["centered"]
+    assert error.max() < 1e-7
+
+
+def test_gallery_stability_regions():
+    import numpy as np
+
+    example = _gallery_example("stability_regions")
+    diffusion, advection = example.compute()
+    euler = example.STABILITY["forward Euler"]
+    rk4 = example.STABILITY["RK4"]
+
+    def stable(method, values):
+        return np.abs(method(values)).max() <= 1 + 1e-12
+
+    # diffusion: Euler is stable below h^2 / 2D, RK4 also above
+    assert np.abs(diffusion[0.9].imag).max() < 1e-12
+    assert stable(euler, diffusion[0.9])
+    assert not stable(euler, diffusion[1.25])
+    assert stable(rk4, diffusion[1.25])
+    # advection: imaginary eigenvalues up to c / h
+    assert np.abs(advection[1.0].real).max() < 1e-12
+    assert np.abs(advection[1.0].imag).max() == pytest.approx(1)
+    assert not stable(euler, advection[1.0])
+    assert not stable(euler, advection[1.0] / 100)  # any step is too large
+    assert stable(rk4, advection[1.0])
+    assert stable(rk4, 2.82j) and not stable(rk4, 2.84j)
+    assert not stable(rk4, advection[3.0])
+
+
+def test_gallery_error_along_grid():
+    import numpy as np
+
+    x, errors = _gallery_example("error_along_grid").compute()
+
+    for acc in (2, 4, 6, 8):
+        one_sided = errors["one-sided"][acc]
+        interior = np.median(one_sided[10:-10])
+        # one-sided stencils at acc / 2 points at each end, with larger errors
+        edge = one_sided[: acc // 2]
+        assert edge.min() > 1.5 * interior
+        assert one_sided[acc // 2] == pytest.approx(interior, rel=0.1)
+        centered = errors["centered"][acc]
+        assert centered[0] == pytest.approx(one_sided[0])
+        if acc > 2:
+            # the second point uses the stencil of second order
+            assert centered[1] == pytest.approx(errors["centered"][2][1])
+    ratios = [
+        errors["one-sided"][acc][0] / np.median(errors["one-sided"][acc][10:-10])
+        for acc in (2, 4, 6, 8)
+    ]
+    np.testing.assert_allclose(ratios, [2, 7, 23, 85], rtol=0.1)
+
+
+def test_gallery_modified_wavenumber():
+    import numpy as np
+
+    from findiff import Diff
+
+    example = _gallery_example("modified_wavenumber")
+    w, modified, needed = example.compute()
+
+    # every scheme is exact for long waves, too slow for short ones (the
+    # spectral-like scheme overshoots by less than 1e-4) and zero at k h = pi
+    for k in modified.values():
+        assert abs(k[0] - w[0]) < 1e-6
+        assert np.all(k <= w + 1e-4)
+        assert abs(k[-1]) < 1e-12
+    expected = {
+        "explicit, acc=2": 25.5,
+        "explicit, acc=4": 8.3,
+        "explicit, acc=6": 5.7,
+        "explicit, acc=8": 4.7,
+        "explicit, acc=10": 4.2,
+        "compact=3, acc=6": 4.0,
+        "compact=5, spectral": 2.6,
+    }
+    for name, points in expected.items():
+        assert needed[name] == pytest.approx(points, abs=0.1), name
+
+    # the curves agree with the periodic operators applied to a sine wave
+    n = 64
+    x = np.linspace(0, 2 * np.pi, n, endpoint=False)
+    h = x[1] - x[0]
+    for k in (5, 20):
+        for acc in example.EXPLICIT:
+            derivative = Diff(0, h, periodic=True, acc=acc)(np.sin(k * x))
+            np.testing.assert_allclose(
+                derivative * h,
+                example.explicit_wavenumber(acc, k * h) * np.cos(k * x),
+                atol=1e-12,
+            )
+        for options in example.COMPACT.values():
+            d_dx = Diff(0, h, periodic=True, **options)
+            np.testing.assert_allclose(
+                d_dx(np.sin(k * x)) * h,
+                d_dx.scheme.modified_wavenumber(k * h) * np.cos(k * x),
+                atol=1e-10,
+            )
+
+
+def test_gallery_coefficients():
+    from math import factorial
+
+    import numpy as np
+
+    example = _gallery_example("coefficients")
+    stencils, orders, first = example.compute()
+
+    assert len(stencils) == 4 * 5
+    for (deriv, _acc), (offsets, values) in stencils.items():
+        # symmetric for even, antisymmetric for odd derivatives
+        np.testing.assert_allclose(values, (-1) ** deriv * values[::-1], atol=1e-12)
+        # the stencil differentiates x**deriv exactly
+        assert np.dot(values, offsets.astype(float) ** deriv) == pytest.approx(
+            factorial(deriv)
+        )
+    # the closed formula of the first derivative
+    for acc in range(2, 41, 2):
+        m = acc // 2
+        offsets, values = example.centered(1, acc)
+        for k in range(1, m + 1):
+            formula = (-1) ** (k + 1) / k * factorial(m) ** 2
+            formula /= factorial(m - k) * factorial(m + k)
+            assert values[offsets == k][0] == pytest.approx(formula, abs=1e-12)
+    # ... approaches (-1)**(k+1) / k
+    assert orders[-1] == 64
+    np.testing.assert_allclose(first[-1], [32 / 33, -0.442, 0.2526], atol=1e-3)
+    assert np.all(np.diff(first[:, 0]) > 0)
+
+
+def test_gallery_fill_in():
+    import numpy as np
+
+    examples, growth = _gallery_example("fill_in").compute()
+
+    assert set(examples) == {(15, 15), (6, 6, 6)}
+    for matrix, factors in examples.values():
+        assert factors.nnz > matrix.nnz
+    unknowns_2d, counts_2d = growth[2]
+    unknowns_3d, counts_3d = growth[3]
+    assert unknowns_2d[-1] == 14400
+    assert unknowns_3d[-1] == 15625
+    lu_2d = counts_2d[:, 1] / counts_2d[:, 0]
+    lu_3d = counts_3d[:, 1] / counts_3d[:, 0]
+    ilu = np.r_[counts_2d[:, 2] / counts_2d[:, 0], counts_3d[:, 2] / counts_3d[:, 0]]
+    # the fill-in of LU grows, in 3D much faster than in 2D ...
+    assert np.all(np.diff(lu_2d) > 0) and np.all(np.diff(lu_3d) > 0)
+    assert 13 < lu_2d[-1] < 19
+    assert 70 < lu_3d[-1] < 100
+    # ... while ILU stays sparse
+    assert np.all(ilu < 10)
+
+
+def test_gallery_dispersion():
+    import numpy as np
+
+    example = _gallery_example("dispersion")
+    x, times, solutions = example.simulate(frames=4)
+
+    assert times[-1] == pytest.approx(2 * np.pi)
+    exact = example.packet(x, np.pi)
+    errors = {}
+    for name, u in solutions.items():
+        assert u.shape == (5, len(x))
+        np.testing.assert_allclose(u[0], exact)
+        errors[name] = np.abs(u[-1] - exact).max()
+    assert errors["acc=2"] > 0.9
+    assert 0.05 < errors["acc=6"] < 0.15
+    assert errors["compact=3, acc=6"] < 0.01
+
+
+def test_gallery_noisy_data():
+    import numpy as np
+
+    example = _gallery_example("noisy_data")
+    spacings, errors, (x, naive), (x_mean, averaged) = example.compute()
+
+    best = {}
+    for acc, error in errors.items():
+        error = np.asarray(error)
+        # large on fine grids (noise) and on coarse grids (truncation) ...
+        assert error[-1] > 5 and error[0] > 0.4
+        best[acc] = error.min()
+        # ... and smallest in between
+        assert 0 < error.argmin() < len(error) - 1
+    assert best[2] == pytest.approx(0.072, abs=0.01)
+    assert best[4] == pytest.approx(0.073, abs=0.01)
+    assert best[6] > 2 * best[2]
+    # on the finest grid, higher orders add up more noise
+    assert errors[2][-1] < errors[4][-1] < errors[6][-1]
+    # averaging over blocks removes most of the noise
+    naive_error = example.rms(naive - example.slope(x))
+    averaged_error = example.rms(averaged - example.slope(x_mean))
+    assert naive_error == pytest.approx(1.46, abs=0.05)
+    assert averaged_error == pytest.approx(0.031, abs=0.003)
+    assert len(x_mean) == 100
+
+
+def test_gallery_helmholtz():
+    import numpy as np
+
+    from findiff import Curl, Divergence
+
+    example = _gallery_example("helmholtz")
+    x, y, flow, (curl_free, divergence_free), exact = example.compute()
+
+    h = x[1] - x[0]
+    np.testing.assert_allclose(curl_free + divergence_free, flow, atol=1e-12)
+    assert np.abs(curl_free - exact[0]).max() < 2e-4
+    assert np.abs(divergence_free - exact[1]).max() < 2e-4
+    # the gradient has no curl, the rest (almost) no divergence
+    assert np.abs(Curl(h=[h, h], acc=4)(curl_free)).max() < 1e-11
+    divergence = Divergence(h=[h, h], acc=4)
+    assert np.abs(divergence(divergence_free)).max() < 2e-3
+    assert np.abs(divergence(flow)).max() > 10
+    # fourth order: half the spacing, a sixteenth of the error
+    coarse = example.compute(n=71)
+    coarse_error = np.abs(coarse[3][0] - coarse[4][0]).max()
+    assert 12 < coarse_error / np.abs(curl_free - exact[0]).max() < 20
+
+
+def test_gallery_strain():
+    import numpy as np
+
+    example = _gallery_example("strain")
+    r, theta, strain, largest, direction = example.compute()
+
+    R, THETA = np.meshgrid(r, theta, indexing="ij")
+    exact = example.exact_strain(R, THETA)
+    for computed, expected in zip(strain, exact):
+        assert np.abs(computed - expected).max() < 4e-4
+    # the strain concentration at the rim, above and below the hole
+    top = np.argmin(np.abs(theta - np.pi / 2))
+    assert largest[0, top] == pytest.approx(3, abs=1e-4)
+    assert largest.max() == pytest.approx(3, abs=1e-4)
+    # there the material is stretched along the rim, perpendicular to the radius
+    assert abs(np.cos(direction[0, top])) == pytest.approx(1, abs=1e-6)
+    # compression along the rim at the sides
+    assert strain[1][0, 0] == pytest.approx(-1, abs=1e-4)
+
+
+def test_gallery_ground_temperature():
+    import numpy as np
+
+    example = _gallery_example("ground_temperature")
+    z, t, u = example.compute()
+
+    # the last day, every 15 minutes
+    assert len(t) == 97
+    assert t[-1] - t[0] == pytest.approx(example.DAY)
+    # after ten days the ground follows the periodic solution
+    for time, profile in zip(t, u):
+        np.testing.assert_allclose(profile, example.exact(z, time), atol=0.01)
+    # the swing falls and the peak comes later with depth
+    depth = np.sqrt(2 * example.DIFFUSIVITY / example.OMEGA)
+    assert depth == pytest.approx(0.117, abs=1e-3)
+    k = int(np.argmin(np.abs(z - 0.2)))
+    swing = (u[:, k].max() - u[:, k].min()) / 2
+    assert swing == pytest.approx(1.82, abs=0.02)
+    peak = (t[np.argmax(u[:, k])] - t[0]) / 3600
+    assert peak == pytest.approx(20.5, abs=0.3)
+
+
+def test_gallery_hydrogen():
+    import numpy as np
+
+    result = _gallery_example("hydrogen").compute()
+
+    exact = -0.5 / np.arange(1, 5) ** 2
+    r, energies, states = result["non-uniform"]
+    np.testing.assert_allclose(energies, exact, rtol=5e-5)
+    # the ground state is 2 r exp(-r)
+    np.testing.assert_allclose(np.abs(states[0]), 2 * r * np.exp(-r), atol=1e-3)
+    # the uniform grid of the same size is far less accurate
+    uniform_error = np.abs(result["uniform"][1] / exact - 1)
+    assert uniform_error[0] == pytest.approx(0.094, abs=0.002)
+    assert np.all(uniform_error > 500 * np.abs(energies / exact - 1))
+
+
+def test_gallery_capacitor():
+    import numpy as np
+
+    example = _gallery_example("capacitor")
+    x, y, potential, (ex, ey), capacitance = example.compute()
+
+    assert potential.max() == pytest.approx(0.5)
+    assert potential.min() == pytest.approx(-0.5)
+    # antisymmetric: the lower half is the negative mirror image of the upper
+    np.testing.assert_allclose(potential, -potential[:, ::-1], atol=1e-10)
+    # between the plates the field is nearly uniform: voltage / gap
+    i, j = len(x) // 2, len(y) // 2
+    assert ey[i, j] == pytest.approx(-1 / example.GAP, rel=0.02)
+    # more than the ideal plate capacitor, and converging with the grid
+    assert capacitance == pytest.approx(5.71, abs=0.01)
+    assert capacitance > example.WIDTH / example.GAP
+    coarse = example.compute(h=0.05)[-1]
+    assert abs(coarse - capacitance) < 0.05
+
+
+def test_gallery_plucked_string():
+    import numpy as np
+
+    example = _gallery_example("plucked_string")
+    x, t, u = example.simulate(frames=4)
+
+    assert u.shape == (5, len(x))
+    np.testing.assert_allclose(t[[0, -1]], [0, 2])
+    for time, displacement in zip(t, u):
+        assert np.abs(displacement - example.exact(x, time)).max() < 0.025
+    # after one period the string is back in its initial shape
+    assert np.abs(u[-1] - example.initial(x)).max() < 0.025
+    # with the time step equal to the grid spacing the scheme is exact
+    x, t, u = example.simulate(frames=4, courant=1)
+    for time, displacement in zip(t, u):
+        np.testing.assert_allclose(displacement, example.exact(x, time), atol=1e-12)
 
 
 @pytest.mark.parametrize("name", FIGURES)
