@@ -191,3 +191,38 @@ def test_weno_errors_and_misc():
     np.testing.assert_allclose(d(np.arange(10)), 2)
     assert str(d) == "WENO(d/dx0)"
     np.testing.assert_allclose((2 * d)(np.arange(10.0)), 4)
+
+
+def test_upwind_grid_errors():
+    with pytest.raises(ValueError, match="points"):
+        Diff(0, 0.1, acc=3, upwind=1)(np.ones(3))
+    with pytest.raises(ValueError, match="coordinates"):
+        Diff(0, np.linspace(0, 1, 11), upwind=1)(np.ones(12))
+    d = Diff(0, 0.1, upwind=1)
+    d._order = 2
+    with pytest.raises(NotImplementedError, match="first derivatives"):
+        d(np.ones(10))
+
+
+def test_time_step_check_stays_cheap_on_large_grids():
+    import time
+
+    x = np.linspace(0, 1, 1000, endpoint=False)
+    h = x[1] - x[0]
+    u0 = np.sin(2 * np.pi * x)
+    bc = BoundaryConditions(x.shape)
+    op = -Diff(0, h, acc=3, periodic=True, upwind=1)
+    start = time.perf_counter()
+    TimeDependentPDE(op, u0, bc, [0, 0.4 * h]).solve(method="rk4")
+    assert time.perf_counter() - start < 10
+
+
+def test_weno_set_grid_and_expression_input():
+    from findiff import Identity
+    from findiff.grids import Grid, NonEquidistantAxis
+
+    d = WENO(0)
+    with pytest.raises(NotImplementedError):
+        d.set_grid(Grid(NonEquidistantAxis(0, np.linspace(0, 1, 11) ** 2)))
+    x = np.linspace(0, 1, 11)
+    np.testing.assert_allclose(WENO(0, 0.1)(Identity(), x), 1)

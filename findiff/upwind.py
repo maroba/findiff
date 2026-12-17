@@ -121,9 +121,6 @@ class UpwindDifferentiator:
         mask = self._mask(f.shape)
         return xp.where(xp.asarray(mask), self.positive(f), self.negative(f))
 
-    def output_shape(self, shape):
-        return self.positive.output_shape(shape)
-
     def matrix(self, shape):
         if not is_array(self.upwind):
             side = self.positive if self.upwind >= 0 else self.negative

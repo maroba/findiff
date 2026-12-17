@@ -653,9 +653,6 @@ def _extreme_eigenvalues(operator, shape, fixed):
             unit[k] = 1
             matrix[:, col] = apply(unit)[inds]
         values = np.linalg.eigvals(matrix)
-        values = values[np.isfinite(values)]
-        if not len(values):
-            return None
         largest = np.argmax(np.abs(values))
         return [complex(values[largest])] + [complex(v) for v in values]
     linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
