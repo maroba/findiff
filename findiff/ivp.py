@@ -503,8 +503,13 @@ class _VerletStepper(_ExplicitStepper):
         u^{n+1} = u^n + \Delta t\, v^{n+1/2}, \quad
         v^{n+1} = v^{n+1/2} + \tfrac{\Delta t}{2} a^{n+1}
 
-    with :math:`a = L(u) + s(t)`.
+    with :math:`a = L(u) + s(t)`. A damping term :math:`-\gamma u_t` is
+    integrated exactly in two half steps before and after (Strang
+    splitting), which keeps the method of second order and stable for any
+    damping.
     """
+
+    damping = None
 
     def __init__(self, operator, shape, bcs, source=None):
         super().__init__(operator, shape, bcs, source)
@@ -516,27 +521,44 @@ class _VerletStepper(_ExplicitStepper):
             a = self._last[2]
         else:
             a = self._rate(u, t)
+        if self.damping is not None:
+            decay = np.exp(-0.5 * dt * self.damping)
+            v = decay * v
         v_half = v + 0.5 * dt * a
         u_new = self._enforce_bc(u + dt * v_half, t + dt)
         a_new = self._rate(u_new, t + dt)
         v_new = v_half + 0.5 * dt * a_new
+        if self.damping is not None:
+            v_new = decay * v_new
         self._last = (t + dt, u_new, a_new)
         return u_new, v_new
 
 
 class _SecondOrderRK4Stepper(_ExplicitStepper):
-    """Classic RK4 applied to the first-order system u_t = v, v_t = L(u) + s."""
+    """Classic RK4 applied to the first-order system u_t = v,
+    v_t = L(u) + s - damping * v."""
+
+    damping = None
+
+    def _acceleration(self, u, v, t):
+        a = self._rate(u, t)
+        if self.damping is not None:
+            a = a - self.damping * v
+        return a
 
     def step(self, state, t, dt):
         u, v = state
         t_half = t + 0.5 * dt
-        k1u, k1v = v, self._rate(u, t)
+        k1u, k1v = v, self._acceleration(u, v, t)
         u2 = self._enforce_bc(u + 0.5 * dt * k1u, t_half)
-        k2u, k2v = v + 0.5 * dt * k1v, self._rate(u2, t_half)
+        k2u = v + 0.5 * dt * k1v
+        k2v = self._acceleration(u2, k2u, t_half)
         u3 = self._enforce_bc(u + 0.5 * dt * k2u, t_half)
-        k3u, k3v = v + 0.5 * dt * k2v, self._rate(u3, t_half)
+        k3u = v + 0.5 * dt * k2v
+        k3v = self._acceleration(u3, k3u, t_half)
         u4 = self._enforce_bc(u + dt * k3u, t + dt)
-        k4u, k4v = v + dt * k3v, self._rate(u4, t + dt)
+        k4u = v + dt * k3v
+        k4v = self._acceleration(u4, k4u, t + dt)
         u_new = u + (dt / 6.0) * (k1u + 2 * k2u + 2 * k3u + k4u)
         v_new = v + (dt / 6.0) * (k1v + 2 * k2v + 2 * k3v + k4v)
         return self._enforce_bc(u_new, t + dt), v_new
@@ -548,8 +570,11 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
     For :math:`\theta = 1/2` (Crank-Nicolson) this is equivalent to the
     Newmark method with :math:`\beta = 1/4, \gamma = 1/2` (average
     acceleration): unconditionally stable and energy-conserving.
-    Boundary conditions replace the rows of the *u* equations.
+    Boundary conditions replace the rows of the *u* equations. A damping
+    term :math:`-\gamma v` enters the *v* equations.
     """
+
+    damping = None
 
     def step(self, state, t, dt):
         if self._cached_dt is None or not np.isclose(
@@ -582,7 +607,15 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
         eye = sparse.eye(N, format="csr")
         th = self.theta
 
-        A = sparse.bmat([[eye, -th * dt * eye], [-th * dt * L, eye]], format="csr")
+        gamma = (
+            sparse.csr_matrix((N, N))
+            if self.damping is None
+            else sparse.diags(self.damping.reshape(-1), format="csr")
+        )
+        A = sparse.bmat(
+            [[eye, -th * dt * eye], [-th * dt * L, eye + th * dt * gamma]],
+            format="csr",
+        )
         bc_lhs = sparse.block_diag(
             [sparse.csr_matrix(self.bcs.lhs), sparse.csr_matrix((N, N))],
             format="csr",
@@ -591,7 +624,11 @@ class _SecondOrderImplicitStepper(_ImplicitStepper):
         self._lu = None
         self._preconditioner = None
         self._B = sparse.bmat(
-            [[eye, (1 - th) * dt * eye], [(1 - th) * dt * L, eye]], format="csr"
+            [
+                [eye, (1 - th) * dt * eye],
+                [(1 - th) * dt * L, eye - (1 - th) * dt * gamma],
+            ],
+            format="csr",
         )
 
 
@@ -922,6 +959,13 @@ class TimeDependentPDE:
         For the finite difference Jacobian: an operator or a matrix whose
         nonzero entries include those of the Jacobian, typically the linear
         part of *L*.
+    damping : float, ndarray or None
+        For problems of second order in time: a damping coefficient
+        :math:`\gamma \ge 0`, a number or an array with the shape of the
+        grid, that adds :math:`-\gamma\, u_t` to the right hand side,
+        :math:`u_{tt} = L(u) - \gamma u_t + s(t)`. Use
+        :meth:`PML.damping <findiff.PML.damping>` for a layer that absorbs
+        waves at the boundary.
     explicit : callable or None
         A further term :math:`N(u)` or :math:`N(u, t)` of the right hand side,
         :math:`u_t = L(u) + N(u, t) + s(t)`, given as a findiff operator or
@@ -976,6 +1020,7 @@ class TimeDependentPDE:
         jacobian: Callable | None = None,
         sparsity: Any = None,
         explicit: Callable | None = None,
+        damping: ArrayLike | None = None,
     ) -> None:
         if not callable(lhs):
             raise TypeError(
@@ -1004,6 +1049,24 @@ class TimeDependentPDE:
             raise ValueError(
                 f"v0 shape {self.v0.shape} does not match u0 shape {self.u0.shape}"
             )
+        self.damping = None
+        if damping is not None:
+            if self.v0 is None:
+                raise ValueError(
+                    "`damping` is for problems of second order in time (pass "
+                    "the initial velocity v0); for a first-order problem add "
+                    "the term to the operator."
+                )
+            gamma = _as_numeric_array(damping, "damping")
+            if np.iscomplexobj(gamma) or not np.all(np.isfinite(gamma)):
+                raise ValueError("`damping` must be real and finite.")
+            try:
+                self.damping = np.broadcast_to(gamma, self.u0.shape).astype(float)
+            except ValueError:
+                raise ValueError(
+                    "`damping` has the shape %r, which does not fit the grid "
+                    "shape %r." % (gamma.shape, self.u0.shape)
+                ) from None
         if hasattr(lhs, "output_shape"):
             out = lhs.output_shape(self.u0.shape)
             if out != self.u0.shape:
@@ -1259,6 +1322,9 @@ class TimeDependentPDE:
                 newton_tol=newton_tol,
                 newton_maxiter=newton_maxiter,
             )
+
+        if self.damping is not None:
+            stepper.damping = self.damping
 
         # Time-stepping loop
         nt = len(self.t)

@@ -159,11 +159,15 @@ def solve_with_scipy(pde, lhs, method, store_every, options):
     )
     dtype = complex if complex_data else float
 
+    gamma = None if pde.damping is None else pde.damping.reshape(-1)[inner]
     if second_order:
 
         def fun(time, y):
             u_full = eliminate.complete(y[:n_inner], time, dtype)
-            return np.concatenate([y[n_inner:], rate_full(u_full, time)[inner]])
+            acceleration = rate_full(u_full, time)[inner]
+            if gamma is not None:
+                acceleration = acceleration - gamma * y[n_inner:]
+            return np.concatenate([y[n_inner:], acceleration])
 
         y0 = np.concatenate(
             [pde.u0.reshape(-1)[inner], pde.v0.reshape(-1)[inner]]
@@ -191,10 +195,11 @@ def solve_with_scipy(pde, lhs, method, store_every, options):
         if second_order:
             zero = sparse.csr_matrix((n_inner, n_inner))
             eye = sparse.eye(n_inner, format="csr")
+            friction = zero if gamma is None else sparse.diags(-gamma, format="csr")
 
             def jac(time, y):
                 return sparse.bmat(
-                    [[zero, eye], [jac_inner(time, y), zero]], format="csc"
+                    [[zero, eye], [jac_inner(time, y), friction]], format="csc"
                 )
 
         else:

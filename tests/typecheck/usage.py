@@ -14,6 +14,7 @@ import numpy as np
 from findiff import (
     ENO,
     PDE,
+    PML,
     SBP,
     TVD,
     WENO,
@@ -101,6 +102,15 @@ TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5), explicit=lambda u: u * (1 - u)
 )
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="adi")
 TimeDependentPDE(d2, f, bc, [0.0, 1.0]).solve(method="BDF", rtol=1e-8, atol=1e-10)
+
+# perfectly matched and absorbing layers
+layer = PML([x, x], width=0.2)
+assert_type(layer.laplacian(5.0), Expression)
+assert_type(layer.damping(speed=2.0), np.ndarray)
+assert_type(layer.interior, np.ndarray)
+TimeDependentPDE(
+    d2, f, bc, [0.0, 0.1], v0=np.zeros_like(f), damping=PML(x, width=0.2).damping()
+)
 
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)

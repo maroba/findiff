@@ -148,6 +148,7 @@ GALLERY = DOCS / "gallery"
 
 # examples with a figure: compute() and plot(result, path)
 FIGURES = [
+    "absorbing_layers",
     "adi",
     "advection_diffusion",
     "advection_schemes",
@@ -1151,6 +1152,25 @@ def test_gallery_adi():
     for error in errors.values():
         assert np.all(np.log2(error[:-1] / error[1:]) > 1.9)
     assert len(times[3, "adi"][0]) == 2 and len(times[3, "crank-nicolson"][0]) == 1
+
+
+def test_gallery_absorbing_layers():
+    import numpy as np
+
+    example = _gallery_example("absorbing_layers")
+    (x, inner, with_pml, without, exact), (t, energies) = example.compute(
+        {"n": 121, "k": 6.0}, {"n": 121, "end": 6.0}
+    )
+    middle = len(x) // 2
+    line = x[middle:]
+    inside = (line > 0.5) & (line <= inner)
+    error_pml = np.max(np.abs(with_pml[middle:, middle] - exact)[inside])
+    error_without = np.max(np.abs(without[middle:, middle] - exact)[inside])
+    assert error_pml < error_without / 10
+    absorbed = energies["absorbing layer"]
+    reflected = energies["u = 0 at the edges"]
+    assert absorbed[-1] < 1e-2 * absorbed[0]
+    assert reflected[-1] > 0.3 * reflected[0]
 
 
 @pytest.mark.parametrize("name", FIGURES)

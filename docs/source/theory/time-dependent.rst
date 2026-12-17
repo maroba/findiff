@@ -259,6 +259,72 @@ follow the accuracy alone. :doc:`../gallery/stiff_integrators` shows the
 difference.
 
 
+Absorbing Boundaries
+--------------------
+
+Waves in open space leave any bounded region. On a grid that ends, a
+condition like :math:`u = 0` reflects them completely. Bérenger's
+**perfectly matched layer** absorbs them instead. For the Helmholtz equation
+:math:`\nabla^2 u + k^2 u = f`, the time dependence :math:`e^{-i\omega t}`
+and outgoing waves :math:`e^{ikx}`, it continues the coordinate across the
+layer into the complex plane,
+
+.. math::
+
+    \tilde x = x + \frac{i}{k} \int^x \sigma(\xi)\, d\xi,
+    \qquad
+    \frac{\partial}{\partial \tilde x} = \frac{1}{s(x)} \frac{\partial}{\partial x},
+    \qquad s = 1 + \frac{i \sigma(x)}{k}.
+
+The solutions are analytic in :math:`x`, so they continue as well: the
+outgoing wave becomes :math:`e^{ik\tilde x} = e^{ikx}\,e^{-\int \sigma}`
+and decays in the layer, while the equation is unchanged where
+:math:`\sigma = 0`. In the continuous problem, the interface between the
+two regions reflects nothing for any angle of incidence and any frequency.
+The wave that is reflected at the outer edge of a layer of width :math:`d`
+and comes back has the amplitude
+:math:`R = e^{-2\int_0^d \sigma}`. With the profile
+:math:`\sigma = \sigma_{\max} (\xi/d)^m`, *findiff* chooses
+:math:`\sigma_{\max} = (m + 1)\ln(1/R) / (2d)` for a given ``reflection``
+:math:`R`. Dividing by :math:`k` makes the decay the same for all
+frequencies.
+
+Along each axis the stretched Laplacian is
+
+.. math::
+
+    \frac{1}{s} \frac{\partial}{\partial x}
+    \left(\frac{1}{s} \frac{\partial u}{\partial x}\right)
+    = \frac{1}{s^2} \frac{\partial^2 u}{\partial x^2}
+    - \frac{s'}{s^3} \frac{\partial u}{\partial x}.
+
+*findiff* discretizes the right hand side with the exact :math:`s'`: the
+second derivative keeps its compact stencil, and outside the layer the
+operator is the ordinary Laplacian. Composing two first derivatives would
+use a stencil of twice the width, which decouples neighbouring points. On
+the grid, the layer reflects a little because :math:`\sigma` changes from
+point to point; this reflection falls with :math:`h^2`. In 1D, with
+:math:`k = 20` and a layer of width 0.5 sampled by 200 points, it is
+:math:`4 \cdot 10^{-6}`.
+
+In **time**, the complex stretching corresponds to a damping that differs
+for each frequency and needs further fields. The simpler **absorbing
+layer** adds the damping term of the telegraph equation,
+
+.. math::
+
+    u_{tt} = c^2 \nabla^2 u - \gamma u_t,
+    \qquad \gamma = 2 c \sigma.
+
+A wave whose frequency is well above :math:`\gamma` decays like
+:math:`e^{-\int \sigma}` along its path, as in the PML. Longer waves are
+overdamped: they spread diffusively and are partly reflected where
+:math:`\gamma` changes, which makes such layers imperfect. A layer several
+wavelengths wide with a moderate damping (``reflection`` around
+:math:`10^{-3}`) reflects about a percent of the amplitude or less.
+:doc:`../gallery/absorbing_layers` shows both kinds of layers.
+
+
 What findiff Checks
 -------------------
 
