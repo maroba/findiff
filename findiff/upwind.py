@@ -14,6 +14,7 @@ which keeps explicit time steps of advection problems stable.
 
 from __future__ import annotations
 
+import numbers
 from fractions import Fraction
 
 import numpy as np
@@ -32,18 +33,36 @@ from findiff.rowwise import (
 )
 
 
+def _is_real_scalar(value):
+    return not isinstance(value, (bool, np.bool_)) and isinstance(
+        value, (int, float, np.integer, np.floating, numbers.Real)
+    )
+
+
 def check_velocity(upwind):
     """Checks the `upwind` argument: a number or an array of velocities."""
     if upwind is None:
         return
-    if isinstance(upwind, bool) or not (
-        isinstance(upwind, (int, float, np.number)) or is_array(upwind)
-    ):
+    if _is_real_scalar(upwind):
+        try:
+            finite = bool(np.isfinite(upwind))
+        except TypeError:
+            finite = bool(np.isfinite(float(upwind)))
+        if not finite:
+            raise ValueError("`upwind` must be finite, got %r." % (upwind,))
+        return
+    if not is_array(upwind) or isinstance(upwind, np.generic):
         raise TypeError(
             "`upwind` must be a number or an array: the velocity (or its "
             "sign) that decides the side of the stencil, got %r." % (upwind,)
         )
-    if not is_array(upwind) and not np.isfinite(upwind):
+    velocity = np.asarray(upwind)
+    if velocity.dtype.kind not in "iuf":
+        raise TypeError(
+            "`upwind` must be a number or an array: the velocity (or its "
+            "sign) that decides the side of the stencil, got %r." % (upwind,)
+        )
+    if not np.all(np.isfinite(velocity)):
         raise ValueError("`upwind` must be finite, got %r." % (upwind,))
 
 
@@ -111,19 +130,26 @@ class UpwindDifferentiator:
                 % (velocity.shape, tuple(shape))
             ) from None
 
+    def _scalar_side(self):
+        return self.positive if self.upwind >= 0 else self.negative
+
     def __call__(self, f):
-        if not is_array(self.upwind):
-            side = self.positive if self.upwind >= 0 else self.negative
-            return side(f)
+        if _is_real_scalar(self.upwind):
+            return self._scalar_side()(f)
+        if not hasattr(f, "shape"):
+            raise ValueError(
+                "Diff objects can only be applied to arrays or evaluated(!) "
+                "functions returning arrays"
+            )
         xp = get_namespace(f)
         mask = self._mask(f.shape)
         return xp.where(xp.asarray(mask), self.positive(f), self.negative(f))
 
     def matrix(self, shape):
-        if not is_array(self.upwind):
-            side = self.positive if self.upwind >= 0 else self.negative
-            return side.matrix(shape)
-        mask = self._mask(tuple(shape)).reshape(-1).astype(float)
+        if _is_real_scalar(self.upwind):
+            return self._scalar_side().matrix(shape)
+        shape = (int(shape),) if isinstance(shape, numbers.Integral) else tuple(shape)
+        mask = self._mask(shape).reshape(-1).astype(float)
         return sparse.csr_matrix(
             sparse.diags(mask) @ self.positive.matrix(shape)
             + sparse.diags(1 - mask) @ self.negative.matrix(shape)

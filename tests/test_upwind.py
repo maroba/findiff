@@ -226,3 +226,78 @@ def test_weno_set_grid_and_expression_input():
         d.set_grid(Grid(NonEquidistantAxis(0, np.linspace(0, 1, 11) ** 2)))
     x = np.linspace(0, 1, 11)
     np.testing.assert_allclose(WENO(0, 0.1)(Identity(), x), 1)
+
+
+def test_upwind_matrix_with_integer_shape_and_numpy_scalar():
+    x = np.linspace(0, 1, 11)
+    dx = x[1] - x[0]
+    f = np.cos(3 * x)
+    vel = np.sin(2 * np.pi * x)
+
+    d = Diff(0, dx, acc=3, upwind=vel)
+    np.testing.assert_allclose(
+        d.matrix(len(x)).toarray(), d.matrix((len(x),)).toarray()
+    )
+    np.testing.assert_allclose(d.matrix(np.int64(len(x))) @ f, d(f))
+
+    d_neg = Diff(-1, dx, acc=2, upwind=vel)
+    np.testing.assert_allclose(d_neg.matrix(len(x)) @ f, d_neg(f))
+
+    for scalar_pos in (np.float64(dx), np.int64(0), np.array(0.0)):
+        d_pos = Diff(0, dx, acc=2, upwind=scalar_pos)
+        expected = Diff(0, dx, acc=2, upwind=1)
+        np.testing.assert_allclose(
+            d_pos.matrix(len(x)).toarray(), expected.matrix(len(x)).toarray()
+        )
+        np.testing.assert_allclose(d_pos(f), expected(f))
+
+    for scalar_neg in (np.float64(-dx), np.array(-1.0)):
+        d_neg_s = Diff(0, dx, acc=2, upwind=scalar_neg)
+        expected = Diff(0, dx, acc=2, upwind=-1)
+        np.testing.assert_allclose(
+            d_neg_s.matrix(len(x)).toarray(), expected.matrix(len(x)).toarray()
+        )
+        np.testing.assert_allclose(d_neg_s(f), expected(f))
+
+
+def test_upwind_valid_zero_and_integer_array_boundaries():
+    x = np.linspace(0, 1, 9)
+    dx = x[1] - x[0]
+    f = np.sin(2 * x)
+
+    d_zero = Diff(0, dx, acc=2, upwind=np.zeros(len(x)))
+    np.testing.assert_allclose(d_zero(f), Diff(0, dx, acc=2, upwind=0)(f))
+    np.testing.assert_allclose(d_zero.matrix(len(x)) @ f, d_zero(f))
+
+    int_vel = np.array([1, -1, 0, 1, -2, 0, 3, -1, 0])
+    d_int = Diff(0, dx, acc=2, upwind=int_vel)
+    left = Diff(0, dx, acc=2, upwind=1)(f)
+    right = Diff(0, dx, acc=2, upwind=-1)(f)
+    np.testing.assert_allclose(d_int(f), np.where(int_vel >= 0, left, right))
+    np.testing.assert_allclose(d_int.matrix(len(x)) @ f, d_int(f))
+
+    with pytest.raises(ValueError, match="arrays"):
+        Diff(0, 0.1, upwind=np.ones(5))(5.0)
+
+
+def test_upwind_rejects_nonfinite_and_invalid_velocity_types():
+    for bad_finite in (
+        np.float64(np.nan),
+        np.float64(np.inf),
+        np.array([1.0, np.nan]),
+        np.array([np.inf, -1.0]),
+        np.array(np.nan),
+    ):
+        with pytest.raises(ValueError, match="finite"):
+            Diff(0, 0.1, upwind=bad_finite)
+
+    for bad_type in (
+        True,
+        np.bool_(True),
+        np.complex128(1 + 1j),
+        np.array([True, False]),
+        np.array([1 + 2j, -1.0]),
+        np.array(["1", "-1"]),
+    ):
+        with pytest.raises(TypeError, match="upwind"):
+            Diff(0, 0.1, upwind=bad_type)
