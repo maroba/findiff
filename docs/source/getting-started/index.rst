@@ -2,6 +2,11 @@
 Getting Started
 ===============
 
+This page takes about ten minutes. It shows how to define derivatives, how
+to apply them to arrays and how to control their accuracy. The
+:doc:`../guides/index` goes into the details of every topic.
+
+
 Installation
 ============
 
@@ -9,33 +14,25 @@ Installation
 
     pip install --upgrade findiff
 
-For **GPU / JAX** support, install JAX separately (findiff detects it automatically):
-
-.. code-block:: shell
-
-    pip install jax          # CPU-only
-    pip install jax[cuda12]  # NVIDIA GPU
-
-For **CuPy** support:
-
-.. code-block:: shell
-
-    pip install cupy-cuda12x
+*findiff* needs NumPy, SciPy and SymPy. For GPU support, install JAX or
+CuPy as well; see :doc:`../guides/gpu-backends`.
 
 
-Taking Derivatives
+A First Derivative
 ==================
 
-First Derivatives
------------------
+Sample a function on a grid:
 
-The first derivative along the 0-th axis (":math:`x_0`-axis"),
+.. code-block:: python
 
-.. math::
+    import numpy as np
 
-    \frac{\partial}{\partial x_0}\quad,
+    x = np.linspace(-np.pi, np.pi, 31)
+    dx = x[1] - x[0]
+    f = np.sin(x)
 
-can be defined by
+The derivative :math:`\partial/\partial x` along axis 0 of the array, with
+the grid spacing ``dx``, is
 
 .. code-block:: python
 
@@ -43,283 +40,144 @@ can be defined by
 
     d_dx = Diff(0, dx)
 
-The first argument is the **axis** along which to take the partial derivative.
-The second argument is the **spacing** of the (equidistant) grid along that axis.
-
-Accordingly, the first partial derivative with respect to the `k`-th axis
-
-.. math:: \frac{\partial}{\partial x_k}
-
-is
+``d_dx`` is an operator. Apply it to the array like a function:
 
 .. code-block:: python
 
-    Diff(k, dx_k)
-
-Let's initialize a one-dimensional array ``f`` with some values, for example:
-
-.. code-block:: python
-
-    import numpy as np
-    x = np.linspace(-np.pi, np.pi, 100)
-    dx = x[1] - x[0]
-    f = np.sin(x)
-
-``Diff`` objects behave like operators — call them on a *numpy* ``ndarray``
-(or a JAX / CuPy array) of any shape:
-
-.. code-block:: python
-
-    d_dx = Diff(0, dx)
     df_dx = d_dx(f)
 
-Now ``df_dx`` is a new array with the same shape as ``f`` containing the
-first derivative with respect to the zeroth axis:
+The result has the same shape as ``f``. It is the cosine, also at the two
+ends of the grid, where *findiff* uses one-sided formulas:
 
 .. image:: ../scripts/get_started_plot_1.png
+    :width: 520
+    :align: center
+    :alt: The sine on a grid and its derivative computed with findiff
 
 
-Higher Derivatives
-------------------
+Higher and Mixed Derivatives
+============================
 
-The `n`-th partial derivative, say with respect to :math:`x_k`,
-
-.. math:: \frac{\partial^n}{\partial x_k^n}
-
-is written by exponentiation:
-
-.. code-block:: python
-
-    Diff(k, dx_k) ** n
-
-A **mixed partial derivative** like
-
-.. math:: \frac{\partial^3}{\partial x^2 \partial y}
-
-is written by "multiplication":
+Higher derivatives are powers, mixed derivatives are products:
 
 .. code-block:: python
 
-    Diff(0, dx)**2 * Diff(1, dy)
+    d2_dx2 = Diff(0, dx) ** 2  # second derivative
 
-
-General Differential Operators
-------------------------------
-
-``Diff`` objects can be combined to describe general differential
-operators. For example, the wave operator
-
-.. math::
-
-    \frac{1}{c^2}\frac{\partial^2}{\partial t^2} - \frac{\partial^2}{\partial x^2}
-
-can be written as
+For a two-dimensional array, axis 1 is the second coordinate:
 
 .. code-block:: python
 
-    1 / c**2 * Diff(0, dt)**2 - Diff(1, dx)**2
-
-if the 0-axis represents the `t`-axis and the 1-axis the `x`-axis.
-
-This works both for constant and variable coefficients.
-
-Chaining differential operators is done by multiplication:
-
-.. math::
-
-    \left(\frac{\partial}{\partial x} - \frac{\partial}{\partial y}\right) \cdot
-    \left(\frac{\partial}{\partial x} + \frac{\partial}{\partial y}\right)
-    = \frac{\partial^2}{\partial x^2} - \frac{\partial^2}{\partial y^2}
-
-or in *findiff*:
-
-.. code-block:: python
+    x = y = np.linspace(0, 1, 50)
+    dx = dy = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    f = np.sin(X) * np.cos(Y)
 
     d_dx = Diff(0, dx)
     d_dy = Diff(1, dy)
 
-    (d_dx - d_dy) * (d_dx + d_dy)
+    d2f_dxdy = (d_dx * d_dy)(f)  # the mixed derivative
+
+``indexing="ij"`` makes axis 0 the :math:`x` axis and axis 1 the :math:`y`
+axis. This works the same way for arrays with any number of dimensions.
 
 
-Accuracy Control
-----------------
+General Operators
+=================
 
-By default, *findiff* uses finite difference schemes with
-second order accuracy in the grid spacing. Higher orders can be selected
-with the ``acc`` keyword:
-
-.. code-block:: python
-
-    Diff(0, dx, acc=4)
-
-for fourth order accuracy.
-
-
-Finite Difference Coefficients
-==============================
-
-*findiff* uses finite difference schemes to calculate numerical derivatives.
-If needed, the finite difference coefficients can be obtained from the
-``coefficients`` function, e.g. for the second derivative with second order
-accuracy:
+Operators combine with ``+``, ``-``, ``*`` and with numbers or arrays as
+coefficients, the way you write the math. The Laplacian, a linear
+combination with constant coefficients:
 
 .. code-block:: python
 
-    from findiff import coefficients
-    coefficients(deriv=2, acc=2)
+    laplacian = d_dx**2 + d_dy**2
+    laplace_f = laplacian(f)
 
-which yields
-
-.. code-block:: python
-
-    {'backward': {'accuracy': 2,
-                  'coefficients': array([-1.,  4., -5.,  2.]),
-                  'offsets': array([-3, -2, -1,  0])},
-     'center': {'accuracy': 2,
-                'coefficients': array([ 1., -2.,  1.]),
-                'offsets': array([-1,  0,  1])},
-     'forward': {'accuracy': 2,
-                 'coefficients': array([ 2., -5.,  4., -1.]),
-                 'offsets': array([0, 1, 2, 3])}}
-
-
-Matrix Representations
-======================
-
-For a given ``Diff`` differential operator, you can get a sparse matrix
-representation using the ``matrix`` method:
+An operator with coefficients that vary over the grid,
+:math:`x\,\partial^2/\partial x^2 + y^2\,\partial/\partial y`:
 
 .. code-block:: python
 
-    x = np.linspace(0, 6, 7)
-    d2_dx2 = Diff(0, x[1] - x[0]) ** 2
-    u = x**2
+    operator = X * d_dx**2 + Y**2 * d_dy
+    result = operator(f)
 
-    mat = d2_dx2.matrix(u.shape)  # returns a scipy sparse matrix
-    print(mat.toarray())
-
-yields
+Products of operators are applied one after the other:
+:math:`(\partial_x - \partial_y)(\partial_x + \partial_y) = \partial_x^2 - \partial_y^2`
+is
 
 .. code-block:: python
 
-    [[ 2. -5.  4. -1.  0.  0.  0.]
-     [ 1. -2.  1.  0.  0.  0.  0.]
-     [ 0.  1. -2.  1.  0.  0.  0.]
-     [ 0.  0.  1. -2.  1.  0.  0.]
-     [ 0.  0.  0.  1. -2.  1.  0.]
-     [ 0.  0.  0.  0.  1. -2.  1.]
-     [ 0.  0.  0. -1.  4. -5.  2.]]
-
-This also works for general differential operators.
-
-Operators also have ``eigs`` and ``eigsh`` methods for solving eigenvalue
-problems directly — see the :doc:`../guides/matrix-representation` guide.
+    product = (d_dx - d_dy) * (d_dx + d_dy)
 
 
-Stencils
+Accuracy
 ========
 
-Automatic Stencils
-------------------
-
-When you define a differential operator, *findiff* automatically
-chooses suitable stencils to apply on a given grid. For instance, consider
-the 2D Laplacian
-
-.. math::
-    \frac{\partial^2}{\partial x^2} + \frac{\partial^2}{\partial y^2}
-
-defined (in second order accuracy) as
+The default accuracy order is 2: the error falls with the square of the grid
+spacing. Ask for any even order with ``acc``, when you define the operator
+or when you apply it:
 
 .. code-block:: python
 
-    laplacian = Diff(0, dx) ** 2 + Diff(1, dy) ** 2
+    d_dx = Diff(0, dx, acc=4)
+    df_dx = d_dx(f)
 
-When applied, *findiff* selects the appropriate stencil for each grid point.
-You can inspect the stencils by calling the ``stencil`` method:
+    df_dx = Diff(0, dx)(f, acc=6)
 
-.. code-block:: python
+The accuracy order holds on the whole grid, at the boundary as well. The
+gallery example :doc:`../gallery/convergence` shows how fast the error falls
+for each order, compared with ``numpy.gradient``.
 
-    laplacian.stencil(f.shape)
 
-In the interior of the grid, the stencil looks like this:
+Other Grids
+===========
 
-.. image:: ../images/laplace2d.png
-    :width: 400
-    :align: center
-
-Near the boundaries, *findiff* automatically switches to asymmetric stencils
-(of the same accuracy order), for example for a corner:
-
-.. image:: ../images/stencil_laplace2d_corner.png
-    :width: 400
-    :align: center
-
-Stencils can also be applied to individual grid points:
+For a **non-uniform** grid, pass the coordinates instead of the spacing:
 
 .. code-block:: python
 
-    x = y = np.linspace(0, 1, 101)
-    X, Y = np.meshgrid(x, y, indexing='ij')
-    f = X**3 + Y**3
+    x = np.cumsum(np.linspace(0.01, 0.1, 40))  # points that get farther apart
+    d_dx = Diff(0, x)
+    df_dx = d_dx(np.sin(x))
 
-    stencils = laplacian.stencil(f.shape)
-    stencils.apply(f, (100, 100))  # evaluate at f[100, 100] → 12
-
-
-Custom Stencils
----------------
-
-You can create custom stencils directly using the ``Stencil`` class:
+For a **periodic** axis, say so. The last grid point is then a neighbor of
+the first one, so leave out the end point of the period:
 
 .. code-block:: python
 
-    from findiff import Stencil
+    x = np.linspace(0, 2 * np.pi, 100, endpoint=False)
+    d_dx = Diff(0, x[1] - x[0], periodic=True)
+    df_dx = d_dx(np.sin(x))
 
-    # x-shaped offsets for 2D Laplacian
-    offsets = [(0, 0), (1, 1), (-1, -1), (1, -1), (-1, 1)]
-    stencil = Stencil(offsets, {(2, 0): 1, (0, 2): 1})
 
-The second argument defines the derivative operator:
-``{(2, 0): 1, (0, 2): 1}`` corresponds to
-:math:`\frac{\partial^2}{\partial x_0^2} + \frac{\partial^2}{\partial x_1^2}`.
+Vector Calculus
+===============
 
-Pass the grid spacing with ``spacings`` and apply the stencil by calling it.
-Select where to evaluate with exactly one of ``at`` (a single grid point)
-and ``on`` (several points, given as one slice per axis or as a boolean
-mask):
+Gradient, divergence, curl and Laplacian are ready-made. They take the grid
+spacings of all axes:
 
 .. code-block:: python
 
-    stencil = Stencil(offsets, {(2, 0): 1, (0, 2): 1}, spacings=x[1] - x[0])
+    from findiff import Gradient, Laplacian
 
-    stencil(f, at=(50, 50))    # value at a single point → 6
+    x = y = z = np.linspace(0, 1, 30)
+    h = x[1] - x[0]
+    X, Y, Z = np.meshgrid(x, y, z, indexing="ij")
+    f = np.sin(X) * np.cos(Y) * Z
 
-    # all interior points
-    lap_f = stencil(f, on=(slice(1, -1), slice(1, -1)))
-
-    # the same with a boolean mask
-    mask = np.zeros(f.shape, dtype=bool)
-    mask[1:-1, 1:-1] = True
-    lap_f = stencil(f, on=mask)
-
-With ``on``, the result has the shape of ``f`` and is zero at the points
-that were not selected. A stencil that reaches outside of the grid raises
-an ``IndexError``. ``stencil.values`` holds the coefficients and
-``stencil.accuracy`` the accuracy order.
+    grad_f = Gradient(h=[h, h, h])(f)  # shape (3, 30, 30, 30)
+    laplace_f = Laplacian(h=[h, h, h])(f)
 
 
-Legacy API
-==========
+Where to Go Next
+================
 
-Before version 0.11, the main class was called ``FinDiff``. It is still available
-for backward compatibility:
-
-.. code-block:: python
-
-    from findiff import FinDiff
-
-    # equivalent to Diff(0, dx)
-    d_dx = FinDiff(0, dx, 1)
-
-New code should use ``Diff`` instead.
+- The :doc:`../gallery` has complete programs with pictures, from
+  derivatives of measured data to vibrating drums.
+- The :doc:`../guides/index` explains every topic: grids, accuracy, compact
+  schemes, error estimates, coefficients and stencils, matrices, GPUs and
+  differential equations.
+- :doc:`../comparison` says when *findiff* is the right tool and when
+  another one serves you better.
+- The :doc:`../api/index` lists all classes and functions.

@@ -30,6 +30,11 @@ FIGURES = [
     "polar",
     "stencils",
     "matrices",
+    "oscillator",
+    "laplace_poisson",
+    "heat_plate",
+    "advection_diffusion",
+    "heat_equation",
     "drum",
     "double_well",
 ]

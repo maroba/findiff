@@ -5,8 +5,7 @@ page of the guides explains things with snippets that are not complete
 programs, so three kinds of blocks are skipped: blocks that are no Python
 code (printed results), blocks that use names the page never defines, and
 blocks that need an optional package which is not installed. Everything
-else must run. The recipes of the cookbook are complete programs and must
-run without exception.
+else must run. The programs of the gallery are tested below.
 """
 
 import re
@@ -21,8 +20,8 @@ DOCS = ROOT / "docs" / "source"
 # snippets with placeholders instead of code
 PLACEHOLDERS = ("LinearOperator(...)",)
 
-# pages whose blocks are complete programs
-SELF_CONTAINED = ("cookbook.rst",)
+# pages whose blocks are complete programs, relative to the root
+SELF_CONTAINED = ("docs/source/index.rst", "docs/source/getting-started/index.rst")
 
 OPTIONAL_PACKAGES = ("jax", "cupy")
 
@@ -88,14 +87,18 @@ def _missing_optional_package(error):
     )
 
 
-@pytest.mark.parametrize("page", _pages(), ids=lambda page: page.name)
+def _name(page):
+    return page.relative_to(ROOT).as_posix()
+
+
+@pytest.mark.parametrize("page", _pages(), ids=_name)
 def test_code_examples_run(page, tmp_path, monkeypatch):
     matplotlib = pytest.importorskip("matplotlib")
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     monkeypatch.chdir(tmp_path)  # examples may write files
-    self_contained = page.name in SELF_CONTAINED
+    self_contained = _name(page) in SELF_CONTAINED
     namespace = {}
     executed = 0
     missing_package = None
@@ -103,7 +106,7 @@ def test_code_examples_run(page, tmp_path, monkeypatch):
         for number, block in enumerate(_code_blocks(page)):
             if any(placeholder in block for placeholder in PLACEHOLDERS):
                 continue
-            where = f"{page.name}, code block {number}"
+            where = f"{_name(page)}, code block {number}"
             try:
                 code = compile(_as_script(block), where, "exec")
             except SyntaxError:
@@ -128,21 +131,24 @@ def test_code_examples_run(page, tmp_path, monkeypatch):
         plt.close("all")
 
     if executed == 0 and missing_package:
-        pytest.skip(f"The examples of {page.name} need {missing_package}")
-    assert executed > 0, f"No code block of {page.name} could be executed"
+        pytest.skip(f"The examples of {_name(page)} need {missing_package}")
+    assert executed > 0, f"No code block of {_name(page)} could be executed"
 
 
 def test_documentation_is_found():
     if not DOCS.is_dir():
         pytest.skip("The documentation sources are not available")
-    names = {page.name for page in _pages()}
-    assert {"cookbook.rst", "solving-pdes.rst", "boundary-conditions.rst"} <= names
+    names = {_name(page) for page in _pages()}
+    assert set(SELF_CONTAINED) <= names
+    guides = {"coefficients-and-stencils", "symbolic-schemes", "solving-pdes"}
+    assert {f"docs/source/guides/{guide}.rst" for guide in guides} <= names
 
 
 GALLERY = DOCS / "gallery"
 
 # examples with a figure: compute() and plot(result, path)
 FIGURES = [
+    "advection_diffusion",
     "boundary_layer",
     "convergence",
     "critical_points",
@@ -152,8 +158,12 @@ FIGURES = [
     "edges",
     "error_estimate",
     "field_lines",
+    "heat_equation",
+    "heat_plate",
     "kepler",
+    "laplace_poisson",
     "matrices",
+    "oscillator",
     "polar",
     "short_waves",
     "stencils",
@@ -426,6 +436,85 @@ def test_gallery_double_well():
     assert lower_gap == pytest.approx(0.0054, abs=2e-4)
     assert upper_gap == pytest.approx(0.29, abs=5e-3)
     assert between > 15 * upper_gap
+
+
+def test_gallery_oscillator():
+    import numpy as np
+
+    example = _gallery_example("oscillator")
+    t, solutions = example.compute()
+
+    exact = example.exact(t)
+    np.testing.assert_allclose(exact[[0, -1]], [0, 1], atol=1e-12)
+    # the exact solution solves the equation
+    fine = np.linspace(0, 10, 20001)
+    u = example.exact(fine)
+    du = np.gradient(u, fine[1] - fine[0])
+    d2u = np.gradient(du, fine[1] - fine[0])
+    residual = (d2u - du + 5 * u - np.cos(2 * fine))[5:-5]
+    assert np.abs(residual).max() < 1e-4 * np.abs(u).max()
+
+    assert np.abs(solutions[2] - exact).max() == pytest.approx(3.7, rel=0.05)
+    assert np.abs(solutions[4] - exact).max() < 5e-3
+
+
+def test_gallery_laplace_poisson():
+    import numpy as np
+
+    example = _gallery_example("laplace_poisson")
+    for acc, tolerance in ((2, 2e-4), (4, 1e-7)):
+        x, y, *problems = example.compute(acc=acc)
+        for u, exact in problems:
+            assert np.abs(u - exact).max() < tolerance
+
+
+def test_gallery_heat_plate():
+    import numpy as np
+
+    def trapezoid(values, grid):
+        return np.sum((values[1:] + values[:-1]) / 2 * np.diff(grid))
+
+    x, y, temperature, flux = _gallery_example("heat_plate").compute()
+
+    assert temperature.min() == pytest.approx(100)
+    assert temperature.max() == pytest.approx(300)
+    np.testing.assert_allclose(temperature[:, 0], 300)
+    # no heat flows across the insulated edges ...
+    assert np.abs(flux[0][0, :]).max() < 1e-8
+    assert np.abs(flux[1][1:-1, -1]).max() < 1e-8
+    # ... so what enters at the bottom leaves through the right edge
+    entering = trapezoid(flux[1][:, 0], x)
+    leaving = trapezoid(flux[0][-1, :], y)
+    assert entering > 100
+    assert leaving == pytest.approx(entering, rel=0.02)
+
+
+def test_gallery_advection_diffusion():
+    import numpy as np
+
+    example = _gallery_example("advection_diffusion")
+    x, solutions = example.compute()
+
+    assert len(solutions) == len(example.DIFFUSIONS)
+    for diffusion, u in zip(example.DIFFUSIONS, solutions):
+        exact = example.exact(x, diffusion)
+        assert exact[0] == pytest.approx(1)
+        assert np.abs(u - exact).max() < 5e-3
+    # the larger the Peclet number, the more stays at one
+    assert solutions[0][100] < solutions[1][100] < solutions[2][100]
+
+
+def test_gallery_heat_equation():
+    import numpy as np
+
+    example = _gallery_example("heat_equation")
+    x, times, temperatures = example.compute()
+
+    np.testing.assert_allclose(times, [0, 0.25, 1, 4, 16])
+    for time, u in zip(times, temperatures):
+        np.testing.assert_allclose(u, example.exact(x, time), atol=3e-4)
+    # the temperature only falls
+    assert np.all(np.diff(temperatures.max(axis=1)) < 0)
 
 
 def test_gallery_double_slit():

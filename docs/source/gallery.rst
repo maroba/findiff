@@ -146,12 +146,52 @@ Differential Equations
 .. toctree::
     :hidden:
 
+    gallery/oscillator
+    gallery/laplace_poisson
+    gallery/heat_plate
+    gallery/advection_diffusion
+    gallery/heat_equation
     gallery/drum
     gallery/double_well
     gallery/double_slit
     gallery/tunneling
 
 .. container:: gallery-grid
+
+    .. figure:: images/gallery/oscillator_preview.png
+        :target: gallery/oscillator.html
+        :alt: The solution of a driven oscillator and its error
+
+        :doc:`A driven oscillator <gallery/oscillator>`:
+        a boundary value problem, second against fourth order.
+
+    .. figure:: images/gallery/laplace_poisson_preview.png
+        :target: gallery/laplace_poisson.html
+        :alt: Solutions of the Laplace and the Poisson equation
+
+        :doc:`Laplace and Poisson equations <gallery/laplace_poisson>`:
+        on a square, compared with the exact solutions.
+
+    .. figure:: images/gallery/heat_plate_preview.png
+        :target: gallery/heat_plate.html
+        :alt: Temperature and heat flow in a plate
+
+        :doc:`Heat flow in a plate <gallery/heat_plate>`:
+        Dirichlet and Neumann conditions on different edges.
+
+    .. figure:: images/gallery/advection_diffusion_preview.png
+        :target: gallery/advection_diffusion.html
+        :alt: Concentration profiles for three Peclet numbers
+
+        :doc:`Advection and diffusion <gallery/advection_diffusion>`:
+        with a Robin condition at the outlet.
+
+    .. figure:: images/gallery/heat_equation_preview.png
+        :target: gallery/heat_equation.html
+        :alt: Temperature profiles of a cooling rod
+
+        :doc:`A rod cools down <gallery/heat_equation>`:
+        the heat equation, solved in time.
 
     .. figure:: images/gallery/drum_preview.png
         :target: gallery/drum.html

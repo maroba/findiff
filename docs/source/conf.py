@@ -15,13 +15,22 @@ extensions = [
     "sphinx.ext.doctest",
     "sphinx.ext.intersphinx",
     "sphinx.ext.mathjax",
-    "IPython.sphinxext.ipython_console_highlighting",
-    "IPython.sphinxext.ipython_directive",
-    "nbsphinx",
+    "sphinx_reredirects",
 ]
 
-nbsphinx_execute = "always"
-nbsphinx_kernel_name = "python3"
+# Pages that moved. GitHub Pages cannot redirect on the server, so a small
+# page that forwards the browser is written at the old address.
+redirects = {
+    "examples": "gallery.html",
+    "examples-basic": "guides/basic-derivatives.html",
+    "examples-non-uniform-grids": "guides/non-uniform-grids.html",
+    "examples-periodic": "guides/periodic-bc.html",
+    "examples-polar": "guides/polar-coordinates.html",
+    "examples-stencils": "guides/coefficients-and-stencils.html",
+    "examples-vector-calculus": "guides/vector-calculus.html",
+    "symbolic": "guides/symbolic-schemes.html",
+    "guides/cookbook": "../gallery.html#differential-equations",
+}
 
 templates_path = ["_templates"]
 source_suffix = ".rst"
@@ -36,7 +45,7 @@ release = __version__
 
 language = "en"
 
-exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "**.ipynb_checkpoints"]
+exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
 
 pygments_style = "sphinx"
 highlight_language = "python"

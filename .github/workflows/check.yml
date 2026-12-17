@@ -58,7 +58,7 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest pytest-cov ipykernel nbclient matplotlib
+          python -m pip install pytest pytest-cov matplotlib
       - name: Install package
         run: pip install -e .
       - name: Show installed packages

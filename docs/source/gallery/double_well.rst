@@ -26,3 +26,22 @@ closer to the top of the barrier, it is 0.29.
 
 The complete program, including the plot, is
 :download:`double_well.py <double_well.py>`. :doc:`../guides/solving-pdes` explains eigenvalue problems.
+
+A test with a known answer: in the harmonic potential :math:`V = x^2/2` the
+energies are :math:`n + \tfrac{1}{2}`. The same few lines find them:
+
+.. code-block:: python
+
+    import numpy as np
+    from findiff import BoundaryConditions, Diff, Identity
+
+    x = np.linspace(-8, 8, 300)
+    dx = x[1] - x[0]
+
+    hamiltonian = -0.5 * Diff(0, dx) ** 2 + 0.5 * x**2 * Identity()
+
+    bc = BoundaryConditions(x.shape)
+    bc.set_boundary(0)
+
+    energies, states = hamiltonian.eigsh(x.shape, k=6, which="SM", bc=bc)
+    print(energies)  # [0.4999 1.4996 2.4988 3.4978 4.4963 5.4945]

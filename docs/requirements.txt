@@ -1,7 +1,7 @@
+sphinx
+sphinx_rtd_theme
+sphinx-reredirects
 numpy
 scipy
+sympy
 matplotlib
-sphinx_rtd_theme
-ipython
-ipykernel
-nbsphinx
