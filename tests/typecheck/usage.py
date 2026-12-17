@@ -95,6 +95,13 @@ TimeDependentPDE(
     lambda u, t: d2(u) + u * (1 - u), f, bc, np.linspace(0, 1, 5), sparsity=d2
 ).solve(method="backward-euler", newton_tol=1e-8, newton_maxiter=10)
 
+# IMEX, ADI and the integrators of SciPy
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5), explicit=lambda u: u * (1 - u)).solve(
+    method="imex-rk2"
+)
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="adi")
+TimeDependentPDE(d2, f, bc, [0.0, 1.0]).solve(method="BDF", rtol=1e-8, atol=1e-10)
+
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)
 assert_type(filt(f), np.ndarray)

@@ -113,6 +113,152 @@ the spatial one. With implicit methods, the time step is limited only by
 accuracy.
 
 
+Implicit-Explicit Methods
+-------------------------
+
+Many problems have the form
+
+.. math::
+
+    \frac{d\mathbf{u}}{dt} = A\,\mathbf{u} + \mathbf{s}(t)
+    + \mathbf{N}(\mathbf{u}, t),
+
+with a stiff linear part :math:`A` (diffusion) and a nonstiff, possibly
+nonlinear part :math:`\mathbf{N}` (reaction, slow advection). An
+implicit-explicit (IMEX) Runge-Kutta method has two Butcher tableaux, an
+implicit one :math:`(a_{ij}, b_j)` for :math:`A` and :math:`\mathbf{s}`, and
+an explicit one :math:`(\tilde a_{ij}, \tilde b_j)` for :math:`\mathbf{N}`.
+Its stages are
+
+.. math::
+
+    \mathbf{U}_i = \mathbf{u}^n
+    + \Delta t \sum_{j < i} \tilde a_{ij}\, \mathbf{N}(\mathbf{U}_j, t_j)
+    + \Delta t \sum_{j \le i} a_{ij}\, \big(A\,\mathbf{U}_j + \mathbf{s}(t_j)\big),
+
+so each stage solves a linear system with the matrix
+:math:`I - a_{ii} \Delta t A`. The methods of Ascher, Ruuth and Spiteri
+that *findiff* implements have the same diagonal :math:`a_{ii} = \gamma` in
+all implicit stages, so one factorization serves all stages and all steps:
+
+.. list-table::
+    :header-rows: 1
+
+    * - method
+      - order
+      - implicit stages
+      - :math:`\gamma`
+    * - ``imex-euler``
+      - 1
+      - 1
+      - 1
+    * - ``imex-rk2``: ARS(2,2,2)
+      - 2
+      - 2
+      - :math:`1 - 1/\sqrt{2}`
+    * - ``imex-rk3``: ARS(3,4,3)
+      - 3
+      - 3
+      - 0.43587
+
+The implicit parts are L-stable: stable for any step and damping the
+stiffest components completely, :math:`R(z) \to 0` for
+:math:`z \to -\infty`. The time step is limited only by the explicit
+part, :math:`\Delta t\, \|\partial \mathbf{N} / \partial \mathbf{u}\|
+\lesssim 1`, typically independent of the grid. For problems where :math:`A`
+is very stiff, such as diffusion on a fine grid with boundary values,
+the order of the third-order method can fall towards two (*order
+reduction*), because its stages are less accurate than its final
+combination.
+
+
+Operator Splitting: ADI
+-----------------------
+
+For diffusion in two or three dimensions, the matrix
+:math:`I - \tfrac12 \Delta t A` of Crank-Nicolson couples all grid points,
+and its LU factors fill in: in 3D they have far more entries than
+:math:`A`. If the operator is a sum of parts along single axes,
+:math:`A = A_1 + \dots + A_d` (no mixed derivatives), the **alternating
+direction implicit** method of Douglas replaces this matrix by a product of
+one-dimensional ones. With :math:`\theta = 1/2`:
+
+.. math::
+
+    \mathbf{Y}_0 &= \mathbf{u}^n + \Delta t\,\big(A\,\mathbf{u}^n + \bar{\mathbf{s}}\big), \\
+    \big(I - \theta \Delta t A_j\big)\,\mathbf{Y}_j &=
+    \mathbf{Y}_{j-1} - \theta \Delta t A_j\,\mathbf{u}^n,
+    \qquad j = 1, \dots, d, \\
+    \mathbf{u}^{n+1} &= \mathbf{Y}_d,
+
+with the source :math:`\bar{\mathbf{s}}` averaged over the step. Combining
+the stages gives
+
+.. math::
+
+    \big(I - \theta \Delta t A_1\big) \cdots \big(I - \theta \Delta t A_d\big)
+    \big(\mathbf{u}^{n+1} - \mathbf{u}^n\big)
+    = \Delta t\,\big(A\,\mathbf{u}^n + \bar{\mathbf{s}}\big).
+
+Multiplying out the product gives :math:`I - \theta \Delta t A` plus
+terms like :math:`\theta^2 \Delta t^2 A_1 A_2`, which is Crank-Nicolson
+plus a perturbation of size :math:`\Delta t^2 (\mathbf{u}^{n+1} -
+\mathbf{u}^n) = O(\Delta t^3)` per step. So ADI is of second order, like
+Crank-Nicolson. For the Laplacian, whose parts commute and have negative
+eigenvalues, it is stable for any time step in two and three dimensions.
+Each matrix :math:`I - \theta \Delta t A_j` couples only the points along
+grid lines in direction :math:`j`; its LU factors have no fill-in, and the
+cost of a step is proportional to the number of grid points. The boundary
+rows take the Dirichlet values of the new time in each stage, which is why
+ADI is restricted to Dirichlet conditions. :doc:`../gallery/adi` compares it
+with Crank-Nicolson. The original ADI method of Peaceman and Rachford is a
+variant for two dimensions.
+
+
+Adaptive Time Steps
+-------------------
+
+The integrators of SciPy (``scipy.integrate.solve_ivp``) take a system of
+ordinary differential equations without constraints. *findiff* therefore
+eliminates the boundary conditions. With the rows :math:`b` of the boundary
+points and :math:`i` of the other points, the conditions read
+:math:`B_{bb}\,\mathbf{u}_b + B_{bi}\,\mathbf{u}_i = \mathbf{g}(t)`, which
+gives the boundary values
+
+.. math::
+
+    \mathbf{u}_b = B_{bb}^{-1}\big(\mathbf{g}(t) - B_{bi}\,\mathbf{u}_i\big)
+
+for Dirichlet, Neumann and Robin conditions alike, as long as each
+condition involves the value at its own boundary point. The integrators
+solve for :math:`\mathbf{u}_i` alone; the right hand side first completes
+:math:`\mathbf{u}` by the boundary values, then evaluates the operator. The
+implicit integrators need the Jacobian of this reduced system,
+
+.. math::
+
+    J_{ii} - J_{ib}\,B_{bb}^{-1} B_{bi},
+
+where :math:`J` is the Jacobian of the operator, the matrix :math:`A` for a
+linear one. For problems of second order in time the unknowns are
+:math:`\mathbf{u}_i` and :math:`\mathbf{v}_i`, with the Jacobian
+:math:`\begin{pmatrix} 0 & I \\ J & 0 \end{pmatrix}`.
+
+The integrators estimate the error of each step with an embedded method of
+lower order and accept the step if the estimate is below
+:math:`\text{atol} + \text{rtol}\,|\mathbf{u}|` in a weighted norm; the next
+step is chosen to keep it there. For explicit integrators (RK23, RK45,
+DOP853) this works only as long as accuracy limits the step. On a stiff
+problem, steps beyond the stability limit make the error estimate grow, the
+integrator rejects them, and the steps settle at the stability limit,
+:math:`\Delta t \sim h^2` for diffusion, however smooth the solution. The
+implicit integrators Radau (Radau IIA of order 5) and BDF (backward
+differentiation formulas of variable order 1 to 5), and LSODA, which
+switches between Adams and BDF methods, are stable for large steps and
+follow the accuracy alone. :doc:`../gallery/stiff_integrators` shows the
+difference.
+
+
 What findiff Checks
 -------------------
 

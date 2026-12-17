@@ -148,8 +148,10 @@ GALLERY = DOCS / "gallery"
 
 # examples with a figure: compute() and plot(result, path)
 FIGURES = [
+    "adi",
     "advection_diffusion",
     "advection_schemes",
+    "allen_cahn",
     "boundary_layer",
     "boundary_stability",
     "bratu",
@@ -190,6 +192,7 @@ FIGURES = [
     "short_waves",
     "stability_regions",
     "stencils",
+    "stiff_integrators",
     "strain",
     "vortices",
 ]
@@ -1106,6 +1109,48 @@ def test_gallery_fisher_kpp():
     speed = (fronts[-1] - fronts[-2]) / (t[-1] - t[-2])
     assert 1.85 < speed < 2
     assert u[-1].min() > -1e-6 and u[-1].max() < 1 + 1e-6
+
+
+def test_gallery_allen_cahn():
+    import numpy as np
+
+    example = _gallery_example("allen_cahn")
+    result = example.compute(n=48, eps=0.05, end=4.0, dt=0.25, snapshots=(1.0, 4.0))
+    energy, reference = result["energy_imex"], result["energy_rk4"]
+    assert np.all(np.diff(energy) < 0)
+    assert np.max(np.abs(energy - reference) / reference) < 0.02
+    assert result["steps_imex"] < result["steps_rk4"]
+
+
+def test_gallery_stiff_integrators():
+    import numpy as np
+
+    example = _gallery_example("stiff_integrators")
+    x, t, u, evaluations = example.compute(
+        n=101, end=100.0, end_explicit=20.0, outputs=20
+    )
+    fronts = [np.sum(np.diff(np.sign(v)) != 0) for v in u[1:]]
+    assert fronts[0] == 5 and fronts[-1] == 3
+    for stiff in ("BDF", "Radau", "LSODA"):
+        assert evaluations[stiff].max() == pytest.approx(100.0)
+        for explicit in ("RK45", "DOP853", "RK23"):
+            assert len(evaluations[stiff]) < len(evaluations[explicit])
+
+
+def test_gallery_adi():
+    import numpy as np
+
+    example = _gallery_example("adi")
+    dt, errors, times = example.compute(
+        n_error=33,
+        steps=(5, 10, 20),
+        sizes_2d=(17, 33),
+        sizes_3d=(9, 17),
+        largest_3d_crank_nicolson=9,
+    )
+    for error in errors.values():
+        assert np.all(np.log2(error[:-1] / error[1:]) > 1.9)
+    assert len(times[3, "adi"][0]) == 2 and len(times[3, "crank-nicolson"][0]) == 1
 
 
 @pytest.mark.parametrize("name", FIGURES)

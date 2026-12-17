@@ -922,6 +922,12 @@ class TimeDependentPDE:
         For the finite difference Jacobian: an operator or a matrix whose
         nonzero entries include those of the Jacobian, typically the linear
         part of *L*.
+    explicit : callable or None
+        A further term :math:`N(u)` or :math:`N(u, t)` of the right hand side,
+        :math:`u_t = L(u) + N(u, t) + s(t)`, given as a findiff operator or
+        a function. The IMEX methods (``imex-euler``, ``imex-rk2``,
+        ``imex-rk3``) treat *L* implicitly and *N* explicitly; all other
+        methods treat both alike.
 
     Examples
     --------
@@ -969,6 +975,7 @@ class TimeDependentPDE:
         v0: ArrayLike | None = None,
         jacobian: Callable | None = None,
         sparsity: Any = None,
+        explicit: Callable | None = None,
     ) -> None:
         if not callable(lhs):
             raise TypeError(
@@ -978,6 +985,12 @@ class TimeDependentPDE:
         self.lhs = lhs
         self.jacobian = jacobian
         self.sparsity = sparsity
+        if explicit is not None and not callable(explicit):
+            raise TypeError(
+                "`explicit` must be a findiff operator or a function of the "
+                "solution, got %r." % (type(explicit).__name__,)
+            )
+        self.explicit = explicit
         self.u0 = _as_numeric_array(u0, "u0")
         if bcs is None:
             from findiff.pde import BoundaryConditions
@@ -1010,6 +1023,15 @@ class TimeDependentPDE:
                 f"BoundaryConditions shape {bcs.shape}"
             )
 
+    def _full_operator(self):
+        """The right hand side L(u) + N(u, t) without the source."""
+        if self.explicit is None:
+            return self.lhs
+        from findiff.nonlinear import _with_time
+
+        lhs, explicit = _with_time(self.lhs), _with_time(self.explicit)
+        return lambda u, t: np.asarray(lhs(u, t)) + np.asarray(explicit(u, t))
+
     def solve(
         self,
         method: str = "crank-nicolson",
@@ -1037,9 +1059,23 @@ class TimeDependentPDE:
             - ``'crank-nicolson'``: implicit second-order (default).
             - ``'verlet'``: explicit second-order Stoermer-Verlet, only for
               problems of second order in time (``v0`` given).
+            - ``'imex-euler'``, ``'imex-rk2'``, ``'imex-rk3'``:
+              implicit-explicit Runge-Kutta methods of order 1, 2 and 3 for
+              a linear operator *L*, treated implicitly, and the term
+              ``explicit``, treated explicitly.
+            - ``'adi'``: the alternating direction implicit method of
+              Douglas, second order, for operators that are sums of terms
+              along single axes and Dirichlet conditions.
+            - ``'RK45'``, ``'RK23'``, ``'DOP853'``, ``'Radau'``, ``'BDF'``,
+              ``'LSODA'``: the integrators of
+              ``scipy.integrate.solve_ivp``, with adaptive time steps;
+              ``t`` only gives the times of the output. The boundary
+              conditions are eliminated. Further keyword arguments such as
+              ``rtol`` and ``atol`` (default ``1e-6`` and ``1e-9``) are
+              passed to ``solve_ivp``.
 
-            For problems of second order in time, ``'forward-euler'`` is not
-            available (it is unstable for undamped waves); the other methods
+            For problems of second order in time, ``'forward-euler'``, the
+            IMEX methods and ``'adi'`` are not available; the other methods
             are applied to the equivalent first-order system.
 
         solver : str, callable, or None
@@ -1068,7 +1104,8 @@ class TimeDependentPDE:
             `newton_maxiter` steps.
         \\*\\*solver_options
             Passed to the linear solver (``rtol``, ``maxiter``,
-            ``preconditioner``, etc.).
+            ``preconditioner``, etc.), or to
+            ``scipy.integrate.solve_ivp`` for its integrators.
 
         Returns
         -------
@@ -1086,11 +1123,27 @@ class TimeDependentPDE:
             would grow without bound; the message states the largest stable
             time step. Also if the solution is not finite.
         """
+        from findiff.integrators import (
+            IMEX_METHODS,
+            SCIPY_METHODS,
+            _ADIStepper,
+            _make_imex_stepper,
+            solve_with_scipy,
+        )
         from findiff.nonlinear import _is_linear_operator
 
         second_order = self.v0 is not None
         methods = self._second_order_methods if second_order else self._methods
-        if method not in methods:
+        further = list(SCIPY_METHODS)
+        if not second_order:
+            further += list(IMEX_METHODS) + ["adi"]
+        if method not in methods and method not in further:
+            if second_order and (method in IMEX_METHODS or method == "adi"):
+                raise ValueError(
+                    "'%s' is made for problems of first order in time; for "
+                    "problems of second order use 'verlet', 'rk4', "
+                    "'crank-nicolson' or an integrator of SciPy." % method
+                )
             if second_order and method == "forward-euler":
                 raise ValueError(
                     "'forward-euler' is unstable for problems of second order "
@@ -1108,7 +1161,8 @@ class TimeDependentPDE:
                     "(pass the initial velocity v0)."
                 )
             raise ValueError(
-                f"Unknown method '{method}'. Supported: {sorted(methods.keys())}"
+                f"Unknown method '{method}'. Supported: "
+                f"{sorted(methods.keys()) + further}"
             )
 
         if store_every is not None and (
@@ -1121,27 +1175,64 @@ class TimeDependentPDE:
             )
 
         shape = self.bcs.shape
-        stepper_cls = methods[method]
+        if filter is not None and not callable(filter):
+            raise TypeError("`filter` must be callable, got %r." % (filter,))
+        lhs = self._full_operator()
 
-        if method in ("forward-euler", "ssprk3", "rk4", "verlet"):
+        if method in SCIPY_METHODS:
+            if solver is not None or callback is not None or filter is not None:
+                raise ValueError(
+                    "The integrators of SciPy choose their own time steps: "
+                    "`solver`, `callback` and `filter` are not used with them. "
+                    "Options such as rtol and atol are passed to "
+                    "scipy.integrate.solve_ivp."
+                )
+            return solve_with_scipy(self, lhs, method, store_every, solver_options)
+
+        if method in IMEX_METHODS:
+            if not _is_linear_operator(self.lhs):
+                raise ValueError(
+                    "The IMEX methods treat `lhs` implicitly and need it to be "
+                    "a linear findiff operator; pass nonlinear terms as "
+                    "`explicit`."
+                )
+            stepper = _make_imex_stepper()(
+                self.lhs,
+                shape,
+                self.bcs,
+                solver,
+                solver_options,
+                self.source,
+                self.explicit,
+                method,
+            )
+        elif method == "adi":
+            if self.explicit is not None or solver is not None or solver_options:
+                raise ValueError(
+                    "ADI solves its one-dimensional systems directly and takes "
+                    "neither `explicit` terms nor a `solver`."
+                )
+            stepper = _ADIStepper(self.lhs, shape, self.bcs, self.source)
+        elif method in ("forward-euler", "ssprk3", "rk4", "verlet"):
+            stepper_cls = methods[method]
             if solver is not None or solver_options:
                 raise ValueError(
                     f"solver and solver_options are not used with "
                     f"explicit method '{method}'"
                 )
-            stepper = stepper_cls(self.lhs, shape, self.bcs, source=self.source)
-            if len(self.t) > 1 and _is_linear(self.lhs):
+            stepper = stepper_cls(lhs, shape, self.bcs, source=self.source)
+            if len(self.t) > 1 and _is_linear(lhs):
                 _warn_if_time_step_unstable(
                     method,
-                    self.lhs,
+                    lhs,
                     shape,
                     self.bcs,
                     float(np.max(np.abs(np.diff(self.t)))),
                     second_order,
                 )
-        elif _is_linear_operator(self.lhs):
-            stepper = stepper_cls(
-                self.lhs,
+        elif _is_linear_operator(lhs):
+            stepper = methods[method](
+                lhs,
                 shape,
                 self.bcs,
                 solver,
@@ -1156,7 +1247,7 @@ class TimeDependentPDE:
                     "'verlet' or 'rk4'."
                 )
             stepper = _NonlinearThetaStepper(
-                self.lhs,
+                lhs,
                 shape,
                 self.bcs,
                 1.0 if method == "backward-euler" else 0.5,
@@ -1172,8 +1263,6 @@ class TimeDependentPDE:
         # Time-stepping loop
         nt = len(self.t)
         u = self.u0.copy()
-        if filter is not None and not callable(filter):
-            raise TypeError("`filter` must be callable, got %r." % (filter,))
         dirichlet_inds, _ = _get_dirichlet_data(self.bcs)
         bc_values = _BCValues(self.bcs, dirichlet_inds)
         u = _apply_dirichlet(u, dirichlet_inds, bc_values(self.t[0]))
