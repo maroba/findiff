@@ -1,0 +1,32 @@
+==========
+References
+==========
+
+**Finite difference formulas**
+
+- B. Fornberg, "Generation of Finite Difference Formulas on Arbitrarily Spaced
+  Grids", *Mathematics of Computation* **51**, 699–706 (1988).
+- Å. Björck and V. Pereyra, "Solution of Vandermonde Systems of Equations",
+  *Mathematics of Computation* **24**, 893–903 (1970).
+
+**Compact schemes**
+
+- S. K. Lele, "Compact Finite Difference Schemes with Spectral-like
+  Resolution", *Journal of Computational Physics* **103**, 16–42 (1992).
+- M. R. Visbal and D. V. Gaitonde, "On the Use of Higher-Order
+  Finite-Difference Schemes on Curvilinear and Deforming Meshes",
+  *Journal of Computational Physics* **181**, 155–185 (2002).
+
+**Textbooks**
+
+- R. J. LeVeque, *Finite Difference Methods for Ordinary and Partial
+  Differential Equations*, SIAM (2007). Accuracy, stability and convergence of
+  finite difference methods for boundary value and time-dependent problems.
+- L. N. Trefethen, *Spectral Methods in MATLAB*, SIAM (2000). Fourier
+  analysis of differentiation and the spectral limit of finite differences.
+- B. Gustafsson, H.-O. Kreiss and J. Oliger, *Time-Dependent Problems and
+  Difference Methods*, 2nd edition, Wiley (2013). Stability theory, including
+  boundary closures.
+- E. Hairer and G. Wanner, *Solving Ordinary Differential Equations II: Stiff
+  and Differential-Algebraic Problems*, 2nd edition, Springer (1996).
+  Stability regions and stiff time integration.

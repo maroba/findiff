@@ -167,7 +167,17 @@
 - 0.16.4: `PDE.solve` accepts an initial guess `x0` with the shape of the grid, e.g. an earlier
   result of `solve`. Before, only a flattened array worked, and an array of the grid's shape
   raised an obscure error of the solver. An `x0` of the wrong shape raises a clear `ValueError`.
-- 0.16.4: Documentation: a gallery of 22 examples with pictures and complete programs, from
+- 0.16.4: `eigs` and `eigsh` with a shift `sigma` (shift-invert mode) find the eigenvalues closest
+  to `sigma` by default. Before, the default `which` ("SR" or "SM") referred to the transformed
+  problem: `eigs` returned the eigenvalues below `sigma` instead of the closest ones, and `eigsh`
+  did not converge. Without `sigma`, nothing changes.
+- 0.16.4: Documentation: a new theory section with nine pages, from the derivation and the error
+  of finite difference formulas over boundaries, non-uniform grids, Fourier analysis and compact
+  schemes to boundary value, eigenvalue and time-dependent problems, error estimation and
+  references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
+  five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
+  Richardson extrapolation.
+- 0.16.4: Documentation: a gallery of 36 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,

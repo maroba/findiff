@@ -393,6 +393,36 @@ def test_eigsh_with_sigma():
     np.testing.assert_allclose(vals, -(np.pi**2) * np.array([9, 4, 1]), rtol=0.05)
 
 
+@pytest.mark.parametrize("method", ["eigs", "eigsh"])
+def test_shift_invert_finds_the_eigenvalues_closest_to_sigma(method):
+    # without `which`, the eigenvalues closest to sigma are returned
+    x = np.linspace(0, np.pi, 101)
+    dx = x[1] - x[0]
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 0
+    bc[-1] = 0
+    L = Diff(0, dx) ** 2
+
+    vals, vecs = getattr(L, method)(x.shape, k=3, sigma=-1.5, bc=bc)
+
+    np.testing.assert_allclose(np.sort(np.real(vals)), [-9, -4, -1], rtol=1e-3)
+    assert vecs.shape == (101, 3)
+
+
+def test_default_which_without_sigma_is_unchanged():
+    x = np.linspace(0, np.pi, 101)
+    dx = x[1] - x[0]
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 0
+    bc[-1] = 0
+    L = Diff(0, dx) ** 2
+
+    vals, _ = L.eigsh(x.shape, k=2, bc=bc)  # smallest magnitude
+    np.testing.assert_allclose(np.sort(vals), [-4, -1], rtol=1e-3)
+    vals, _ = L.eigs(x.shape, k=2, bc=bc)  # smallest real part
+    assert np.real(vals).max() < -0.9 * 4 / dx**2
+
+
 def test_diff_compact_and_scheme_raises():
     from findiff import Diff
     from findiff.compact import CompactScheme
