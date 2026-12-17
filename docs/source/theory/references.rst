@@ -38,6 +38,25 @@ References
   Symmetric Discretization of the Poisson Equation on Irregular Domains",
   *Journal of Computational Physics* **176**, 205–227 (2002).
 
+**Summation by parts**
+
+- H.-O. Kreiss and G. Scherer, "Finite Element and Finite Difference
+  Methods for Hyperbolic Partial Differential Equations", in
+  *Mathematical Aspects of Finite Elements in Partial Differential
+  Equations*, Academic Press, 195–212 (1974).
+- B. Strand, "Summation by Parts for Finite Difference Approximations for
+  d/dx", *Journal of Computational Physics* **110**, 47–67 (1994).
+- M. H. Carpenter, D. Gottlieb and S. Abarbanel, "Time-Stable Boundary
+  Conditions for Finite-Difference Schemes Solving Hyperbolic Systems:
+  Methodology and Application to High-Order Compact Schemes", *Journal of
+  Computational Physics* **111**, 220–236 (1994).
+- K. Mattsson and J. Nordström, "Summation by Parts Operators for Finite
+  Difference Approximations of Second Derivatives", *Journal of
+  Computational Physics* **199**, 503–540 (2004).
+- M. Svärd and J. Nordström, "Review of Summation-by-Parts Schemes for
+  Initial–Boundary-Value Problems", *Journal of Computational Physics*
+  **268**, 17–38 (2014).
+
 **The Mehrstellen scheme**
 
 - L. Collatz, *The Numerical Treatment of Differential Equations*, 3rd

@@ -290,6 +290,12 @@ stable for both diffusion and waves.
 ``TimeDependentPDE`` checks the spectrum of each second derivative in the
 operator and emits a ``RuntimeWarning`` if the problem would be unstable.
 
+First derivatives with one-sided stencils have the same problem, for
+example in advection with an inflow boundary, and so do boundary values set
+at the boundary points. Summation-by-parts operators with penalty terms for
+the boundary conditions are stable for any order, with a proof; see
+:doc:`summation-by-parts`.
+
 
 Complex-Valued Problems
 -----------------------

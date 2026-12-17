@@ -22,7 +22,8 @@ Features:
 - Version 0.15.*: Compact schemes on non-uniform grids, optimal and spectral-like compact schemes
 - Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
   staggered grids, upwind and WENO schemes, compact filters, Mehrstellen Laplacian,
-  periodic non-uniform and curvilinear grids, embedded boundaries
+  periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
+  operators with SAT boundary conditions
 """
 
 __version__ = "0.16.3"
@@ -40,6 +41,7 @@ from .ivp import MOLSolution, TimeDependentPDE
 from .mehrstellen import MehrstellenLaplacian
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
+from .sbp import SBP
 from .stencils import Stencil, StencilSet
 from .vector import Curl, Divergence, Gradient, Laplacian
 from .weno import WENO
@@ -72,6 +74,7 @@ __all__ = [
     "Gradient",
     "Laplacian",
     "MehrstellenLaplacian",
+    "SBP",
     "WENO",
 ]
 

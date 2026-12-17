@@ -183,6 +183,7 @@ FIGURES = [
     "periodic_peak",
     "polar",
     "projection",
+    "sbp_advection",
     "short_waves",
     "stability_regions",
     "stencils",
@@ -1055,6 +1056,20 @@ def test_gallery_embedded_boundary():
     inside = example.flower(X, Y) < 0
     assert np.all(np.isnan(u[~inside]))
     assert not np.any(np.isnan(u[inside]))
+
+
+def test_gallery_sbp_advection():
+    import numpy as np
+
+    example = _gallery_example("sbp_advection")
+    x, (one_sided, penalized), runs, error = example.compute(n=81, end=1.5)
+    assert one_sided.real.max() > 0.3
+    assert penalized.real.max() < 0
+    # the strong version explodes and is stopped, SBP-SAT runs to the end
+    strong = runs["one-sided, strong"]
+    assert np.abs(strong.u[-1]).max() > 1e8 and strong.t[-1] < 1.5
+    assert runs["SBP-SAT"].t[-1] == pytest.approx(1.5)
+    assert error < 0.02
 
 
 @pytest.mark.parametrize("name", FIGURES)

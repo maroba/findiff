@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 45 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 46 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -235,6 +235,14 @@
   to eigenvalue and time-dependent problems. With a guide, a theory page and a gallery example (a
   curved boundary: steps against Shortley-Weller). The gallery example of the vibrating drum uses
   it now: its lowest frequency is off by 0.007 % instead of 0.6 %.
+- 0.16.4: Summation-by-parts operators: the new `SBP` gives first and second derivatives of
+  order 2, 4 and 6 along an axis whose boundary stencils mimic integration by parts, and the
+  boundary conditions as penalty terms (SAT): `inflow` for advection, `dirichlet` and `neumann`
+  for diffusion and waves. With them, time-dependent problems are stable for any order, also
+  where one-sided stencils with boundary values set at the boundary points make the solution
+  explode, for example advection with an inflow boundary from order 4 on. `TimeDependentPDE`
+  accepts `bcs=None` for problems without boundary conditions of the usual kind. With a guide, a
+  theory page and a gallery example (advection with an inflow boundary).
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

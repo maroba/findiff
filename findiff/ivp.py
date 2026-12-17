@@ -798,9 +798,12 @@ class TimeDependentPDE:
     u0 : ndarray
         Initial condition array with the spatial grid shape. May be complex
         (e.g. for the Schroedinger equation).
-    bcs : BoundaryConditions
+    bcs : BoundaryConditions or None
         Spatial boundary conditions applied at each time step. Boundary
         values may be callables ``g(t)`` for time-dependent conditions.
+        ``None`` for no boundary conditions of this kind, for example when
+        they are imposed by the penalty terms of :class:`~findiff.SBP`
+        operators, or on periodic grids.
     t : 1D ndarray
         Time points.  ``t[0]`` is the initial time.
     source : ndarray, callable or None
@@ -849,13 +852,17 @@ class TimeDependentPDE:
         self,
         lhs: Expression,
         u0: ArrayLike,
-        bcs: BoundaryConditions,
+        bcs: BoundaryConditions | None,
         t: ArrayLike,
         source: ArrayLike | Callable | None = None,
         v0: ArrayLike | None = None,
     ) -> None:
         self.lhs = lhs
         self.u0 = _as_numeric_array(u0, "u0")
+        if bcs is None:
+            from findiff.pde import BoundaryConditions
+
+            bcs = BoundaryConditions(self.u0.shape)
         self.bcs = bcs
         self.t = np.asarray(t, dtype=float)
         self.source = _make_source(source, self.u0.shape)
