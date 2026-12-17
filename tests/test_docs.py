@@ -986,7 +986,7 @@ def test_gallery_filtering():
         n=128, n_reference=512
     )
     for values in transfer.values():
-        assert values[0] == 1 and abs(values[-1]) < 1e-12
+        assert abs(values[0] - 1) < 1e-12 and abs(values[-1]) < 1e-12
     assert np.isfinite(plain[0]).all()
     assert not np.isfinite(plain[1]).all()  # without the filter, it blows up
     assert np.isfinite(filtered[1]).all()

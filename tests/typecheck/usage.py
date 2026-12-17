@@ -87,4 +87,3 @@ Diff("x", dx)  # type: ignore[arg-type]
 Diff(0, dx, acc="high")  # type: ignore[arg-type]
 PDE(d_dx, np.zeros(21))  # type: ignore[call-arg]
 bc.set_boundary()  # type: ignore[call-arg]
-
