@@ -50,6 +50,8 @@ FIGURES = [
     "hydrogen",
     "capacitor",
     "projection",
+    "advection_schemes",
+    "burgers",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

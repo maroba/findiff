@@ -248,6 +248,8 @@ Differential Equations
     gallery/capacitor
     gallery/plucked_string
     gallery/yee_cavity
+    gallery/advection_schemes
+    gallery/burgers
 
 .. container:: gallery-grid
 
@@ -348,3 +350,17 @@ Differential Equations
 
         :doc:`Light in a box <gallery/yee_cavity>`:
         Maxwell's equations on a Yee grid, animated.
+
+    .. figure:: images/gallery/advection_schemes_preview.png
+        :target: gallery/advection_schemes.html
+        :alt: A square pulse advected with four schemes
+
+        :doc:`Schemes for advection <gallery/advection_schemes>`:
+        centered, upwind and WENO at a jump.
+
+    .. figure:: images/gallery/burgers_preview.png
+        :target: gallery/burgers.html
+        :alt: A shock wave of the Burgers equation
+
+        :doc:`A shock wave <gallery/burgers>`:
+        the Burgers equation with WENO.

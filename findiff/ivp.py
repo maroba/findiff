@@ -529,6 +529,15 @@ class _SecondOrderCrankNicolsonStepper(_SecondOrderImplicitStepper):
 # ---------------------------------------------------------------------------
 
 
+def _is_linear(operator):
+    """Whether the operator is linear, so that its eigenvalues decide the
+    stability of a time step. Functions other than findiff operators may
+    be nonlinear."""
+    from findiff.operators import Expression
+
+    return isinstance(operator, Expression) and operator._is_linear()
+
+
 def _iter_diffs(expr):
     from findiff.operators import Diff
 
@@ -609,12 +618,18 @@ _STABILITY_FUNCTIONS = {
 }
 
 
-def _largest_eigenvalue(operator, shape, fixed):
-    """Estimates the eigenvalue of largest magnitude of the operator.
+def _extreme_eigenvalues(operator, shape, fixed):
+    """Estimates the eigenvalues of the operator that decide the stability
+    of explicit time steps.
 
-    The values at the flat indices *fixed* (the Dirichlet points) are held
-    at zero. The operator is only applied, never assembled as a matrix.
-    Returns None if no estimate could be obtained.
+    Returns the eigenvalue of largest magnitude first. On small grids (up to
+    `_DENSE_SIZE` unknowns) all eigenvalues follow, computed from the dense
+    matrix. On larger grids, the eigenvalue of largest imaginary part
+    follows for non-symmetric operators: for advection operators whose
+    eigenvalues lie close to the imaginary axis (e.g. upwind stencils of
+    third order), forward Euler is unstable even if the largest eigenvalue
+    is harmless. The values at the flat indices *fixed* (the Dirichlet
+    points) are held at zero. Returns None if no estimate could be obtained.
     """
     from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs
 
@@ -630,44 +645,63 @@ def _largest_eigenvalue(operator, shape, fixed):
 
     start = np.where(free, np.random.default_rng(0).standard_normal(size), 0)
     dtype = np.result_type(np.asarray(apply(start)).dtype, float)
-    if size <= 64:
-        matrix = np.empty((size, size), dtype=dtype)
-        for k in range(size):
+    if size <= _DENSE_SIZE:
+        inds = np.nonzero(free)[0]
+        matrix = np.empty((len(inds), len(inds)), dtype=dtype)
+        for col, k in enumerate(inds):
             unit = np.zeros(size)
             unit[k] = 1
-            matrix[:, k] = apply(unit)
+            matrix[:, col] = apply(unit)[inds]
         values = np.linalg.eigvals(matrix)
-    else:
-        linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
+        largest = np.argmax(np.abs(values))
+        return [complex(values[largest])] + [complex(v) for v in values]
+    linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
+    found = []
+    for which in ("LM", "LI"):
         try:
             values = eigs(
                 linear,
                 k=1,
-                which="LM",
+                which=which,
                 v0=start.astype(dtype),
                 tol=1.0e-4,
+                maxiter=_ARPACK_ITERATIONS,
                 return_eigenvectors=False,
             )
         except ArpackNoConvergence as err:
             values = err.eigenvalues
-    values = np.asarray(values)
-    values = values[np.isfinite(values)]
-    if not len(values):
-        return None
-    return complex(values[np.argmax(np.abs(values))])
+        values = np.asarray(values)
+        values = values[np.isfinite(values)]
+        if len(values):
+            found.append(complex(values[np.argmax(np.abs(values))]))
+        elif which == "LM":
+            return None
+        if which == "LM" and abs(found[0].imag) <= 1e-8 * abs(found[0]):
+            # a real spectrum, as for diffusion: nothing more to check
+            break
+    return found
 
 
-def _stable_time_step(stability, eigenvalue, dt):
+# Grids up to this number of unknowns get the complete spectrum for the check
+# of the time step; larger ones an estimate with ARPACK, which gives up after
+# a limited number of iterations (the check must stay cheap).
+_DENSE_SIZE = 400
+_ARPACK_ITERATIONS = 300
+
+
+def _stable_time_step(stability, eigenvalues, dt):
     """The growth factor per step and the largest stable time step up to *dt*.
 
     A mode may grow as fast as the exact solution does; anything beyond is
-    an instability of the method. Returns ``(growth, dt_max)`` where
-    *dt_max* is None if no time step down to ``dt / 1000`` is stable.
+    an instability of the method. Returns ``(growth, dt_max)`` for the worst
+    of the given eigenvalues, where *dt_max* is None if no time step down to
+    ``dt / 1000`` is stable.
     """
+    eigenvalues = np.atleast_1d(np.asarray(eigenvalues, dtype=complex))
 
     def excess(step):
-        z = step * eigenvalue
-        return abs(stability(z)) / max(1.0, np.exp(z.real))
+        z = step * eigenvalues
+        return np.max(np.abs(stability(z)) / np.maximum(1.0, np.exp(z.real)))
 
     growth = excess(dt)
     if growth <= 1 + 1.0e-3:
@@ -682,9 +716,10 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
     """Warns if the time step is too large for an explicit method."""
     try:
         fixed, _ = _get_dirichlet_data(bcs)
-        eigenvalue = _largest_eigenvalue(operator, shape, fixed)
-        if eigenvalue is None or eigenvalue == 0:
+        eigenvalues = _extreme_eigenvalues(operator, shape, fixed)
+        if eigenvalues is None or eigenvalues[0] == 0:
             return
+        eigenvalue = eigenvalues[0]
         if method == "verlet":
             # u_tt = lambda u is integrated stably if dt^2 |lambda| <= 4. Other
             # than negative real eigenvalues are not stable at all, which
@@ -697,17 +732,12 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
             stability = _STABILITY_FUNCTIONS[method]
             # the first-order system of u_tt = lambda u has the eigenvalues
             # +/- sqrt(lambda)
-            modes = [eigenvalue]
             if second_order:
                 root = np.sqrt(eigenvalue)
                 modes = [root, -root]
-            results = [_stable_time_step(stability, mode, dt) for mode in modes]
-            growth = max(g for g, _ in results)
-            dt_max = (
-                None
-                if any(m is None for _, m in results)
-                else min(m for _, m in results)
-            )
+            else:
+                modes = eigenvalues
+            growth, dt_max = _stable_time_step(stability, modes, dt)
     except Exception:  # the check must never break a solve
         return
     if dt_max is not None and dt_max >= dt:
@@ -760,7 +790,11 @@ class TimeDependentPDE:
     Parameters
     ----------
     lhs : Expression
-        The spatial differential operator *L*.
+        The spatial differential operator *L*. The explicit methods
+        (``forward-euler``, ``rk4``, ``verlet``) only apply it to the
+        solution, so for them it can also be nonlinear: a
+        :class:`~findiff.WENO` derivative or any function that maps the
+        solution array to an array of the same shape.
     u0 : ndarray
         Initial condition array with the spatial grid shape. May be complex
         (e.g. for the Schroedinger equation).
@@ -942,7 +976,7 @@ class TimeDependentPDE:
                     f"explicit method '{method}'"
                 )
             stepper = stepper_cls(self.lhs, shape, self.bcs, source=self.source)
-            if len(self.t) > 1:
+            if len(self.t) > 1 and _is_linear(self.lhs):
                 _warn_if_time_step_unstable(
                     method,
                     self.lhs,

@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 38 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 40 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -196,6 +196,18 @@
   arrays; the new method `output_shape` tells the shape of the result, and their matrices are
   rectangular. A new guide, a theory page and two gallery examples (a projection on a MAC grid
   and Maxwell's equations on a Yee grid) explain them.
+- 0.16.4: Upwind and WENO schemes for advection: `Diff(..., upwind=velocity)` uses stencils that
+  take one point more from upstream, of any (also odd) accuracy order, chosen point by point for a
+  velocity array. The new `WENO` operator is the fifth order WENO scheme of Jiang and Shu, which
+  does not oscillate at jumps; with a flux and its derivative it differentiates the flux of a
+  conservation law with Lax-Friedrichs splitting. WENO operators are nonlinear and work with the
+  explicit methods of `TimeDependentPDE`, which also accept other nonlinear functions now. With a
+  guide, a theory page and two gallery examples (advection schemes compared, and a shock wave of
+  the Burgers equation).
+- 0.16.4: The check of explicit time steps also looks at the eigenvalue with the largest
+  imaginary part, and at all eigenvalues on small grids. Before, it missed that forward Euler is
+  unstable for upwind stencils of third order. On large grids the eigenvalue estimate gives up
+  sooner if it does not converge, instead of taking up to half a minute.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

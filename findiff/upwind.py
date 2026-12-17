@@ -1,0 +1,132 @@
+"""Upwind finite differences.
+
+An upwind stencil for the first derivative takes one point more from the
+side the flow comes from (upstream) than from the other side. For a velocity
+c > 0 and order p, it uses the points i - p//2 - 1, ..., i + (p - 1)//2:
+
+- order 1: f_i - f_{i-1}
+- order 2: 3 f_i - 4 f_{i-1} + f_{i-2}, divided by 2
+- order 3: 2 f_{i+1} + 3 f_i - 6 f_{i-1} + f_{i-2}, divided by 6
+
+For c < 0 the stencils are mirrored. Upwind stencils damp short waves,
+which keeps explicit time steps of advection problems stable.
+"""
+
+from __future__ import annotations
+
+from fractions import Fraction
+
+import numpy as np
+from scipy import sparse
+
+from findiff.backend import get_namespace, is_array
+from findiff.rowwise import (
+    RowDifferentiator,
+    check_acc,
+    check_grid_axis,
+    grid_size_error,
+    weights_for,
+    window,
+)
+
+
+def check_velocity(upwind):
+    """Checks the `upwind` argument: a number or an array of velocities."""
+    if upwind is None:
+        return
+    if isinstance(upwind, bool) or not (
+        isinstance(upwind, (int, float, np.number)) or is_array(upwind)
+    ):
+        raise TypeError(
+            "`upwind` must be a number or an array: the velocity (or its "
+            "sign) that decides the side of the stencil, got %r." % (upwind,)
+        )
+    if not is_array(upwind) and not np.isfinite(upwind):
+        raise ValueError("`upwind` must be finite, got %r." % (upwind,))
+
+
+class _BiasedDifferentiator(RowDifferentiator):
+    """The first derivative with stencils biased to one side: `side` is +1
+    for stencils that reach further to the left (for positive velocities),
+    -1 for the mirror image."""
+
+    def __init__(self, axis, grid_axis, acc, side):
+        super().__init__(axis)
+        self.coords = check_grid_axis(grid_axis)
+        self.grid_axis = grid_axis
+        self.acc = acc
+        self.side = side
+        self.periodic = grid_axis.periodic
+
+    def _build_rows(self, n_in):
+        n = self.acc + 1
+        if n_in < n:
+            raise grid_size_error(self.axis, n_in, 1, self.acc, n, " (upwind)")
+        if self.coords is not None:
+            if n_in != len(self.coords):
+                raise ValueError(
+                    "The array has %d points along axis %d, but the coordinates "
+                    "of that axis have %d." % (n_in, self.axis, len(self.coords))
+                )
+            src = list(self.coords)
+            spacing = None
+        else:
+            src = [Fraction(i) for i in range(n_in)]
+            spacing = self.grid_axis.spacing
+        # the centered window of n points about a grid point starts at
+        # i - (n - 1) // 2; move it one point upstream where it is centered
+        if self.side > 0:
+            shift = -1
+        else:
+            shift = 0 if self.acc % 2 else 1
+        src_float = np.asarray([float(s) for s in src])
+        period = n_in if self.periodic else None
+        rows = []
+        for t in src:
+            idx, pos = window(src, src_float, t, n, period, shift)
+            rows.append((idx, weights_for(1, pos, t, spacing)))
+        return rows
+
+
+class UpwindDifferentiator:
+    """The first derivative with upwind stencils of order `acc`, chosen at
+    each point by the sign of the velocity `upwind` (a number or an array
+    that broadcasts to the shape of the arrays)."""
+
+    def __init__(self, axis, grid_axis, acc, upwind):
+        check_acc(acc, even=False)
+        check_velocity(upwind)
+        self.axis = axis
+        self.acc = acc
+        self.upwind = upwind
+        self.positive = _BiasedDifferentiator(axis, grid_axis, acc, +1)
+        self.negative = _BiasedDifferentiator(axis, grid_axis, acc, -1)
+
+    def _mask(self, shape):
+        """True where the velocity is not negative, broadcast to `shape`."""
+        velocity = np.asarray(self.upwind)
+        try:
+            return np.broadcast_to(velocity >= 0, shape)
+        except ValueError:
+            raise ValueError(
+                "The velocity array of shape %r does not fit the grid shape %r."
+                % (velocity.shape, tuple(shape))
+            ) from None
+
+    def __call__(self, f):
+        if not is_array(self.upwind):
+            side = self.positive if self.upwind >= 0 else self.negative
+            return side(f)
+        xp = get_namespace(f)
+        mask = self._mask(f.shape)
+        return xp.where(xp.asarray(mask), self.positive(f), self.negative(f))
+
+    def matrix(self, shape):
+        if not is_array(self.upwind):
+            side = self.positive if self.upwind >= 0 else self.negative
+            return side.matrix(shape)
+        mask = self._mask(tuple(shape)).reshape(-1).astype(float)
+        return sparse.csr_matrix(
+            sparse.diags(mask) @ self.positive.matrix(shape)
+            + sparse.diags(1 - mask) @ self.negative.matrix(shape)
+        )

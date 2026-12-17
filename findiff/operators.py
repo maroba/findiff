@@ -15,6 +15,7 @@ from findiff.findiff import build_differentiator
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis, make_grid
 from findiff.staggered import StaggeredDifferentiator, check_location
 from findiff.stencils import StencilSet
+from findiff.upwind import UpwindDifferentiator, check_velocity
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -248,6 +249,11 @@ class Expression(ABC):
 
         collect(self)
         return leaves
+
+    def _is_linear(self):
+        """Whether the operator is linear (all operators but some WENO
+        derivatives are)."""
+        return all(child._is_linear() for child in self.children)
 
     def _has_compact_scheme(self):
         """Check whether any node in the expression tree uses a compact scheme."""
@@ -597,6 +603,7 @@ class Diff(Expression):
         scheme: CompactScheme | None = None,
         boundary: str = "one-sided",
         to: str | None = None,
+        upwind: Any = None,
     ) -> None:
         """Initializes a Diff instance.
 
@@ -622,6 +629,11 @@ class Diff(Expression):
             points (nodes) and returns the derivative at the midpoints between
             them, ``"nodes"`` the other way around. None (default) returns
             the derivative on the same points.
+        upwind: number, array or None
+            The velocity (or just its sign) for upwind stencils of the first
+            derivative, which take one point more from the side the flow
+            comes from. An array chooses the side point by point. With
+            `upwind`, `acc` can be any positive integer.
         """
         super().__init__()
 
@@ -640,7 +652,16 @@ class Diff(Expression):
             raise ValueError(
                 "boundary='centered' is not supported on staggered grids (`to`)."
             )
+        check_velocity(upwind)
+        if upwind is not None and (scheme is not None or to is not None):
+            raise ValueError(
+                "Upwind stencils (`upwind`) cannot be combined with compact "
+                "schemes or staggered grids."
+            )
+        if upwind is not None and boundary != "one-sided":
+            raise ValueError("boundary='centered' is not supported with `upwind`.")
         self.to = to
+        self.upwind = upwind
         self.set_axis(axis)
         self.dim = dim
         self.acc = acc
@@ -666,6 +687,8 @@ class Diff(Expression):
             text = f"d{self._order}/d{self._axis_label}{self._order}"
         if self.to is not None:
             text += f"[->{self.to}]"
+        if self.upwind is not None:
+            text += "[upwind]"
         return text
 
     @property
@@ -774,6 +797,7 @@ class Diff(Expression):
             id(self.scheme),
             self.boundary,
             self.to,
+            id(self.upwind),
         )
         if key not in cache:
             if len(cache) >= 8:
@@ -782,6 +806,13 @@ class Diff(Expression):
         return cache[key]
 
     def _build(self, order, axis, acc):
+        if self.upwind is not None:
+            if order != 1:
+                raise NotImplementedError(
+                    "Upwind stencils are only available for first derivatives."
+                )
+            dim = axis.dim if axis is not None else self.dim
+            return UpwindDifferentiator(dim, axis, acc, self.upwind)
         if self.to is not None:
             dim = axis.dim if axis is not None else self.dim
             return StaggeredDifferentiator(dim, order, axis, acc, self.to)
@@ -818,8 +849,8 @@ class Diff(Expression):
         points as the derivative.
         """
         power = _validate_power(power)
-        if self.order == 0:
-            # an interpolation, applied repeatedly
+        if self.order == 0 or self.upwind is not None:
+            # an interpolation or an upwind derivative, applied repeatedly
             return super().__pow__(power)
         if power == 0:
             if self.to is not None:
@@ -860,6 +891,9 @@ class Diff(Expression):
             other.boundary,
             other.to,
         ):
+            return False
+        if self.upwind is not None or other.upwind is not None:
+            # upwind stencils exist for first derivatives only
             return False
         if 0 in (self.order, other.order):
             # an interpolation is not a derivative
