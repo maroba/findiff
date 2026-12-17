@@ -21,7 +21,7 @@ Features:
 - Version 0.14.*: Time-dependent PDEs, eigenvalue problems, iterative solvers, error estimation, GPU / JAX / CuPy backends
 - Version 0.15.*: Compact schemes on non-uniform grids, optimal and spectral-like compact schemes
 - Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
-  staggered grids, upwind and WENO schemes, compact filters, Mehrstellen Laplacian,
+  staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
   operators with SAT boundary conditions
 """
@@ -44,7 +44,7 @@ from .pde import PDE, BoundaryConditions
 from .sbp import SBP
 from .stencils import Stencil, StencilSet
 from .vector import Curl, Divergence, Gradient, Laplacian
-from .weno import WENO
+from .weno import ENO, TVD, WENO
 
 __all__ = [
     "coefficients",
@@ -75,6 +75,8 @@ __all__ = [
     "Laplacian",
     "MehrstellenLaplacian",
     "SBP",
+    "ENO",
+    "TVD",
     "WENO",
 ]
 

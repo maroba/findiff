@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 46 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 47 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -246,6 +246,16 @@
   explode, for example advection with an inflow boundary from order 4 on. `TimeDependentPDE`
   accepts `bcs=None` for problems without boundary conditions of the usual kind. With a guide, a
   theory page and a gallery example (advection with an inflow boundary).
+- 0.16.4: TVD and ENO schemes: the new `TVD` operator reconstructs linearly from the upwind side
+  with a flux limiter (`"minmod"`, `"van Leer"`, `"MC"`, `"superbee"` or a function `phi(r)`),
+  so that the total variation of the solution does not grow; it is of second order where the
+  solution is smooth and monotone. The new `ENO` operator chooses the smoothest of the candidate
+  stencils point by point and is of order 2 or 3, also at extrema. Both take the same arguments
+  as `WENO`, including a flux for conservation laws. The new method `ssprk3` of
+  `TimeDependentPDE` is the strong-stability-preserving Runge-Kutta method of third order of
+  Shu and Osher, which keeps the total variation bounded wherever forward Euler does. With
+  new sections in the guide and the theory page on upwind schemes and a gallery example (flux
+  limiters compared on a square wave and a smooth wave).
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

@@ -44,4 +44,5 @@ linear schemes are as good and faster.
 The complete program, including the plot, is :download:`advection_schemes.py
 <advection_schemes.py>`. :doc:`../guides/upwind-and-weno` explains the
 operators, :doc:`../theory/upwind-schemes` why they behave as they do, and
+:doc:`flux_limiters` compares TVD schemes with ENO and WENO, and
 :doc:`burgers` applies WENO to a shock wave.

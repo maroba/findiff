@@ -12,8 +12,10 @@ from typing import assert_type
 import numpy as np
 
 from findiff import (
+    ENO,
     PDE,
     SBP,
+    TVD,
     WENO,
     BoundaryConditions,
     CurvilinearGrid,
@@ -54,6 +56,9 @@ assert_type(Diff(0, dx, acc=3, upwind=-1.0)(f), np.ndarray)
 assert_type(Diff(0, dx, upwind=np.cos(x))(f), np.ndarray)
 assert_type(WENO(0, dx, periodic=True)(f), np.ndarray)
 WENO(0, dx, flux=lambda u: u**2 / 2, speed=lambda u: u)
+assert_type(ENO(0, dx, order=2)(f), np.ndarray)
+assert_type(TVD(0, dx, limiter="MC")(f), np.ndarray)
+TVD(0, dx, limiter=lambda r: np.maximum(0, np.minimum(1, r)), upwind=-1)
 
 # vector calculus
 laplace = Laplacian(h=[dx, dx], acc=4)
@@ -74,6 +79,7 @@ if isinstance(solution, MOLSolution):
     assert_type(solution.u, np.ndarray)
 
 pde.solve(method="rk4", filter=lambda u: u)
+pde.solve(method="ssprk3")
 
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)

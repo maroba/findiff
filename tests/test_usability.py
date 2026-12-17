@@ -234,7 +234,9 @@ class TestTimeStepStability:
         t = np.linspace(0, t_end, int(round(t_end / dt)) + 1)
         return TimeDependentPDE(Diff(0, dx) ** 2, np.sin(np.pi * x), bc, t), dx
 
-    @pytest.mark.parametrize("method, limit", [("forward-euler", 0.5), ("rk4", 0.6963)])
+    @pytest.mark.parametrize(
+        "method, limit", [("forward-euler", 0.5), ("ssprk3", 0.6282), ("rk4", 0.6963)]
+    )
     def test_diffusion_limit_of_explicit_methods(self, method, limit):
         """Stable up to dt = limit * dx**2, for forward Euler the textbook 1/2."""
         dx = 1 / (self.n - 1)

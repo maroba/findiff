@@ -168,6 +168,7 @@ FIGURES = [
     "field_lines",
     "fill_in",
     "filtering",
+    "flux_limiters",
     "ground_temperature",
     "heat_equation",
     "heat_plate",
@@ -1070,6 +1071,20 @@ def test_gallery_sbp_advection():
     assert np.abs(strong.u[-1]).max() > 1e8 and strong.t[-1] < 1.5
     assert runs["SBP-SAT"].t[-1] == pytest.approx(1.5)
     assert error < 0.02
+
+
+def test_gallery_flux_limiters():
+    import numpy as np
+
+    example = _gallery_example("flux_limiters")
+    x, u0, results = example.compute(n=100)
+    square = x < 0.5
+    error = {name: np.abs(u - u0)[square].mean() for name, u in results.items()}
+    bump = {name: np.abs(u - u0)[~square].mean() for name, u in results.items()}
+    assert error["superbee"] < error["MC"] < error["van Leer"] < error["minmod"]
+    assert bump["WENO5"] < bump["ENO3"] < min(bump[name] for name in example.LIMITERS)
+    for name in example.LIMITERS:
+        assert results[name].min() >= -1e-12 and results[name].max() <= 1 + 1e-12
 
 
 @pytest.mark.parametrize("name", FIGURES)

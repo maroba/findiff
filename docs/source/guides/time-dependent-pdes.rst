@@ -58,7 +58,7 @@ Solve :math:`u_t = D\, u_{xx}` on :math:`[0, 1]` with
 Time-Stepping Methods
 -----------------------
 
-Four methods are available, selected via the ``method`` parameter of
+Six methods are available, selected via the ``method`` parameter of
 :meth:`~findiff.ivp.TimeDependentPDE.solve`:
 
 .. list-table::
@@ -73,6 +73,11 @@ Four methods are available, selected via the ``method`` parameter of
      - 1
      - Explicit
      - Simple but requires small time steps (CFL condition).
+   * - ``'ssprk3'``
+     - 3
+     - Explicit
+     - Keeps the total variation and the maximum bounded like forward Euler;
+       for TVD, ENO and WENO schemes (see :doc:`upwind-and-weno`).
    * - ``'rk4'``
      - 4
      - Explicit
@@ -407,7 +412,7 @@ If the time step is too large, the solution will blow up.  Forward Euler
 is the most restrictive; RK4 has a somewhat larger stability region.
 
 ``solve`` checks this before it starts: for the explicit methods
-(``forward-euler``, ``rk4``, ``verlet``) it estimates the largest eigenvalue
+(``forward-euler``, ``ssprk3``, ``rk4``, ``verlet``) it estimates the largest eigenvalue
 of the spatial operator and issues a ``RuntimeWarning`` if the time step lies
 outside of the stability region of the method.  The message states the largest
 stable time step:

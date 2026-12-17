@@ -43,7 +43,7 @@ For the practical use of each feature, see the :doc:`user guide
 
 :doc:`upwind-schemes`
     Upwind stencils for advection, their damping and stable time steps,
-    and the nonlinear WENO scheme for jumps and shocks.
+    and the nonlinear TVD, ENO and WENO schemes for jumps and shocks.
 
 :doc:`fourier-analysis`
     How well schemes resolve short waves, numerical dispersion, and compact

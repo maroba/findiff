@@ -46,6 +46,9 @@ component in each step by the *stability function*
     * - forward Euler
       - :math:`1 + z`
       - 1
+    * - SSP-RK3
+      - :math:`1 + z + z^2/2 + z^3/6`
+      - 3
     * - RK4
       - :math:`1 + z + z^2/2 + z^3/6 + z^4/24`
       - 4
@@ -69,7 +72,8 @@ interval :math:`[-2, 0]` of the real axis, so it needs
 
     \Delta t \le \frac{h^2}{2D}.
 
-RK4 reaches to :math:`-2.79`, which allows a step 1.4 times larger. Both limits
+SSP-RK3 reaches to :math:`-2.51` and RK4 to :math:`-2.79`, which allows a step
+1.26 and 1.4 times larger. All these limits
 shrink with the square of the grid spacing: halving :math:`h` costs four times
 as many steps. Such *stiff* problems are better solved with implicit methods.
 
@@ -78,8 +82,11 @@ eigenvalues, up to :math:`\pm i c/h` for ``acc=2``. The stability region of
 forward Euler contains no point of the imaginary axis except zero, so forward
 Euler with centered differences is unstable for advection, whatever the time
 step. RK4 contains the imaginary axis up to :math:`\pm 2.83i`, so it is
-stable for Courant numbers :math:`c \Delta t / h \le 2.83`. Higher accuracy
-orders have larger eigenvalues and need smaller steps.
+stable for Courant numbers :math:`c \Delta t / h \le 2.83`, and SSP-RK3 up
+to :math:`\pm 1.73i`. Higher accuracy orders have larger eigenvalues and
+need smaller steps. SSP-RK3 is made for the nonlinear schemes for jumps and
+shocks: it keeps the total variation and the maximum bounded wherever
+forward Euler does (:doc:`upwind-schemes`).
 
 **Implicit methods.** Backward Euler and Crank-Nicolson are *A-stable*: their
 stability region contains the whole left half-plane, so they are stable for
