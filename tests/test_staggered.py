@@ -221,3 +221,40 @@ def test_set_grid_keeps_staggering():
     d = Diff(0, to="midpoints")
     d.set_grid({0: 0.5})
     np.testing.assert_allclose(d(np.arange(5.0) ** 2), [2, 6, 10, 14])
+
+
+def test_interpolation_operators():
+    x, xm, h = _grid(21)
+    to_mid = Interpolation(0, h, acc=4)
+    to_nodes = Interpolation(0, h, acc=4, to="nodes")
+    round_trip = to_nodes * to_mid
+    assert round_trip.output_shape(21) == (21,)
+    np.testing.assert_allclose(round_trip(np.sin(x)), np.sin(x), atol=1e-5)
+    # powers of an interpolation apply it repeatedly
+    periodic = Interpolation(0, 1.0, periodic=True)
+    np.testing.assert_allclose((periodic**2)(np.arange(4.0)), [1, 2, 2, 1])
+    # an interpolation and a derivative are not merged into one operator
+    d_mid = Diff(0, h, to="midpoints")
+    assert not isinstance(d_mid**0 * d_mid, Diff)
+    with pytest.raises(TypeError, match="periodic"):
+        Interpolation(0, h, periodic=1)
+
+
+def test_invalid_arguments_of_staggered_operators():
+    with pytest.raises(TypeError, match="grid"):
+        Diff(0, to="midpoints")(np.ones(5))
+    with pytest.raises(ValueError, match="acc"):
+        Diff(0, 1.0, acc=3, to="midpoints")(np.ones(5))
+    with pytest.raises(ValueError, match="axis 1"):
+        Diff(1, 1.0, to="midpoints")(np.ones(5))
+    with pytest.raises(ValueError, match="arrays"):
+        Diff(0, 1.0, to="midpoints")(5.0)
+
+
+def test_stability_check_skips_staggered_derivatives():
+    from findiff.ivp import _warn_if_unstable
+
+    h = 0.1
+    op = Interpolation(0, h, to="nodes", acc=6) * Diff(0, h, acc=6, to="midpoints") ** 2
+    assert op.output_shape(21) == (21,)
+    _warn_if_unstable(op, True, (21,))  # no error, no warning
