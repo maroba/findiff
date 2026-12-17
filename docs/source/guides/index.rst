@@ -10,14 +10,15 @@ with :doc:`../getting-started/index`.
 Derivatives
 -----------
 
-Differentiate arrays: on uniform, non-uniform and periodic grids, in curvilinear coordinates,
-with compact schemes and on the GPU.
+Differentiate arrays: on uniform, non-uniform, periodic and staggered grids, in curvilinear
+coordinates, with compact schemes and on the GPU.
 
 .. toctree::
     :maxdepth: 1
 
     basic-derivatives
     grids
+    staggered-grids
     vector-calculus
     polar-coordinates
     compact-fd

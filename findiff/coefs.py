@@ -60,8 +60,10 @@ def coefficients(
     :param acc: The accuracy order.
     :type acc:  even int > 0:
 
-    :param offsets: The offsets for which to calculate the coefficients.
-    :type offsets: list of ints
+    :param offsets: The offsets for which to calculate the coefficients, in
+        units of the grid spacing. Half-integer offsets give the stencils at
+        the midpoints of a staggered grid.
+    :type offsets: list of numbers
 
     :raises ValueError: if invalid arguments are given
 

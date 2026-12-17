@@ -13,6 +13,7 @@ from findiff.backend import get_namespace, is_array
 from findiff.compact import CompactScheme
 from findiff.findiff import build_differentiator
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis, make_grid
+from findiff.staggered import StaggeredDifferentiator, check_location
 from findiff.stencils import StencilSet
 
 if TYPE_CHECKING:
@@ -57,6 +58,30 @@ class Expression(ABC):
     def matrix(self, shape: Shape) -> sparse.spmatrix:
         """Returns a matrix representation of the differential operator for a given grid shape."""
         pass
+
+    def output_shape(self, shape: Shape) -> tuple[int, ...]:
+        """Returns the shape of the result when the operator is applied to an
+        array of the given shape.
+
+        It is the same shape, except for operators on staggered grids (see
+        the `to` argument of :class:`Diff`), which change the number of
+        points along their axis.
+        """
+        return _as_shape(shape)
+
+    def _square_matrix(self, shape: Shape, purpose: str) -> sparse.spmatrix:
+        """The matrix of the operator; raises a ValueError if the operator
+        changes the shape of the array, as some staggered operators do."""
+        shape = _as_shape(shape)
+        out = self.output_shape(shape)
+        if out != shape:
+            raise ValueError(
+                "%s needs an operator that returns an array of the same shape "
+                "as its input, but this operator maps arrays of shape %r to "
+                "shape %r. On a staggered grid, combine operators to the "
+                "midpoints and back to the nodes." % (purpose, shape, out)
+            )
+        return self.matrix(shape)
 
     def stencil(self, shape: Shape) -> StencilSet:
         """Returns a stencil representation of the differential operator for a given grid shape."""
@@ -304,8 +329,8 @@ class Expression(ABC):
         """
         from scipy.sparse.linalg import eigs as _eigs
 
-        A = self.matrix(shape)
-        B = M.matrix(shape) if M is not None else None
+        A = self._square_matrix(shape, "An eigenvalue problem")
+        B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
         if bc is not None:
             A, interior_inds = self._eliminate_boundary_dofs(A, bc)
@@ -388,8 +413,8 @@ class Expression(ABC):
         """
         from scipy.sparse.linalg import eigsh as _eigsh
 
-        A = self.matrix(shape)
-        B = M.matrix(shape) if M is not None else None
+        A = self._square_matrix(shape, "An eigenvalue problem")
+        B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
         if bc is not None:
             A, interior_inds = self._eliminate_boundary_dofs(A, bc)
@@ -518,7 +543,18 @@ class Add(BinaryOperation):
         return f"{self.left} + {self.right}"
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
+        self.output_shape(shape)
         return self.left.matrix(shape) + self.right.matrix(shape)
+
+    def output_shape(self, shape: Shape) -> tuple[int, ...]:
+        left = self.left.output_shape(shape)
+        right = self.right.output_shape(shape)
+        if left != right:
+            raise ValueError(
+                "Cannot add operators that return arrays of different shapes "
+                "(%r and %r for input of shape %r)." % (left, right, _as_shape(shape))
+            )
+        return left
 
 
 class Mul(BinaryOperation):
@@ -543,7 +579,11 @@ class Mul(BinaryOperation):
         return f"{left_str} * {right_str}"
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
-        return self.left.matrix(shape) * self.right.matrix(shape)
+        inner = self.right.output_shape(shape)
+        return self.left.matrix(inner) @ self.right.matrix(shape)
+
+    def output_shape(self, shape: Shape) -> tuple[int, ...]:
+        return self.left.output_shape(self.right.output_shape(shape))
 
 
 class Diff(Expression):
@@ -556,6 +596,7 @@ class Diff(Expression):
         acc: int = DEFAULT_ACC,
         scheme: CompactScheme | None = None,
         boundary: str = "one-sided",
+        to: str | None = None,
     ) -> None:
         """Initializes a Diff instance.
 
@@ -576,6 +617,11 @@ class Diff(Expression):
             ``"centered"`` uses the widest centered stencil that fits, which is
             less accurate near the boundary but keeps time-dependent problems
             stable for high `acc`.
+        to: str or None
+            On a staggered grid: ``"midpoints"`` takes values on the grid
+            points (nodes) and returns the derivative at the midpoints between
+            them, ``"nodes"`` the other way around. None (default) returns
+            the derivative on the same points.
         """
         super().__init__()
 
@@ -585,6 +631,16 @@ class Diff(Expression):
                 "Unknown boundary closure %r; use 'one-sided' or 'centered'."
                 % (boundary,)
             )
+        check_location(to)
+        if to is not None and scheme is not None:
+            raise ValueError(
+                "Compact schemes are not supported on staggered grids (`to`)."
+            )
+        if to is not None and boundary != "one-sided":
+            raise ValueError(
+                "boundary='centered' is not supported on staggered grids (`to`)."
+            )
+        self.to = to
         self.set_axis(axis)
         self.dim = dim
         self.acc = acc
@@ -602,9 +658,15 @@ class Diff(Expression):
         self._differentiator = None
 
     def __str__(self):
-        if self._order == 1:
-            return f"d/d{self._axis_label}"
-        return f"d{self._order}/d{self._axis_label}{self._order}"
+        if self._order == 0:
+            text = f"I_{self._axis_label}"
+        elif self._order == 1:
+            text = f"d/d{self._axis_label}"
+        else:
+            text = f"d{self._order}/d{self._axis_label}{self._order}"
+        if self.to is not None:
+            text += f"[->{self.to}]"
+        return text
 
     @property
     def _axis_label(self):
@@ -704,31 +766,64 @@ class Diff(Expression):
             if axis is not None:
                 axis = axis.with_dim(dim)
         cache = self.__dict__.setdefault("_other_differentiators", {})
-        key = (acc, dim, self.order, id(self.axis), id(self.scheme), self.boundary)
+        key = (
+            acc,
+            dim,
+            self.order,
+            id(self.axis),
+            id(self.scheme),
+            self.boundary,
+            self.to,
+        )
         if key not in cache:
             if len(cache) >= 8:
                 cache.clear()
-            cache[key] = build_differentiator(
-                self.order, axis, acc, self.scheme, self.boundary
-            )
+            cache[key] = self._build(self.order, axis, acc)
         return cache[key]
+
+    def _build(self, order, axis, acc):
+        if self.to is not None:
+            dim = axis.dim if axis is not None else self.dim
+            return StaggeredDifferentiator(dim, order, axis, acc, self.to)
+        return build_differentiator(order, axis, acc, self.scheme, self.boundary)
 
     @property
     def differentiator(self):
         if self._differentiator is None:
-            self._differentiator = build_differentiator(
-                self.order, self.axis, self.acc, self.scheme, self.boundary
-            )
+            self._differentiator = self._build(self.order, self.axis, self.acc)
         return self._differentiator
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
         ndim = 1 if isinstance(shape, numbers.Integral) else len(shape)
         return self._differentiator_for(self.acc, ndim).matrix(shape)
 
+    def output_shape(self, shape: Shape) -> tuple[int, ...]:
+        shape = _as_shape(shape)
+        if self.to is None:
+            return shape
+        return self._differentiator_for(self.acc, len(shape)).output_shape(shape)
+
+    def stencil(self, shape: Shape) -> StencilSet:
+        if self.to is not None:
+            raise NotImplementedError(
+                "Stencils are not available for operators on staggered grids; "
+                "use matrix() instead."
+            )
+        return super().stencil(shape)
+
     def __pow__(self, power: int) -> Expression:
-        """Returns a Diff instance for a higher order derivative."""
+        """Returns a Diff instance for a higher order derivative.
+
+        On a staggered grid, the power 0 is the interpolation to the same
+        points as the derivative.
+        """
         power = _validate_power(power)
+        if self.order == 0:
+            # an interpolation, applied repeatedly
+            return super().__pow__(power)
         if power == 0:
+            if self.to is not None:
+                return self._with_order(0)
             return Identity()
         return self._with_order(self.order * power)
 
@@ -747,18 +842,27 @@ class Diff(Expression):
         """Returns a Diff instance like this one for another derivative order."""
         scheme = self.scheme.for_deriv(order) if self.scheme else None
         new_diff = Diff(
-            self.dim, self.axis, acc=self.acc, scheme=scheme, boundary=self.boundary
+            self.dim,
+            self.axis,
+            acc=self.acc,
+            scheme=scheme,
+            boundary=self.boundary,
+            to=self.to,
         )
         new_diff._order = order
         return new_diff
 
     def _has_same_settings(self, other):
         """Checks if `other` differs from this instance at most in the derivative order."""
-        if (self.dim, self.acc, self.boundary) != (
+        if (self.dim, self.acc, self.boundary, self.to) != (
             other.dim,
             other.acc,
             other.boundary,
+            other.to,
         ):
+            return False
+        if 0 in (self.order, other.order):
+            # an interpolation is not a derivative
             return False
         if not _is_same_axis(self.axis, other.axis):
             return False

@@ -7,6 +7,9 @@ Differential Operators
     :undoc-members:
     :inherited-members:
 
+.. autoclass:: findiff.Interpolation
+    :members: output_shape, matrix
+
 .. autoclass:: findiff.Identity
     :members:
     :undoc-members:

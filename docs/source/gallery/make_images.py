@@ -49,6 +49,7 @@ FIGURES = [
     "ground_temperature",
     "hydrogen",
     "capacitor",
+    "projection",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {
@@ -56,6 +57,7 @@ ANIMATIONS = {
     "tunneling": 32,
     "dispersion": 32,
     "plucked_string": 32,
+    "yee_cavity": 32,
 }
 
 PREVIEW_SIZE = (480, 320)

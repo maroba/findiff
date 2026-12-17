@@ -17,6 +17,7 @@ from findiff import (
     Diff,
     ErrorEstimate,
     Gradient,
+    Interpolation,
     Laplacian,
     TimeDependentPDE,
     coefficients,
@@ -35,6 +36,12 @@ assert_type(d_dx.estimate_error(f), ErrorEstimate)
 assert_type(d_dx**2 + 2 * d_dx - d_dx / 2, Expression)
 Diff(0, x, periodic=False, boundary="centered")
 Diff(-1, dx, compact=3, acc=4)
+
+# staggered grids
+d_mid = Diff(0, dx, acc=4, to="midpoints")
+assert_type(d_mid(f), np.ndarray)
+assert_type(d_mid.output_shape(f.shape), tuple[int, ...])
+assert_type(Interpolation(0, acc=4, to="nodes")(f[:-1]), np.ndarray)
 
 # vector calculus
 laplace = Laplacian(h=[dx, dx], acc=4)
