@@ -198,8 +198,11 @@
   and Maxwell's equations on a Yee grid) explain them.
 - 0.16.4: Upwind and WENO schemes for advection: `Diff(..., upwind=velocity)` uses stencils that
   take one point more from upstream, of any (also odd) accuracy order, chosen point by point for a
-  velocity array. The new `WENO` operator is the fifth order WENO scheme of Jiang and Shu, which
-  does not oscillate at jumps; with a flux and its derivative it differentiates the flux of a
+  velocity array. The velocity is a number, a NumPy scalar or an array; velocities that are not
+  finite or not real numbers raise an error, instead of silently taking the downwind stencils
+  where the velocity is NaN, and the matrices accept an integer shape for 1D grids (#139). The
+  new `WENO` operator is the fifth order WENO scheme of Jiang and Shu, which does not oscillate
+  at jumps; with a flux and its derivative it differentiates the flux of a
   conservation law with Lax-Friedrichs splitting. WENO operators are nonlinear and work with the
   explicit methods of `TimeDependentPDE`, which also accept other nonlinear functions now. With a
   guide, a theory page and two gallery examples (advection schemes compared, and a shock wave of
