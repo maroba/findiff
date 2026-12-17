@@ -175,6 +175,7 @@ FIGURES = [
     "filtering",
     "fisher_kpp",
     "flux_limiters",
+    "fractional",
     "ground_temperature",
     "heat_equation",
     "heat_plate",
@@ -1217,6 +1218,24 @@ def test_gallery_difference_calculus():
     assert plain[-1] > 0.05
     assert series[3][-1] < 1e-10
     assert np.all(series[3] < series[0])
+
+
+def test_gallery_fractional():
+    import numpy as np
+
+    example = _gallery_example("fractional")
+    sizes, errors = example.convergence(sizes=(51, 101, 201), accs=(1, 3))
+    # the powers k + j/2 restore the order
+    assert errors[3, True][-1] < 1e-5
+    assert errors[3, False][-1] > 1e3 * errors[3, True][-1]
+    assert np.log2(errors[3, True][-2] / errors[3, True][-1]) > 2
+    t, solutions = example.relaxation(alphas=(1, 0.5), n=201)
+    assert abs(solutions[1][-1] - np.exp(-20)) < 1e-8
+    # slow decay like t^(-1/2) / Gamma(1/2)
+    assert abs(solutions[0.5][-1] - 1 / np.sqrt(20 * np.pi)) < 0.01
+    x, profiles = example.diffusion(alphas=(2, 1.5), n=201)
+    tail = np.abs(x) > 1
+    assert profiles[1.5][tail].max() > 100 * profiles[2][tail].max()
 
 
 @pytest.mark.parametrize("name", FIGURES)

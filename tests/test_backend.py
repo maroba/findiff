@@ -4,7 +4,15 @@ import numpy as np
 import pytest
 from numpy.testing import assert_array_almost_equal
 
-from findiff import Curl, Diff, Divergence, Gradient, Identity, Laplacian
+from findiff import (
+    Curl,
+    Diff,
+    Divergence,
+    FractionalDiff,
+    Gradient,
+    Identity,
+    Laplacian,
+)
 from findiff.backend import add_at, get_namespace, is_array
 
 # ---------------------------------------------------------------------------
@@ -395,6 +403,14 @@ class TestJAXBackend:
         result = Diff(0, dx)(f)
         assert self._is_jax(result)
         assert_array_almost_equal(np.asarray(result), np.cos(np.asarray(x)), decimal=3)
+
+    def test_fractional_derivative(self):
+        x = np.linspace(0, 1, 21)
+        f = np.outer(np.ones(3), x)
+        d = FractionalDiff(1, 0.5, h=x[1], acc=2)
+        result = d(self.jnp.asarray(f))
+        assert self._is_jax(result)
+        assert_array_almost_equal(np.asarray(result), d(f), decimal=12)
 
 
 # ---------------------------------------------------------------------------

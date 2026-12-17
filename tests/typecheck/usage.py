@@ -24,6 +24,7 @@ from findiff import (
     EmbeddedDomain,
     ErrorEstimate,
     Filter,
+    FractionalDiff,
     Gradient,
     Identity,
     Interpolation,
@@ -35,6 +36,7 @@ from findiff import (
     calculus,
     coefficients,
 )
+from findiff.fractional import fractional_weights
 from findiff.ivp import MOLSolution
 from findiff.operators import Expression
 
@@ -171,9 +173,16 @@ TimeDependentPDE(
     -sbp.diff() + penalty, np.zeros(41), None, [0.0, 0.1], source=penalty.source
 )
 
+# fractional derivatives
+half = FractionalDiff(0, 0.5, h=dx, kind="caputo", acc=3, exponents=[0, 0.5, 1])
+assert_type(half(f), np.ndarray)
+assert_type(half + Identity(), Expression)
+assert_type(fractional_weights(0.5, 10, acc=2), np.ndarray)
+
 coefficients(deriv=1, acc=2)
 
 # wrong calls
+FractionalDiff(0, 0.5, h=dx, shifted="yes")  # type: ignore[arg-type]
 Diff("x", dx)  # type: ignore[arg-type]
 Diff(0, dx, acc="high")  # type: ignore[arg-type]
 PDE(d_dx, np.zeros(21))  # type: ignore[call-arg]

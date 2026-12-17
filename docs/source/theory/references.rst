@@ -90,6 +90,25 @@ References
 - S. Elaydi, *An Introduction to Difference Equations*, 3rd ed., Springer
   (2005).
 
+**Fractional derivatives**
+
+- K. B. Oldham and J. Spanier, *The Fractional Calculus*, Academic Press
+  (1974).
+- C. Lubich, "Discretized Fractional Calculus", *SIAM Journal on
+  Mathematical Analysis* **17**, 704–719 (1986).
+- I. Podlubny, *Fractional Differential Equations*, Academic Press (1999).
+- C. Lubich and A. Schädle, "Fast Convolution for Nonreflecting Boundary
+  Conditions", *SIAM Journal on Scientific Computing* **24**, 161–182
+  (2002).
+- M. M. Meerschaert and C. Tadjeran, "Finite Difference Approximations for
+  Fractional Advection-Dispersion Flow Equations", *Journal of
+  Computational and Applied Mathematics* **172**, 65–77 (2004).
+- K. Diethelm, *The Analysis of Fractional Differential Equations*,
+  Springer (2010).
+- W. Tian, H. Zhou and W. Deng, "A Class of Second Order Difference
+  Approximations for Solving Space Fractional Diffusion Equations",
+  *Mathematics of Computation* **84**, 1703–1727 (2015).
+
 **Multigrid**
 
 - A. Brandt, "Multi-Level Adaptive Solutions to Boundary-Value Problems",

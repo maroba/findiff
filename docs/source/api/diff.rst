@@ -19,6 +19,11 @@ Differential Operators
 .. autoclass:: findiff.Filter
     :members: transfer_function, matrix
 
+.. autoclass:: findiff.FractionalDiff
+    :members: matrix
+
+.. autofunction:: findiff.fractional.fractional_weights
+
 .. autoclass:: findiff.Identity
     :members:
     :undoc-members:

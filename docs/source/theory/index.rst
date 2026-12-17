@@ -79,6 +79,11 @@ For the practical use of each feature, see the :doc:`user guide
     interpolation, Gregory's formula, Euler-Maclaurin and difference
     equations.
 
+:doc:`fractional-derivatives`
+    Derivatives of non-integer order: the Grünwald-Letnikov formula, Lubich's
+    formulas of higher order with starting weights, and shifted formulas that
+    keep fractional diffusion stable.
+
 :doc:`references`
     Books and articles for further reading.
 
@@ -101,4 +106,5 @@ For the practical use of each feature, see the :doc:`user guide
     summation-by-parts
     error-estimation
     difference-calculus
+    fractional-derivatives
     references

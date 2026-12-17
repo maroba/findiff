@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 55 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 56 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -303,6 +303,16 @@
   Gregory's formula, and `indefinite_sum`, `euler_maclaurin` and `solve_recurrence` do the
   calculus of sums and linear difference equations with SymPy. With a guide, a theory page and
   a gallery example.
+- 0.16.4: Fractional derivatives: the new operator `FractionalDiff(axis, alpha, h)` is the
+  Grünwald-Letnikov derivative of any real order (negative orders are Riemann-Liouville
+  integrals), of accuracy order 1 to 6 with Lubich's formulas and starting weights that keep the
+  order up to the terminal, also for powers such as the square root (`exponents`). It is
+  left-sided, right-sided or the Riesz derivative (the fractional Laplacian), of
+  Riemann-Liouville or Caputo kind, and with `shifted=True` it uses the shifted formulas of
+  Meerschaert and Tadjeran and of Tian, Zhou and Deng, which keep space-fractional diffusion
+  stable. Like any operator, it has a matrix and works in `PDE` and `TimeDependentPDE`.
+  `findiff.fractional.fractional_weights` gives the weights. With a guide, a theory page and a
+  gallery example.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x
