@@ -70,7 +70,8 @@ result = L(f, acc=4)  # fourth order accurate
   **upwind**, **TVD** (flux limiters), **ENO** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
   Laplacian
 * **Building blocks**: raw finite difference coefficients, sparse matrix representations,
-  custom stencils and symbolic schemes
+  custom stencils and symbolic schemes, and the classical calculus of finite differences
+  (operator series, Newton and Stirling interpolation, Gregory's formula, Euler-Maclaurin)
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`
 * Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
 * On top of that, a solver for differential equations: linear boundary value, eigenvalue and

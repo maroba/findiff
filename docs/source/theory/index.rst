@@ -74,6 +74,11 @@ For the practical use of each feature, see the :doc:`user guide
     How *findiff* estimates the error of a derivative without knowing the
     exact result.
 
+:doc:`difference-calculus`
+    The classical calculus of finite differences: operators as power series,
+    interpolation, Gregory's formula, Euler-Maclaurin and difference
+    equations.
+
 :doc:`references`
     Books and articles for further reading.
 
@@ -95,4 +100,5 @@ For the practical use of each feature, see the :doc:`user guide
     time-dependent
     summation-by-parts
     error-estimation
+    difference-calculus
     references

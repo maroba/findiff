@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 54 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 55 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -295,6 +295,14 @@
   eliminated from the system when the other points form a box; the coarsening stops on grids
   that no longer resolve convection or waves. The new class `Multigrid` gives access to the
   cycles for any matrix of a grid. With guide and theory sections and a gallery example.
+- 0.16.4: The classical calculus of finite differences, in the new module `findiff.calculus`:
+  `operator_series` expresses any of the operators D, E, Delta, Nabla, delta and mu by a power
+  series in another one (e.g. hD = ln(1 + Delta)), and `stencil` turns the result into the
+  weights of a finite difference formula. `DifferenceInterpolation` interpolates tables with the
+  formulas of Newton (forward and backward), Stirling and Bessel, `gregory` integrates them with
+  Gregory's formula, and `indefinite_sum`, `euler_maclaurin` and `solve_recurrence` do the
+  calculus of sums and linear difference equations with SymPy. With a guide, a theory page and
+  a gallery example.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

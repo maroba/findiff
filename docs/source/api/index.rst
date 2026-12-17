@@ -15,4 +15,5 @@ Complete reference for all public modules in *findiff*.
     compact
     vector
     symbolic
+    calculus
     legacy
