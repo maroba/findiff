@@ -95,6 +95,102 @@ right-hand side rather than from zero, which avoids a breakdown of BiCGSTAB
 for right-hand sides that vanish except in the boundary rows.
 
 
+Multigrid
+---------
+
+.. versionadded:: 0.16.4
+
+**Why simple iterations stall.** Weighted Jacobi updates every unknown from
+its residual, :math:`u \leftarrow u + \omega D^{-1}(f - A u)`, with the
+diagonal :math:`D` of :math:`A`. For the second derivative on :math:`n`
+points, the error component :math:`\sin(m \pi x)` is multiplied in each
+sweep by
+
+.. math::
+
+    g(m) = 1 - 2\omega \sin^2\!\left(\frac{m \pi h}{2}\right).
+
+With :math:`\omega = 2/3`, all components in the upper half of the spectrum,
+:math:`m > n/2`, shrink by at least a factor of three per sweep, but the
+smooth ones barely change: :math:`g(1) \approx 1 - \omega \pi^2 h^2 / 2`.
+The number of sweeps grows like :math:`1/h^2`. Jacobi is therefore a poor
+solver, but a good **smoother**: after a few sweeps, the error is smooth.
+
+**Coarse grid correction.** A smooth error can be represented on a grid with
+half the points. The error :math:`e = u^* - u` solves the residual equation
+:math:`A e = r` with :math:`r = f - A u`. On the coarse grid, the restricted
+residual :math:`R r` gives the correction :math:`e_c = A_c^{-1} R r`, which is
+interpolated back, :math:`u \leftarrow u + P e_c`. *findiff* takes linear
+interpolation for :math:`P`, its transpose for :math:`R`, and the
+**Galerkin operator** :math:`A_c = R A P` on the coarse grid. This needs no
+knowledge of the operator beyond its matrix, so it works for variable
+coefficients, first derivatives and non-uniform grids alike.
+
+**Cycles.** The coarse equation is solved the same way, with a coarser grid
+again, down to a grid of a few points, where it is solved directly. One
+pass down and up is a **V-cycle**; a **W-cycle** visits each coarse grid
+twice. As each grid has about :math:`2^{-d}` times the points of the finer
+one in :math:`d` dimensions, the coarse grids add at most a third to the
+work on the finest one in two or more dimensions, and a cycle costs
+:math:`O(N)` operations. For the
+Poisson equation in 2D, a V-cycle with two Jacobi sweeps before and after
+the correction reduces the residual by a factor of 0.11, with symmetric
+Gauss-Seidel by 0.045, on grids from :math:`33^2` to :math:`257^2` points
+alike. About ten cycles reach a relative residual of :math:`10^{-10}`, at a cost
+that grows linearly with the number of grid points, where a sparse LU
+decomposition grows much faster in three dimensions (see
+:doc:`the gallery <../gallery/multigrid>`). The Jacobi weights are the best ones for the
+Laplacian, :math:`2/3`, :math:`4/5` and :math:`6/7` in one, two and three
+dimensions.
+
+**Boundary conditions.** The rows of boundary conditions differ from the
+others in size and structure, which disturbs smoothing and the coarse grid
+operators. *findiff* eliminates them when the other points form a box: the
+conditions :math:`B_{bb} u_b + B_{bi} u_i = g` express the boundary values by
+the inner ones, and multigrid works on the Schur complement
+
+.. math::
+
+    S = A_{ii} - A_{ib} B_{bb}^{-1} B_{bi},
+
+the operator on the inner points with the conditions built into the
+stencils next to the boundary. A Neumann condition, for instance, turns the
+row next to the boundary into :math:`(-\tfrac{2}{3} u_1 + \tfrac{2}{3}
+u_2)/h^2`. This keeps the convergence factor with Neumann conditions at
+about 0.13, which is 0.7 without the elimination. Conditions at points
+inside the domain are kept as rows instead, scaled to the size and sign of
+the others.
+
+**Limits.** Point smoothers only work for operators that are close to a
+Laplacian:
+
+- With **anisotropic coefficients**, such as :math:`100 u_{xx} + u_{yy}`,
+  Jacobi smooths the error only along the strong direction; multigrid then
+  needs line smoothers or coarsening in one direction, which *findiff* does
+  not have.
+- **Convection** :math:`c u_x` is resolved by central differences without
+  oscillations only for mesh Péclet numbers :math:`|c| h < 2` (for unit
+  diffusion), and each coarser grid doubles :math:`h`. **Waves** :math:`\Delta u + k^2 u` need
+  several points per wavelength. On grids where this fails, Jacobi amplifies
+  the error. *findiff* estimates the growth per sweep on each new grid by a
+  few sweeps on a random vector, and stops the coarsening at the last grid
+  where it stays below 1.1.
+- **Indefinite problems**, such as the Helmholtz equation with :math:`k^2`
+  above the smallest eigenvalue of :math:`-\Delta`, defeat the coarse grid
+  correction for the modes near the eigenvalues.
+- The **one-sided stencils** of accuracy orders above 2 next to a boundary
+  have a diagonal entry of the wrong sign, which no point smoother handles.
+
+In the first three cases, a single cycle is still a useful preconditioner
+for a Krylov method (``preconditioner="multigrid"``): GMRES needs ten to
+fifteen iterations for moderate convection or for the Helmholtz equation
+with twenty points per wavelength. Multigrid also solves the linear systems
+of implicit time steps, :math:`(I - \theta \Delta t L) u = b`, which are
+easier than the Poisson equation, since the identity adds to the diagonal.
+*A Multigrid Tutorial* by Briggs, Henson and McCormick is a gentle
+introduction to all of this; the other books in :doc:`references` go
+further.
+
 Eigenvalue Problems
 -------------------
 

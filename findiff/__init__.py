@@ -39,6 +39,7 @@ from .findiff import GridSizeError
 from .interface import Diff, Interpolation
 from .ivp import MOLSolution, TimeDependentPDE
 from .mehrstellen import MehrstellenLaplacian
+from .multigrid import Multigrid
 from .nonlinear import NonlinearPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
@@ -64,6 +65,7 @@ __all__ = [
     "Interpolation",
     "Identity",
     "MOLSolution",
+    "Multigrid",
     "PDE",
     "PML",
     "NonlinearPDE",

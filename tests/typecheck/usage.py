@@ -29,6 +29,7 @@ from findiff import (
     Interpolation,
     Laplacian,
     MehrstellenLaplacian,
+    Multigrid,
     NonlinearPDE,
     TimeDependentPDE,
     coefficients,
@@ -111,6 +112,17 @@ assert_type(layer.interior, np.ndarray)
 TimeDependentPDE(
     d2, f, bc, [0.0, 0.1], v0=np.zeros_like(f), damping=PML(x, width=0.2).damping()
 )
+
+# multigrid
+poisson = PDE(Diff(0, dx) ** 2, f, bc)
+poisson.solve(solver="multigrid", rtol=1e-10, smoother="gauss-seidel", cycle="W")
+poisson.solve(solver="gmres", preconditioner="multigrid")
+multigrid = Multigrid(Diff(0, dx).matrix(x.shape), x.shape, rows=[0, 20])
+assert_type(multigrid.solve(f, rtol=1e-6), np.ndarray)
+assert_type(multigrid.cycle(f), np.ndarray)
+assert_type(multigrid.grids, list[tuple[int, ...]])
+assert_type(multigrid.residual_norms, list[float])
+multigrid.aslinearoperator()
 
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)

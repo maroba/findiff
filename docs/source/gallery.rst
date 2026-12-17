@@ -169,6 +169,7 @@ Under the Hood
     gallery/boundary_stability
     gallery/stability_regions
     gallery/fill_in
+    gallery/multigrid
 
 .. container:: gallery-grid
 
@@ -234,6 +235,13 @@ Under the Hood
 
         :doc:`Fill-in <gallery/fill_in>`:
         why direct solvers get expensive in 3D.
+
+    .. figure:: images/gallery/multigrid_preview.png
+        :target: gallery/multigrid.html
+        :alt: Smoothing by Jacobi, residuals per multigrid cycle and solver times
+
+        :doc:`Multigrid <gallery/multigrid>`:
+        a solver whose cost grows like the grid.
 
 
 Differential Equations

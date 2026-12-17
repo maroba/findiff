@@ -879,7 +879,7 @@ def test_ilu_preconditioner_is_built_once_per_time_step_size(monkeypatch):
     monkeypatch.setattr(
         ivp,
         "_make_preconditioner",
-        lambda A, name: calls.append(name) or original(A, name),
+        lambda A, name, **kw: calls.append(name) or original(A, name, **kw),
     )
     x, L, u0, bc, t = _complex_heat_problem()
 

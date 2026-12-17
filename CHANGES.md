@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 53 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 54 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -286,6 +286,15 @@
   `damping=` for problems of second order in time, `u_tt = L(u) - damping * u_t + s(t)`, with
   all methods (`verlet` integrates it exactly). With guide and theory sections and a gallery
   example.
+- 0.16.4: Multigrid: `PDE.solve(solver="multigrid")` solves elliptic problems such as the
+  Poisson equation with geometric multigrid cycles (Galerkin coarse grid operators, weighted
+  Jacobi or Gauss-Seidel smoothing, V- or W-cycles), at a cost that grows linearly with the
+  number of grid points. `preconditioner="multigrid"` uses one cycle as a preconditioner of
+  GMRES and the other Krylov solvers, which also works for convection and the Helmholtz
+  equation. Implicit time steps and Newton's method take both. Boundary conditions are
+  eliminated from the system when the other points form a box; the coarsening stops on grids
+  that no longer resolve convection or waves. The new class `Multigrid` gives access to the
+  cycles for any matrix of a grid. With guide and theory sections and a gallery example.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

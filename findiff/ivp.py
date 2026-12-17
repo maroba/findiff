@@ -334,12 +334,33 @@ class _ImplicitStepper:
             return _solve_factorized(self._lu, b, A.dtype.kind != "c")
 
         opts = dict(self.solver_options)
+        grid = A.shape[0] == int(np.prod(self.shape))
+
+        uses_multigrid = (
+            self.solver == "multigrid" or opts.get("preconditioner") == "multigrid"
+        )
+        if uses_multigrid and not grid:
+            raise ValueError(
+                "Multigrid is not available for problems of second order in "
+                "time; use the direct solver, or 'gmres' with "
+                "preconditioner='ilu'."
+            )
+        if self.solver == "multigrid":
+            if self._preconditioner is None:
+                from findiff.multigrid import _multigrid_solver
+
+                self._preconditioner = _multigrid_solver(
+                    self.shape, self._bc_rows, opts
+                )
+            return self._preconditioner(A, b)
 
         # Preconditioner shorthand
         preconditioner = opts.pop("preconditioner", None)
         if isinstance(preconditioner, str):
             if self._preconditioner is None:
-                self._preconditioner = _make_preconditioner(A, preconditioner)
+                self._preconditioner = _make_preconditioner(
+                    A, preconditioner, shape=self.shape, rows=self._bc_rows
+                )
             opts["M"] = self._preconditioner
             if isinstance(self.solver, str):
                 _set_initial_guess(opts, b)
@@ -441,8 +462,8 @@ class _NonlinearThetaStepper:
         self.source = source
         self._operator_at = _with_time(operator)
         self._jacobian = _Jacobian(self._operator_at, shape, jacobian, sparsity)
-        self._solve = _linear_solver(solver, solver_options)
         self._bc_rows = _bc_rows(bcs)
+        self._solve = _linear_solver(solver, solver_options, shape, self._bc_rows)
         self._bc_values = _BCValues(bcs, self._bc_rows)
         self.newton_tol = newton_tol
         self.newton_maxiter = newton_maxiter
