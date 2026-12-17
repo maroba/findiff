@@ -1090,7 +1090,6 @@ def test_gallery_flux_limiters():
 
 
 def test_gallery_bratu():
-    import numpy as np
 
     example = _gallery_example("bratu")
     x, lambdas, branches, errors, history = example.compute(n=51)
