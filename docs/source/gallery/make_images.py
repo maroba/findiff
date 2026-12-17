@@ -51,6 +51,7 @@ FIGURES = [
     "capacitor",
     "projection",
     "advection_schemes",
+    "flux_limiters",
     "burgers",
     "filtering",
     "mehrstellen",

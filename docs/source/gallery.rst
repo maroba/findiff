@@ -257,6 +257,7 @@ Differential Equations
     gallery/plucked_string
     gallery/yee_cavity
     gallery/advection_schemes
+    gallery/flux_limiters
     gallery/burgers
     gallery/filtering
     gallery/mehrstellen
@@ -370,6 +371,13 @@ Differential Equations
 
         :doc:`Schemes for advection <gallery/advection_schemes>`:
         centered, upwind and WENO at a jump.
+
+    .. figure:: images/gallery/flux_limiters_preview.png
+        :target: gallery/flux_limiters.html
+        :alt: Four flux limiters and a square pulse advected with them
+
+        :doc:`Flux limiters <gallery/flux_limiters>`:
+        TVD schemes, ENO and WENO at jumps and smooth peaks.
 
     .. figure:: images/gallery/burgers_preview.png
         :target: gallery/burgers.html

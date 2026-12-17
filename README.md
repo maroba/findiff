@@ -67,7 +67,7 @@ result = L(f, acc=4)  # fourth order accurate
 * **Operators**: arbitrary linear combinations of derivatives with constant or variable
   coefficients; gradient, divergence, curl and Laplacian
 * **Compact finite differences** with spectral-like resolution and compact **filters**;
-  **upwind** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
+  **upwind**, **TVD** (flux limiters), **ENO** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
   Laplacian
 * **Building blocks**: raw finite difference coefficients, sparse matrix representations,
   custom stencils and symbolic schemes

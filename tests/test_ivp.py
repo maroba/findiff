@@ -26,7 +26,7 @@ from findiff.ivp import MOLSolution
 
 
 @pytest.mark.parametrize(
-    "method", ["forward-euler", "rk4", "backward-euler", "crank-nicolson"]
+    "method", ["forward-euler", "ssprk3", "rk4", "backward-euler", "crank-nicolson"]
 )
 def test_initial_dirichlet_values(method):
     n = 11
@@ -544,6 +544,7 @@ def _manufactured_error(method, nt, neumann=False):
     "method, nt, order",
     [
         ("forward-euler", 400, 1),
+        ("ssprk3", 200, 3),
         ("rk4", 200, 4),
         ("backward-euler", 40, 1),
         ("crank-nicolson", 40, 2),
@@ -731,7 +732,7 @@ def test_second_order_invalid_input():
 # Complex data
 # ---------------------------------------------------------------------------
 
-ALL_METHODS = ["forward-euler", "rk4", "backward-euler", "crank-nicolson"]
+ALL_METHODS = ["forward-euler", "ssprk3", "rk4", "backward-euler", "crank-nicolson"]
 
 
 def _complex_heat_problem(nx=41):

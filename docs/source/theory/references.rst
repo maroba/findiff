@@ -57,6 +57,36 @@ References
   Initial–Boundary-Value Problems", *Journal of Computational Physics*
   **268**, 17–38 (2014).
 
+**Upwind, TVD, ENO and WENO schemes**
+
+- S. K. Godunov, "A Difference Method for Numerical Calculation of
+  Discontinuous Solutions of the Equations of Hydrodynamics", *Matematicheskii
+  Sbornik* **47(89)**, 271–306 (1959).
+- B. van Leer, "Towards the Ultimate Conservative Difference Scheme. II.
+  Monotonicity and Conservation Combined in a Second-Order Scheme", *Journal
+  of Computational Physics* **14**, 361–370 (1974).
+- B. van Leer, "Towards the Ultimate Conservative Difference Scheme. IV. A
+  New Approach to Numerical Convection", *Journal of Computational Physics*
+  **23**, 276–299 (1977).
+- A. Harten, "High Resolution Schemes for Hyperbolic Conservation Laws",
+  *Journal of Computational Physics* **49**, 357–393 (1983).
+- P. K. Sweby, "High Resolution Schemes Using Flux Limiters for Hyperbolic
+  Conservation Laws", *SIAM Journal on Numerical Analysis* **21**, 995–1011
+  (1984).
+- P. L. Roe, "Characteristic-Based Schemes for the Euler Equations",
+  *Annual Review of Fluid Mechanics* **18**, 337–365 (1986).
+- A. Harten, B. Engquist, S. Osher and S. R. Chakravarthy, "Uniformly High
+  Order Accurate Essentially Non-oscillatory Schemes, III", *Journal of
+  Computational Physics* **71**, 231–303 (1987).
+- C.-W. Shu and S. Osher, "Efficient Implementation of Essentially
+  Non-oscillatory Shock-Capturing Schemes", *Journal of Computational
+  Physics* **77**, 439–471 (1988).
+- G.-S. Jiang and C.-W. Shu, "Efficient Implementation of Weighted ENO
+  Schemes", *Journal of Computational Physics* **126**, 202–228 (1996).
+- S. Gottlieb, C.-W. Shu and E. Tadmor, "Strong Stability-Preserving
+  High-Order Time Discretization Methods", *SIAM Review* **43**, 89–112
+  (2001).
+
 **The Mehrstellen scheme**
 
 - L. Collatz, *The Numerical Treatment of Differential Equations*, 3rd

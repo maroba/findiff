@@ -11,7 +11,7 @@ Derivatives
 -----------
 
 Differentiate arrays: on uniform, non-uniform, periodic, staggered and curvilinear grids, in
-polar coordinates, with upwind, WENO and compact schemes, with filters and on the GPU.
+polar coordinates, with upwind, TVD, ENO, WENO and compact schemes, with filters and on the GPU.
 
 .. toctree::
     :maxdepth: 1

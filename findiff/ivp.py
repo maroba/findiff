@@ -192,7 +192,7 @@ class _ExplicitStepper:
         all_bc_rows = np.unique(list(bcs.row_inds()))
         if len(all_bc_rows) != len(self.dirichlet_inds):
             raise ValueError(
-                "Explicit methods (forward-euler, rk4) require all boundary "
+                "Explicit methods (forward-euler, ssprk3, rk4) require all boundary "
                 "conditions to be Dirichlet. For Neumann or Robin BCs, use "
                 "an implicit method (backward-euler, crank-nicolson)."
             )
@@ -228,6 +228,19 @@ class _RK4Stepper(_ExplicitStepper):
         k3 = self._rate(self._enforce_bc(u + 0.5 * dt * k2, t_half), t_half)
         k4 = self._rate(self._enforce_bc(u + dt * k3, t + dt), t + dt)
         u_new = u + (dt / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+        return self._enforce_bc(u_new, t + dt)
+
+
+class _SSPRK3Stepper(_ExplicitStepper):
+    """The strong-stability-preserving Runge-Kutta method of third order of
+    Shu and Osher: a convex combination of forward Euler steps, so that it
+    keeps the total variation bounded wherever forward Euler does."""
+
+    def step(self, u, t, dt):
+        u1 = self._enforce_bc(u + dt * self._rate(u, t), t + dt)
+        u2 = 0.75 * u + 0.25 * (u1 + dt * self._rate(u1, t + dt))
+        u2 = self._enforce_bc(u2, t + 0.5 * dt)
+        u_new = u / 3 + 2 / 3 * (u2 + dt * self._rate(u2, t + 0.5 * dt))
         return self._enforce_bc(u_new, t + dt)
 
 
@@ -614,6 +627,7 @@ _CHECK_POINTS = 201
 # lambda is multiplied by R(dt * lambda) in each time step.
 _STABILITY_FUNCTIONS = {
     "forward-euler": lambda z: 1 + z,
+    "ssprk3": lambda z: 1 + z + z**2 / 2 + z**3 / 6,
     "rk4": lambda z: 1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24,
 }
 
@@ -791,7 +805,7 @@ class TimeDependentPDE:
     ----------
     lhs : Expression
         The spatial differential operator *L*. The explicit methods
-        (``forward-euler``, ``rk4``, ``verlet``) only apply it to the
+        (``forward-euler``, ``ssprk3``, ``rk4``, ``verlet``) only apply it to the
         solution, so for them it can also be nonlinear: a
         :class:`~findiff.WENO` derivative or any function that maps the
         solution array to an array of the same shape.
@@ -836,6 +850,7 @@ class TimeDependentPDE:
 
     _methods = {
         "forward-euler": _ForwardEulerStepper,
+        "ssprk3": _SSPRK3Stepper,
         "rk4": _RK4Stepper,
         "backward-euler": _BackwardEulerStepper,
         "crank-nicolson": _CrankNicolsonStepper,
@@ -907,6 +922,9 @@ class TimeDependentPDE:
             Time integration method:
 
             - ``'forward-euler'``: explicit first-order.
+            - ``'ssprk3'``: explicit third-order strong-stability-preserving
+              Runge-Kutta method of Shu and Osher, for TVD, ENO and WENO
+              derivatives: it keeps their solutions free of oscillations.
             - ``'rk4'``: explicit fourth-order Runge-Kutta.
             - ``'backward-euler'``: implicit first-order.
             - ``'crank-nicolson'``: implicit second-order (default).
@@ -951,7 +969,7 @@ class TimeDependentPDE:
         -----
         RuntimeWarning
             If the time step is too large for an explicit method
-            (``forward-euler``, ``rk4``, ``verlet``), so that the solution
+            (``forward-euler``, ``ssprk3``, ``rk4``, ``verlet``), so that the solution
             would grow without bound; the message states the largest stable
             time step. Also if the solution is not finite.
         """
@@ -962,6 +980,12 @@ class TimeDependentPDE:
                 raise ValueError(
                     "'forward-euler' is unstable for problems of second order "
                     "in time; use 'verlet', 'rk4' or 'crank-nicolson'."
+                )
+            if second_order and method == "ssprk3":
+                raise ValueError(
+                    "'ssprk3' is made for problems of first order in time; for "
+                    "problems of second order use 'verlet', 'rk4' or "
+                    "'crank-nicolson'."
                 )
             if not second_order and method == "verlet":
                 raise ValueError(
@@ -984,7 +1008,7 @@ class TimeDependentPDE:
         shape = self.bcs.shape
         stepper_cls = methods[method]
 
-        if method in ("forward-euler", "rk4", "verlet"):
+        if method in ("forward-euler", "ssprk3", "rk4", "verlet"):
             if solver is not None or solver_options:
                 raise ValueError(
                     f"solver and solver_options are not used with "
