@@ -16,6 +16,15 @@ References
 - M. R. Visbal and D. V. Gaitonde, "On the Use of Higher-Order
   Finite-Difference Schemes on Curvilinear and Deforming Meshes",
   *Journal of Computational Physics* **181**, 155–185 (2002).
+- D. V. Gaitonde and M. R. Visbal, "Padé-Type Higher-Order Boundary Filters
+  for the Navier-Stokes Equations", *AIAA Journal* **38**, 2103–2112 (2000).
+
+**The Mehrstellen scheme**
+
+- L. Collatz, *The Numerical Treatment of Differential Equations*, 3rd
+  edition, Springer (1960).
+- B. V. Numerov, "A Method of Extrapolation of Perturbations", *Monthly
+  Notices of the Royal Astronomical Society* **84**, 592–601 (1924).
 
 **Textbooks**
 

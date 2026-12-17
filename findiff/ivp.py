@@ -889,6 +889,7 @@ class TimeDependentPDE:
         solver: str | Callable | None = None,
         store_every: int | None = None,
         callback: Callable | None = None,
+        filter: Callable | None = None,
         **solver_options: Any,
     ) -> np.ndarray | MOLSolution:
         """Advance the solution in time.
@@ -920,6 +921,13 @@ class TimeDependentPDE:
         callback : callable or None
             Called as ``callback(step, t_i, u_i)`` after each time step.
             Return ``False`` to stop early.
+        filter : callable or None
+            Applied to the solution after each time step, for example a
+            :class:`~findiff.Filter` (or several in a row, one for each
+            axis: ``lambda u: Fx(Fy(u))``) to remove the short waves that
+            central differences do not damp. For problems of second order
+            in time, it is applied to the velocity as well. Dirichlet
+            boundary values are restored afterwards.
         \\*\\*solver_options
             Passed to the linear solver (``rtol``, ``maxiter``,
             ``preconditioner``, etc.).
@@ -998,10 +1006,11 @@ class TimeDependentPDE:
         # Time-stepping loop
         nt = len(self.t)
         u = self.u0.copy()
+        if filter is not None and not callable(filter):
+            raise TypeError("`filter` must be callable, got %r." % (filter,))
         dirichlet_inds, _ = _get_dirichlet_data(self.bcs)
-        u = _apply_dirichlet(
-            u, dirichlet_inds, _BCValues(self.bcs, dirichlet_inds)(self.t[0])
-        )
+        bc_values = _BCValues(self.bcs, dirichlet_inds)
+        u = _apply_dirichlet(u, dirichlet_inds, bc_values(self.t[0]))
 
         v = self.v0.copy() if second_order else None
 
@@ -1025,6 +1034,12 @@ class TimeDependentPDE:
                 u, v = stepper.step((u, v), self.t[i - 1], dt)
             else:
                 u = stepper.step(u, self.t[i - 1], dt)
+            if filter is not None:
+                u = _apply_dirichlet(filter(u), dirichlet_inds, bc_values(self.t[i]))
+                if second_order:
+                    v = _apply_dirichlet(
+                        filter(v), dirichlet_inds, v.reshape(-1)[dirichlet_inds]
+                    )
 
             if store_every is not None and i % store_every == 0:
                 store(self.t[i])

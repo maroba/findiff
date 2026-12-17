@@ -11,7 +11,7 @@ Derivatives
 -----------
 
 Differentiate arrays: on uniform, non-uniform, periodic and staggered grids, in curvilinear
-coordinates, with upwind, WENO and compact schemes and on the GPU.
+coordinates, with upwind, WENO and compact schemes, with filters and on the GPU.
 
 .. toctree::
     :maxdepth: 1
@@ -23,6 +23,7 @@ coordinates, with upwind, WENO and compact schemes and on the GPU.
     vector-calculus
     polar-coordinates
     compact-fd
+    filters
     error-estimation
     gpu-backends
 
@@ -50,4 +51,5 @@ Solve linear boundary value, eigenvalue and time-dependent problems.
     :maxdepth: 1
 
     solving-pdes
+    mehrstellen
     time-dependent-pdes

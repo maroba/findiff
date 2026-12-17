@@ -21,3 +21,6 @@ Vector Calculus
     :members:
     :undoc-members:
     :inherited-members:
+
+.. autoclass:: findiff.MehrstellenLaplacian
+    :members: rhs, matrix
