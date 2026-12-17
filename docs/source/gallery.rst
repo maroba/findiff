@@ -261,6 +261,7 @@ Differential Equations
     gallery/filtering
     gallery/mehrstellen
     gallery/cylinder_flow
+    gallery/embedded_boundary
 
 .. container:: gallery-grid
 
@@ -396,3 +397,10 @@ Differential Equations
 
         :doc:`Flow around a cylinder <gallery/cylinder_flow>`
         on a curvilinear grid.
+
+    .. figure:: images/gallery/embedded_boundary_preview.png
+        :target: gallery/embedded_boundary.html
+        :alt: The solution of the Poisson equation in a flower-shaped domain
+
+        :doc:`A curved boundary <gallery/embedded_boundary>` on a square
+        grid: steps against Shortley-Weller.

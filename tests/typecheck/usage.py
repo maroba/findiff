@@ -17,6 +17,7 @@ from findiff import (
     BoundaryConditions,
     CurvilinearGrid,
     Diff,
+    EmbeddedDomain,
     ErrorEstimate,
     Filter,
     Gradient,
@@ -90,6 +91,15 @@ assert_type(curved.diff(0), Expression)
 assert_type(curved.laplacian(), Expression)
 assert_type(curved.gradient(R), np.ndarray)
 assert_type(curved.divergence([R, PHI]), np.ndarray)
+
+# embedded boundaries
+xs = np.linspace(-1.5, 1.5, 13)
+domain = EmbeddedDomain([xs, xs], lambda X, Y: X**2 + Y**2 - 1, boundary=1.0)
+assert_type(domain.laplacian(), Expression)
+assert_type(domain.diff(0, order=2), Expression)
+assert_type(domain.solve(domain.laplacian(), 4), np.ndarray)
+assert_type(domain.boundary_terms(domain.laplacian()), np.ndarray)
+assert_type(domain.boundary_conditions(), BoundaryConditions)
 
 coefficients(deriv=1, acc=2)
 

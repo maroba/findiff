@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 44 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 45 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -227,6 +227,14 @@
   and `divergence`. The metric terms are computed from the coordinates with the same accuracy
   order. With a guide, a theory page and two gallery examples (a periodic peak on a clustered
   grid, the flow around a cylinder).
+- 0.16.4: Embedded boundaries: the new `EmbeddedDomain` cuts a domain with a curved boundary,
+  given by a level set function, out of a rectangular grid. Its `laplacian()` and `diff(axis,
+  order)` use the points where the grid lines cross the boundary (the method of Shortley and
+  Weller) and are of second order up to the boundary; `solve` solves boundary value problems with
+  Dirichlet values on the boundary, and `boundary_conditions()` and `boundary_terms()` connect it
+  to eigenvalue and time-dependent problems. With a guide, a theory page and a gallery example (a
+  curved boundary: steps against Shortley-Weller). The gallery example of the vibrating drum uses
+  it now: its lowest frequency is off by 0.007 % instead of 0.6 %.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

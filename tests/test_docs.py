@@ -162,6 +162,7 @@ FIGURES = [
     "double_well",
     "drum",
     "edges",
+    "embedded_boundary",
     "error_along_grid",
     "error_estimate",
     "field_lines",
@@ -436,9 +437,9 @@ def test_gallery_drum():
         + [jn_zeros(2, 1)[0]] * 2
         + [jn_zeros(0, 2)[1]]
     )
-    np.testing.assert_allclose(frequencies, exact, rtol=0.02)
+    np.testing.assert_allclose(frequencies, exact, rtol=2e-3)
     np.testing.assert_allclose(
-        frequencies / frequencies[0], exact / exact[0], rtol=3e-3
+        frequencies / frequencies[0], exact / exact[0], rtol=1e-3
     )
 
     X, Y = np.meshgrid(x, y, indexing="ij")
@@ -1037,6 +1038,23 @@ def test_gallery_cylinder_flow():
     phi = np.arctan2(Y[0], X[0])
     np.testing.assert_allclose(speed[0], 2 * np.abs(np.sin(phi)), atol=1e-4)
     assert np.abs(psi[0]).max() == 0
+
+
+def test_gallery_embedded_boundary():
+    import numpy as np
+
+    example = _gallery_example("embedded_boundary")
+    sizes, errors, X, Y, u = example.compute(sizes=(23, 45, 89))
+    steps = np.array(errors["steps"])
+    embedded = np.array(errors["Shortley-Weller"])
+    assert np.all(embedded < steps / 100)
+    orders = np.log2(embedded[:-1] / embedded[1:])
+    np.testing.assert_allclose(orders, 2, atol=0.2)
+    assert np.all(np.log2(steps[:-1] / steps[1:]) < 1.3)
+    # the solution is only computed inside the flower
+    inside = example.flower(X, Y) < 0
+    assert np.all(np.isnan(u[~inside]))
+    assert not np.any(np.isnan(u[inside]))
 
 
 @pytest.mark.parametrize("name", FIGURES)

@@ -1,29 +1,29 @@
 """The vibration modes of a drum.
 
 The modes of a circular membrane are the eigenfunctions of the Laplacian
-that vanish on the rim. The circle is cut out of a square grid: all grid
-points outside of it get the boundary condition u = 0.
+that vanish on the rim. The circle is embedded in a square grid: the grid
+points next to the rim use the points where the grid lines cross the rim
+(the Shortley-Weller method), which keeps the second order of accuracy.
 """
 
 import numpy as np
 
-from findiff import BoundaryConditions, Laplacian
+from findiff import EmbeddedDomain
 
 
 def compute(n=101, modes=8):
     """Returns the grid, the frequencies and the modes of a drum with radius
     one. The frequencies are in units of wave speed / radius."""
     x = y = np.linspace(-1, 1, n)
-    h = x[1] - x[0]
-    X, Y = np.meshgrid(x, y, indexing="ij")
+    drum = EmbeddedDomain([x, y], lambda X, Y: X**2 + Y**2 - 1)
 
-    bc = BoundaryConditions((n, n))
-    bc[X**2 + Y**2 >= 1] = 0
-
-    operator = -Laplacian(h=[h, h])
-    eigenvalues, eigenmodes = operator.eigsh((n, n), k=modes, which="SM", bc=bc)
-
-    return x, y, np.sqrt(eigenvalues), np.moveaxis(eigenmodes, -1, 0)
+    operator = -drum.laplacian()
+    eigenvalues, eigenmodes = operator.eigs(
+        drum.shape, k=modes, sigma=0, bc=drum.boundary_conditions()
+    )
+    order = np.argsort(eigenvalues.real)
+    frequencies = np.sqrt(eigenvalues.real[order])
+    return x, y, frequencies, np.moveaxis(eigenmodes.real[..., order], -1, 0)
 
 
 def plot(result, path):

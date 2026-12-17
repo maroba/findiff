@@ -33,6 +33,10 @@ For the practical use of each feature, see the :doc:`user guide
     Grids that follow curved boundaries: metric terms, the conservation form
     of the operators, and free-stream preservation.
 
+:doc:`embedded-boundaries`
+    Domains with curved boundaries on rectangular grids: the method of
+    Shortley and Weller, and why it is of second order.
+
 :doc:`staggered-grids`
     Derivatives halfway between grid points: their accuracy, odd-even
     decoupling, and the identities of vector calculus they keep.
@@ -73,6 +77,7 @@ For the practical use of each feature, see the :doc:`user guide
     boundaries
     non-uniform-grids
     curvilinear-grids
+    embedded-boundaries
     staggered-grids
     upwind-schemes
     fourier-analysis

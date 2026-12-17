@@ -46,11 +46,13 @@ matrix and symbolic expressions of the schemes.
 Differential Equations
 ----------------------
 
-Solve linear boundary value, eigenvalue and time-dependent problems.
+Solve linear boundary value, eigenvalue and time-dependent problems, also in domains with
+curved boundaries.
 
 .. toctree::
     :maxdepth: 1
 
     solving-pdes
     mehrstellen
+    embedded-boundaries
     time-dependent-pdes
