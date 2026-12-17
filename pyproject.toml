@@ -103,8 +103,6 @@ env_list = [
 wheel_build_env = ".pkg"
 deps = [
     "pytest",
-    "ipykernel",
-    "nbclient",
     "matplotlib",
 ]
 commands = [
@@ -164,6 +162,5 @@ lint.ignore = [
     "UP031", # printf-style formatting is used for messages throughout
 ]
 extend-exclude = [
-    "*.ipynb",
     "*.md",
 ]

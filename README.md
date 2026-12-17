@@ -98,8 +98,8 @@ The documentation is at **https://maroba.github.io/findiff/**:
 
 * [Getting started](https://maroba.github.io/findiff/getting-started/index.html)
 * [Gallery](https://maroba.github.io/findiff/gallery.html) of examples with pictures and code
-* [Guides](https://maroba.github.io/findiff/guides/index.html) for every feature and a
-  [cookbook](https://maroba.github.io/findiff/guides/cookbook.html) of complete programs
+* [User guide](https://maroba.github.io/findiff/guides/index.html) with a page for every
+  feature
 * [API reference](https://maroba.github.io/findiff/api/index.html)
 * [Changelog](https://github.com/maroba/findiff/blob/master/CHANGES.md)
 
