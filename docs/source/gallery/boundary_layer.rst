@@ -24,4 +24,4 @@ drops from 29 to 0.008.
     :end-before: def plot(
 
 The complete program, including the plot, is
-:download:`boundary_layer.py <boundary_layer.py>`. :doc:`../guides/non-uniform-grids` explains non-uniform grids.
+:download:`boundary_layer.py <boundary_layer.py>`. :doc:`../guides/grids` explains non-uniform grids.

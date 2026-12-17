@@ -29,4 +29,4 @@ acceleration, so that the small ones far from the sun stay visible.)
     :end-before: def plot(
 
 The complete program, including the plot, is
-:download:`kepler.py <kepler.py>`. :doc:`../guides/periodic-bc` explains periodic axes.
+:download:`kepler.py <kepler.py>`. :doc:`../guides/grids` explains periodic axes.

@@ -1,0 +1,163 @@
+=====
+Grids
+=====
+
+*findiff* works on three kinds of grids: uniform, non-uniform and periodic. The
+grid is part of the definition of an operator: give ``Diff`` the spacing, the
+coordinates or ``periodic=True``. Everything else, applying the operator, its
+matrix, its stencils and the solvers for differential equations, is the same
+for all of them. Each axis can have a grid of its own kind.
+
+.. code:: python
+
+    import numpy as np
+    from findiff import Diff, Laplacian
+
+
+Uniform Grids
+-------------
+
+On a uniform grid, the points are equally spaced, and ``Diff`` takes the
+spacing:
+
+.. code:: python
+
+    x = np.linspace(0, 10, 101)
+    dx = x[1] - x[0]
+
+    d_dx = Diff(0, dx)
+    df_dx = d_dx(np.sin(x))
+
+Away from the boundary, *findiff* uses centered stencils. Points too close to
+the boundary for a centered stencil get one-sided stencils of the same accuracy
+order, so the accuracy holds for the whole array. For time-dependent problems
+with a high accuracy order, ``Diff(0, dx, acc=6, boundary="centered")`` uses
+narrower centered stencils at the boundary instead, which are less accurate but
+stable; see :doc:`time-dependent-pdes`.
+
+
+Non-Uniform Grids
+-----------------
+
+A function that changes quickly in one region and slowly elsewhere needs many
+grid points in one place only. For a non-uniform grid, pass the array of
+coordinates instead of the spacing.
+
+As an example, take :math:`f(x) = x\,e^{-x^2}` on :math:`[0, 10]`, which
+varies only for :math:`x < 3`:
+
+.. code:: python
+
+    def f(x):
+        return x * np.exp(-x**2)
+
+    def df_dx(x):
+        return (1 - 2 * x**2) * np.exp(-x**2)
+
+On a uniform grid with 20 points, the error of the derivative is 0.19:
+
+.. code:: python
+
+    x = np.linspace(0, 10, 20)
+    d_dx = Diff(0, x[1] - x[0])
+    np.abs(d_dx(f(x)) - df_dx(x)).max()    # 0.19
+
+With the same number of points crowded towards :math:`x = 0`, it is four times
+smaller, and forty times smaller with ``acc=4``:
+
+.. code:: python
+
+    s = np.linspace(0, 1, 20)
+    x = 10 * np.sinh(3 * s) / np.sinh(3)   # dense near 0, sparse near 10
+
+    d_dx = Diff(0, x)                       # coordinates instead of a spacing
+    np.abs(d_dx(f(x)) - df_dx(x)).max()    # 0.046
+
+    d_dx = Diff(0, x, acc=4)
+    np.abs(d_dx(f(x)) - df_dx(x)).max()    # 0.0043
+
+On a grid with more than one axis, give the coordinates for each non-uniform
+axis and the spacing for each uniform one. The operators of vector calculus
+take a list of coordinate arrays:
+
+.. code:: python
+
+    y = np.linspace(0, 1, 30)
+    dy = y[1] - y[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    g = f(X) * np.sin(np.pi * Y)
+
+    d2g_dxdy = (Diff(0, x) * Diff(1, dy))(g)
+    laplace_g = Laplacian(coords=[x, y])(g)
+
+The :doc:`boundary layer <../gallery/boundary_layer>` in the gallery shows how
+much a non-uniform grid gains for a function with a thin layer.
+
+.. versionchanged:: 0.16
+
+    Points too close to the boundary for a centered stencil use the stencil
+    points closest to the boundary, including the boundary point itself.
+    Besides being accurate, this keeps the discrete second derivative stable in
+    time-dependent problems (diffusion and wave equations) for ``acc=2`` and
+    ``acc=4``, also on grids that are strongly clustered at the boundary, such
+    as Chebyshev grids. See :doc:`time-dependent-pdes` for stability with
+    higher accuracy orders.
+
+
+Periodic Grids
+--------------
+
+.. versionadded:: 0.12
+
+On a periodic axis, the last grid point is the neighbor of the first, so there
+is no boundary and every point gets a centered stencil. Pass
+``periodic=True``:
+
+.. code:: python
+
+    x = np.linspace(0, 2 * np.pi, 50, endpoint=False)
+    dx = x[1] - x[0]
+    f = np.sin(x)
+
+    d_dx = Diff(0, dx, periodic=True)
+    np.abs(d_dx(f) - np.cos(x)).max()      # 2.6e-03
+
+    d_dx = Diff(0, dx, periodic=True, acc=6)
+    np.abs(d_dx(f) - np.cos(x)).max()      # 2.8e-08
+
+.. important::
+
+    The grid must not contain the end of the period: ``x = 2π`` is the same
+    point as ``x = 0``. Hence ``endpoint=False`` in ``np.linspace``. With the
+    end point included, the first point is counted twice, and the error of the
+    example above is 0.5 instead of 0.003.
+
+Periodicity is set per axis, so a grid can be periodic along one axis and
+bounded along another. Higher derivatives and combinations work as usual:
+
+.. code:: python
+
+    x = y = np.linspace(0, 2 * np.pi, 50, endpoint=False)
+    dx = dy = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    f = np.sin(X) * np.cos(Y)
+
+    d_dx = Diff(0, dx, periodic=True)
+    d_dy = Diff(1, dy, periodic=True)
+    laplace_f = (d_dx**2 + d_dy**2)(f)
+
+    # the same with the shortcut
+    laplace_f = Laplacian(h=[dx, dy], periodic=True)(f)
+
+The matrix of a periodic operator is circulant: the stencil wraps around, so
+the first and the last rows have entries in the opposite corners.
+
+.. code:: python
+
+    matrix = Diff(0, dx, periodic=True).matrix(x.shape)
+
+A periodic axis can only be uniform; non-uniform periodic axes raise
+``NotImplementedError``. In a boundary value problem, a periodic axis needs no
+boundary conditions; see :doc:`solving-pdes`. The
+:doc:`orbit of a planet <../gallery/kepler>` in the gallery is an example of a
+periodic axis.

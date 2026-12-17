@@ -29,4 +29,4 @@ grid spacing; the lowest frequency comes out 0.6 % too low on this grid.
     :end-before: def plot(
 
 The complete program, including the plot, is
-:download:`drum.py <drum.py>`. :doc:`../guides/solving-pdes` explains eigenvalue problems and :doc:`../guides/boundary-conditions` boundary conditions.
+:download:`drum.py <drum.py>`. :doc:`../guides/solving-pdes` explains eigenvalue problems and boundary conditions.

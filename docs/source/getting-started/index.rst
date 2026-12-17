@@ -150,6 +150,8 @@ the first one, so leave out the end point of the period:
     d_dx = Diff(0, x[1] - x[0], periodic=True)
     df_dx = d_dx(np.sin(x))
 
+:doc:`../guides/grids` has more on both.
+
 
 Vector Calculus
 ===============

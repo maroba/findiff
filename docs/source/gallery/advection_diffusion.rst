@@ -32,4 +32,4 @@ is denser at the outlet helps, see :doc:`boundary_layer`.
 
 The complete program, including the plot, is
 :download:`advection_diffusion.py <advection_diffusion.py>`.
-:doc:`../guides/boundary-conditions` explains Robin conditions.
+:doc:`../guides/solving-pdes` explains Robin conditions.

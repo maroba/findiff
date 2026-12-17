@@ -256,6 +256,30 @@ class TestSolverOptions:
         u = pde.solve(solver="gmres", x0=expected, preconditioner="ilu")
         assert_array_almost_equal(u, expected, decimal=6)
 
+    @pytest.mark.parametrize("solver", ["gmres", "bicgstab"])
+    def test_x0_with_the_shape_of_the_grid(self, solver):
+        pde, expected = _make_2d_laplacian_problem(shape=(21, 21))
+        assert expected.shape == (21, 21)
+        u = pde.solve(solver=solver, preconditioner="ilu", x0=expected)
+        assert u.shape == (21, 21)
+        assert_array_almost_equal(u, expected, decimal=6)
+        # flattened works as well, also for custom solvers
+        u = pde.solve(solver="gmres", preconditioner="ilu", x0=expected.ravel())
+        assert_array_almost_equal(u, expected, decimal=6)
+        seen = {}
+
+        def custom(A, b, x0=None):
+            seen["x0"] = x0
+            return spsolve(A, b)
+
+        pde.solve(solver=custom, x0=expected)
+        assert seen["x0"].shape == (21 * 21,)
+
+    def test_x0_of_the_wrong_shape(self):
+        pde, _ = _make_2d_laplacian_problem(shape=(21, 21))
+        with pytest.raises(ValueError, match=r"x0 has shape \(20, 21\)"):
+            pde.solve(solver="gmres", x0=np.zeros((20, 21)))
+
 
 class TestCustomCallable:
     def test_callable_returning_array(self):
