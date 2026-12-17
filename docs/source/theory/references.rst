@@ -76,6 +76,16 @@ References
   Travelling Waves", *Memoirs of the American Mathematical Society* **44**,
   no. 285 (1983).
 
+**Multigrid**
+
+- A. Brandt, "Multi-Level Adaptive Solutions to Boundary-Value Problems",
+  *Mathematics of Computation* **31**, 333–390 (1977).
+- W. Hackbusch, *Multi-Grid Methods and Applications*, Springer (1985).
+- W. L. Briggs, V. E. Henson and S. F. McCormick, *A Multigrid Tutorial*,
+  2nd ed., SIAM (2000).
+- U. Trottenberg, C. W. Oosterlee and A. Schüller, *Multigrid*, Academic
+  Press (2001).
+
 **Time integration**
 
 - D. W. Peaceman and H. H. Rachford, "The Numerical Solution of Parabolic

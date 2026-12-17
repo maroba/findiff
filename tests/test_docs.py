@@ -184,6 +184,7 @@ FIGURES = [
     "matrices",
     "mehrstellen",
     "modified_wavenumber",
+    "multigrid",
     "noisy_data",
     "oscillator",
     "periodic_peak",
@@ -1171,6 +1172,26 @@ def test_gallery_absorbing_layers():
     reflected = energies["u = 0 at the edges"]
     assert absorbed[-1] < 1e-2 * absorbed[0]
     assert reflected[-1] > 0.3 * reflected[0]
+
+
+def test_gallery_multigrid():
+    import numpy as np
+
+    (x, errors), histories, times = _gallery_example("multigrid").compute(
+        residuals={"sizes": (33, 65), "cycles": 8},
+        timings={"sizes_direct": (9, 13), "sizes_multigrid": (9, 13, 17)},
+    )
+    # Jacobi removes the oscillations of the error, not the error
+    roughness = {k: np.abs(np.diff(e, 2)).max() for k, e in errors.items()}
+    assert roughness[10] < 0.1 * roughness[0]
+    assert np.abs(errors[10]).max() > 0.2 * np.abs(errors[0]).max()
+    # the same factor per cycle on every grid
+    for n in (33, 65):
+        assert histories[n, "jacobi"][8] < 1e-7
+        assert histories[n, "gauss-seidel"][8] < 1e-10
+    assert set(times) == {"direct", "GMRES with ILU", "multigrid"}
+    assert list(times["multigrid"][0]) == [729, 2197, 4913]
+    assert np.all(times["multigrid"][1] > 0)
 
 
 @pytest.mark.parametrize("name", FIGURES)

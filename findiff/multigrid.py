@@ -1,0 +1,567 @@
+"""Geometric multigrid for the linear systems of finite difference problems."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+import scipy.sparse as sparse
+from scipy.sparse.linalg import LinearOperator, splu
+
+if TYPE_CHECKING:
+    from numpy.typing import ArrayLike
+
+
+def _coarse_indices(n):
+    """Every second index of an axis with n points, always with the last."""
+    indices = np.arange(0, n, 2)
+    if indices[-1] != n - 1:
+        indices = np.append(indices, n - 1)
+    return indices
+
+
+def _interpolation_1d(n, coarse):
+    """Linear interpolation from the points `coarse` of an axis with n
+    points to all of them, by their index."""
+    rows, cols, values = [], [], []
+    for j, (left, right) in enumerate(zip(coarse[:-1], coarse[1:])):
+        for i in range(left, right):
+            weight = (i - left) / (right - left)
+            rows.append(i)
+            cols.append(j)
+            values.append(1 - weight)
+            if weight:
+                rows.append(i)
+                cols.append(j + 1)
+                values.append(weight)
+    rows.append(n - 1)
+    cols.append(len(coarse) - 1)
+    values.append(1.0)
+    return sparse.csr_matrix((values, (rows, cols)), shape=(n, len(coarse)))
+
+
+def _kron_all(matrices):
+    result = matrices[0]
+    for m in matrices[1:]:
+        result = sparse.kron(result, m, format="csr")
+    return sparse.csr_matrix(result)
+
+
+# The largest growth of the error per sweep of the smoother on a coarse grid.
+_GROWTH = 1.1
+
+_ZERO_DIAGONAL = (
+    "The matrix has zeros on its diagonal, so the smoother of multigrid "
+    "cannot be used. Multigrid needs a matrix like that of a Laplacian, with "
+    "boundary conditions in the rows of the boundary points."
+)
+
+
+def _row_scale(A, size, rows):
+    """Factors that scale the rows of boundary conditions to the size and
+    sign of the other rows: the rows of boundary conditions are of order
+    one, those of a second derivative of order 1/h^2 and negative on the
+    diagonal."""
+    diagonal = A.diagonal()
+    magnitude = np.abs(diagonal)
+    if rows is None:
+        typical = np.median(magnitude[magnitude > 0]) if np.any(magnitude) else 1.0
+        selected = (magnitude > 0) & (
+            (magnitude < 0.1 * typical) | (magnitude > 10 * typical)
+        )
+    else:
+        selected = np.zeros(size, dtype=bool)
+        selected[np.asarray(rows, dtype=int)] = True
+        selected &= magnitude > 0
+    others = diagonal[~selected & (magnitude > 0)].real
+    typical = np.median(others) if len(others) else 1.0
+    if typical == 0:
+        typical = 1.0
+    scale = np.ones(size, dtype=np.result_type(diagonal.dtype, float))
+    scale[selected] = typical / diagonal[selected]
+    return scale
+
+
+def _sparse_inverse(B, largest=200):
+    """The inverse of the sparse matrix B, by inverting each block of
+    coupled unknowns on its own (all blocks of one size at once); None if a
+    block is larger than `largest` or singular."""
+    from scipy.sparse.csgraph import connected_components
+
+    B = sparse.csr_matrix(B)
+    pattern = sparse.csr_matrix((np.ones(B.nnz), B.indices, B.indptr), shape=B.shape)
+    count, labels = connected_components(pattern, directed=True, connection="weak")
+    sizes = np.bincount(labels, minlength=count)
+    if sizes.max() > largest:
+        return None
+    order = np.argsort(labels, kind="stable")
+    starts = np.concatenate([[0], np.cumsum(sizes)[:-1]])
+    position = np.empty(len(labels), dtype=int)
+    position[order] = np.arange(len(labels)) - starts[labels[order]]
+    entries = B.tocoo()
+    rows, cols, values = [], [], []
+    for size in np.unique(sizes):
+        members = np.nonzero(sizes == size)[0]
+        group = np.full(count, -1)
+        group[members] = np.arange(len(members))
+        selected = sizes[labels[entries.row]] == size
+        r, c = entries.row[selected], entries.col[selected]
+        blocks = np.zeros((len(members), size, size), dtype=B.dtype)
+        blocks[group[labels[r]], position[r], position[c]] = entries.data[selected]
+        try:
+            inverse = np.linalg.inv(blocks)
+        except np.linalg.LinAlgError:
+            return None
+        if not np.all(np.isfinite(inverse)):
+            return None
+        points = order[starts[members][:, None] + np.arange(size)]
+        rows.append(np.broadcast_to(points[:, :, None], inverse.shape).reshape(-1))
+        cols.append(np.broadcast_to(points[:, None, :], inverse.shape).reshape(-1))
+        values.append(inverse.reshape(-1))
+    return sparse.csr_matrix(
+        (np.concatenate(values), (np.concatenate(rows), np.concatenate(cols))),
+        shape=B.shape,
+    )
+
+
+class _Elimination:
+    """The elimination of the rows of boundary conditions from a system
+    whose other points form a box in the grid."""
+
+    def __init__(self, inner, box, shape, inverse, B_bi, A_ib, S, rows):
+        self.inner = inner
+        self.rows = rows
+        self.shape = shape
+        self.box = box
+        self.inverse = inverse
+        self.B_bi = B_bi
+        self.A_ib = A_ib
+        self.S = S
+
+    @classmethod
+    def build(cls, A, shape, rows):
+        size = A.shape[0]
+        rows = np.unique(np.asarray(rows, dtype=int).reshape(-1))
+        mask = np.ones(size, dtype=bool)
+        mask[rows] = False
+        grid = mask.reshape(shape)
+        if not grid.any():
+            return None
+        box = []
+        for axis in range(len(shape)):
+            other = tuple(a for a in range(len(shape)) if a != axis)
+            present = np.nonzero(grid.any(axis=other))[0]
+            box.append(slice(present[0], present[-1] + 1))
+        box = tuple(box)
+        if int(mask.sum()) != grid[box].size or not grid[box].all():
+            return None
+        inverse = _sparse_inverse(A[rows][:, rows])
+        if inverse is None:
+            return None
+        inner = np.nonzero(mask)[0]
+        B_bi = sparse.csr_matrix(A[rows][:, inner])
+        A_ib = sparse.csr_matrix(A[inner][:, rows])
+        S = sparse.csr_matrix(A[inner][:, inner] - A_ib @ (inverse @ B_bi))
+        S.eliminate_zeros()
+        inner_shape = tuple(int(s.stop - s.start) for s in box)
+        return cls(inner, box, inner_shape, inverse, B_bi, A_ib, S, rows)
+
+    def reduce(self, b):
+        """The right hand side of the inner system for the full one, b."""
+        return b[self.inner] - self.A_ib @ (self.inverse @ b[self.rows])
+
+    def expand(self, x_inner, b):
+        """The full solution from that of the inner system."""
+        x = np.empty(len(b), dtype=np.result_type(x_inner.dtype, b.dtype))
+        x[self.inner] = x_inner
+        x[self.rows] = self.inverse @ (b[self.rows] - self.B_bi @ x_inner)
+        return x
+
+
+class _Level:
+    def __init__(self, A, shape, omega):
+        self.A = sparse.csr_matrix(A)
+        self.shape = shape
+        diagonal = self.A.diagonal()
+        if np.any(diagonal == 0):
+            raise ValueError(_ZERO_DIAGONAL)
+        self.inverse_diagonal = 1.0 / diagonal
+        self.omega = omega
+        self.P = None
+        self.R = None
+        self._lower = None
+        self._upper = None
+
+    def jacobi_growth(self, steps=20):
+        """An estimate of the spectral radius of the iteration matrix of
+        weighted Jacobi, by the growth of a random vector."""
+        x = np.random.default_rng(0).standard_normal(self.A.shape[0])
+        norm = np.linalg.norm(x)
+        start = norm
+        for _ in range(steps):
+            x = x - self.omega * self.inverse_diagonal * (self.A @ x)
+            norm = np.linalg.norm(x)
+            if not np.isfinite(norm) or norm == 0:
+                break
+        return float((norm / start) ** (1 / steps)) if np.isfinite(norm) else np.inf
+
+    def jacobi(self, x, b, sweeps):
+        for _ in range(sweeps):
+            x = x + self.omega * self.inverse_diagonal * (b - self.A @ x)
+        return x
+
+    def gauss_seidel(self, x, b, sweeps, backward=False):
+        from scipy.sparse.linalg import spsolve_triangular
+
+        if self._lower is None:
+            self._lower = sparse.csr_matrix(sparse.tril(self.A))
+            self._upper = sparse.csr_matrix(sparse.triu(self.A))
+        triangle, lower = (self._upper, False) if backward else (self._lower, True)
+        for _ in range(sweeps):
+            residual = b - self.A @ x
+            if np.iscomplexobj(residual) and not np.iscomplexobj(triangle.data):
+                step = spsolve_triangular(
+                    triangle, residual.real, lower=lower
+                ) + 1j * spsolve_triangular(triangle, residual.imag, lower=lower)
+            else:
+                step = spsolve_triangular(triangle, residual, lower=lower)
+            x = x + step
+        return x
+
+
+class Multigrid:
+    r"""Geometric multigrid for the linear system :math:`A x = b` of a
+    finite difference problem on a grid of shape `shape`.
+
+    The grids are coarsened by taking every second point along each axis
+    (and always the last one), down to a few points per axis. The operator
+    on each coarser grid is the Galerkin product :math:`A_c = R A P` with
+    linear interpolation :math:`P` and restriction :math:`R = P^T`, so that
+    any finite difference matrix of accuracy order 2 works, including
+    variable coefficients, first derivatives and non-uniform grids.
+
+    The rows of the boundary conditions (`rows`) are eliminated first if
+    the other points form a box: the boundary values are expressed by the
+    inner ones, :math:`u_b = B_{bb}^{-1}(b_b - B_{bi} u_i)`, and multigrid
+    works on the inner points alone, where Dirichlet, Neumann and Robin
+    conditions just change the stencils next to the boundary. Otherwise,
+    the rows of the boundary conditions are scaled to the size and sign of
+    the others.
+
+    One cycle smooths the error on the fine grid with a few sweeps of
+    weighted Jacobi or Gauss-Seidel, corrects it with the solution of the
+    residual equation on the coarser grid (solved by the same method,
+    recursively), and smooths again. On the coarsest grid the system is
+    solved directly. For elliptic problems such as the Poisson equation,
+    each cycle reduces the error by a factor that does not depend on the
+    grid, at a cost proportional to the number of grid points.
+
+    Point smoothers need a matrix like that of a Laplacian. Multigrid
+    converges slowly or not at all for strongly anisotropic coefficients,
+    strong convection and indefinite problems such as the Helmholtz
+    equation; there it still makes a useful preconditioner for GMRES. Where
+    weighted Jacobi would amplify the error on a coarser grid, as for
+    convection or waves that the grid does not resolve, the coarsening
+    stops, and the system on the last grid is solved directly. Operators of
+    accuracy orders above 2 are refused, because their one-sided stencils
+    next to a boundary cannot be smoothed.
+
+    Use it as a solver, :meth:`solve`, or as a preconditioner of a Krylov
+    method, :meth:`aslinearoperator`. :meth:`PDE.solve <findiff.PDE.solve>`
+    does both with ``solver="multigrid"`` and ``preconditioner="multigrid"``.
+
+    Parameters
+    ----------
+    A : sparse matrix
+        The matrix of the linear system, of size ``prod(shape)``, with the
+        unknowns ordered like ``u.reshape(-1)``.
+    shape : tuple of int
+        The shape of the grid.
+    smoother : {'jacobi', 'gauss-seidel'}
+        Weighted Jacobi (default) or Gauss-Seidel, which sweeps forward
+        before and backward after the coarse grid correction (symmetric).
+    presmooth, postsmooth : int
+        The number of smoothing sweeps before and after the coarse grid
+        correction.
+    omega : float or None
+        The weight of Jacobi; by default 2/3 in 1D, 4/5 in 2D and 6/7 in 3D
+        or more, the best values for the Laplacian.
+    cycle : {'V', 'W'}
+        A V-cycle visits each coarser grid once, a W-cycle twice.
+    coarsest : int
+        Grids with at most this many points are solved directly.
+    rows : array of int or None
+        The rows of the boundary conditions, with the flat indices of their
+        grid points. If None, no rows are eliminated, and the rows whose
+        diagonal entry differs by more than a factor of ten from the median
+        are scaled.
+
+    Examples
+    --------
+    >>> import numpy as np
+    >>> from findiff import BoundaryConditions, Laplacian, PDE
+    >>> x = np.linspace(0, 1, 129)
+    >>> X, Y = np.meshgrid(x, x, indexing="ij")
+    >>> bc = BoundaryConditions(X.shape)
+    >>> bc[0, :], bc[-1, :], bc[:, 0], bc[:, -1] = 0, 0, 0, 0
+    >>> pde = PDE(Laplacian(h=[x[1] - x[0]] * 2), np.ones_like(X), bc)
+    >>> u = pde.solve(solver="multigrid", rtol=1e-10)
+    """
+
+    def __init__(
+        self,
+        A: Any,
+        shape: tuple[int, ...],
+        smoother: str = "jacobi",
+        presmooth: int = 2,
+        postsmooth: int = 2,
+        omega: float | None = None,
+        cycle: str = "V",
+        coarsest: int = 100,
+        rows: ArrayLike | None = None,
+    ) -> None:
+        shape = tuple(int(n) for n in shape)
+        A = sparse.csr_matrix(A)
+        size = int(np.prod(shape))
+        if A.shape != (size, size):
+            raise ValueError(
+                "The matrix has shape %r, but a grid of shape %r needs one of "
+                "shape %r." % (A.shape, shape, (size, size))
+            )
+        if smoother not in ("jacobi", "gauss-seidel"):
+            raise ValueError(
+                "Unknown smoother %r; use 'jacobi' or 'gauss-seidel'." % (smoother,)
+            )
+        if cycle not in ("V", "W"):
+            raise ValueError("Unknown cycle %r; use 'V' or 'W'." % (cycle,))
+        if presmooth < 0 or postsmooth < 0 or presmooth + postsmooth == 0:
+            raise ValueError("Multigrid needs at least one smoothing sweep.")
+        if omega is None:
+            omega = {1: 2 / 3, 2: 4 / 5}.get(len(shape), 6 / 7)
+        self.shape = shape
+        self.smoother = smoother
+        self.presmooth = presmooth
+        self.postsmooth = postsmooth
+        self.cycle_type = cycle
+        self.residual_norms: list[float] = []
+
+        # Eliminate the rows of the boundary conditions, if the other points
+        # form a box: the values at the boundary points follow from those at
+        # the inner points, u_b = B_bb^{-1} (b_b - B_bi u_i), which leaves the
+        # system S u_i = b_i - A_ib B_bb^{-1} b_b with the Schur complement
+        # S = A_ii - A_ib B_bb^{-1} B_bi on the inner box.
+        self._elimination = None
+        self._scale = np.ones(size)
+        if rows is not None and len(np.atleast_1d(rows)):
+            self._elimination = _Elimination.build(A, shape, rows)
+        if self._elimination is not None:
+            A = self._elimination.S
+            shape = self._elimination.shape
+        else:
+            self._scale = _row_scale(A, size, rows)
+            A = sparse.csr_matrix(sparse.diags(self._scale) @ A)
+
+        diagonal = A.diagonal()
+        if np.any(diagonal == 0):
+            raise ValueError(_ZERO_DIAGONAL)
+        typical = np.sign(np.median(diagonal.real))
+        opposite = np.nonzero(np.sign(diagonal.real) == -typical)[0]
+        if len(opposite):
+            first = opposite[0]
+            if self._elimination is not None:
+                first = self._elimination.inner[first]
+            point = tuple(int(i) for i in np.unravel_index(first, self.shape))
+            raise ValueError(
+                "The row of the grid point %r (and %d more) has a diagonal "
+                "entry of the opposite sign of the others, as the one-sided "
+                "stencils of accuracy orders above 2 next to a boundary have. "
+                "Jacobi and Gauss-Seidel do not smooth such rows, so multigrid "
+                "does not converge. Use operators of accuracy order 2, or "
+                "another solver." % (point, len(opposite) - 1)
+            )
+        self.levels = [_Level(A, shape, omega)]
+        growth = self.levels[0].jacobi_growth()
+        if growth > _GROWTH:
+            raise ValueError(
+                "Weighted Jacobi amplifies the error on this grid, by a factor "
+                "of about %.3g per sweep, so multigrid cannot be used. This "
+                "happens for convection that the grid does not resolve (mesh "
+                "Peclet numbers |c| h / D above 2) or a weight `omega` that "
+                "is too large." % growth
+            )
+        while int(np.prod(self.levels[-1].shape)) > coarsest and any(
+            n > 3 for n in self.levels[-1].shape
+        ):
+            level = self.levels[-1]
+            coarse_shape, factors = [], []
+            for n in level.shape:
+                if n > 3:
+                    indices = _coarse_indices(n)
+                    factors.append(_interpolation_1d(n, indices))
+                    coarse_shape.append(len(indices))
+                else:
+                    factors.append(sparse.identity(n, format="csr"))
+                    coarse_shape.append(n)
+            P = _kron_all(factors)
+            level.P = P
+            level.R = sparse.csr_matrix(P.T)
+            coarse = _Level(
+                sparse.csr_matrix(level.R @ level.A @ P), tuple(coarse_shape), omega
+            )
+            if coarse.jacobi_growth() > _GROWTH:
+                # The smoother would amplify the error on the coarser grid,
+                # as for convection on grids too coarse to resolve it, so
+                # this grid is the coarsest one.
+                level.P = level.R = None
+                break
+            self.levels.append(coarse)
+        try:
+            self._coarse_lu = splu(sparse.csc_matrix(self.levels[-1].A))
+        except RuntimeError:
+            raise ValueError(
+                "The matrix on the coarsest grid is singular. Multigrid needs "
+                "a problem with a unique solution."
+            ) from None
+
+    @property
+    def grids(self) -> list[tuple[int, ...]]:
+        """The shapes of the grids, from the finest to the coarsest."""
+        return [level.shape for level in self.levels]
+
+    def _smooth(self, level, x, b, sweeps, backward):
+        if self.smoother == "jacobi":
+            return level.jacobi(x, b, sweeps)
+        return level.gauss_seidel(x, b, sweeps, backward)
+
+    def _coarse_solve(self, b):
+        if np.iscomplexobj(b) and self._coarse_lu.L.dtype.kind != "c":
+            return self._coarse_lu.solve(b.real.copy()) + 1j * self._coarse_lu.solve(
+                b.imag.copy()
+            )
+        return self._coarse_lu.solve(b)
+
+    def _cycle(self, k, x, b):
+        level = self.levels[k]
+        if k == len(self.levels) - 1:
+            return self._coarse_solve(b)
+        x = self._smooth(level, x, b, self.presmooth, backward=False)
+        residual = level.R @ (b - level.A @ x)
+        correction = np.zeros_like(residual)
+        for _ in range(1 if self.cycle_type == "V" or k == len(self.levels) - 2 else 2):
+            correction = self._cycle(k + 1, correction, residual)
+        x = x + level.P @ correction
+        return self._smooth(level, x, b, self.postsmooth, backward=True)
+
+    def _system(self, b, x):
+        """The right hand side and start of the system on the finest grid
+        for those of the full one (flat)."""
+        dtype = np.result_type(b.dtype, float if x is None else x.dtype, float)
+        b = b.astype(dtype)
+        if self._elimination is not None:
+            rhs = self._elimination.reduce(b)
+            start = None if x is None else x[self._elimination.inner]
+        else:
+            rhs = self._scale * b
+            start = x
+        start = np.zeros_like(rhs) if start is None else start.astype(rhs.dtype)
+        return b, rhs, start
+
+    def _full(self, x, b):
+        if self._elimination is not None:
+            return self._elimination.expand(x, b)
+        return x
+
+    def cycle(self, b: ArrayLike, x: ArrayLike | None = None) -> np.ndarray:
+        """One multigrid cycle for :math:`A x = b`, starting from `x`
+        (zero by default); flat arrays."""
+        b = np.asarray(b).reshape(-1)
+        x = None if x is None else np.asarray(x).reshape(-1)
+        b, rhs, start = self._system(b, x)
+        return self._full(self._cycle(0, start, rhs), b)
+
+    def solve(
+        self,
+        b: ArrayLike,
+        x0: ArrayLike | None = None,
+        rtol: float = 1e-8,
+        maxiter: int = 100,
+    ) -> np.ndarray:
+        """Solves :math:`A x = b` with multigrid cycles until the norm of
+        the residual has fallen below `rtol` times that of `b` (of the
+        system on the finest grid). `b` and `x0` are
+        flat or have the shape of the grid; the result has the shape of
+        `b`. The norms of the residuals are kept in
+        ``residual_norms``."""
+        b = np.asarray(b)
+        out_shape = b.shape
+        x0 = None if x0 is None else np.asarray(x0).reshape(-1)
+        b, rhs, x = self._system(b.reshape(-1), x0)
+        A = self.levels[0].A
+        residual = np.linalg.norm(rhs - A @ x)
+        self.residual_norms = [float(residual)]
+        target = rtol * (np.linalg.norm(rhs) or residual)
+        for _ in range(maxiter):
+            if residual <= target:
+                break
+            x = self._cycle(0, x, rhs)
+            residual = np.linalg.norm(rhs - A @ x)
+            self.residual_norms.append(float(residual))
+            if not np.isfinite(residual):
+                break
+        else:
+            if residual > target:
+                raise RuntimeError(
+                    "Multigrid did not converge in %d cycles: the residual fell "
+                    "from %.3g to %.3g. Use it as a preconditioner of 'gmres' "
+                    "or 'bicgstab' instead (preconditioner='multigrid')."
+                    % (maxiter, self.residual_norms[0], residual)
+                )
+        if not np.isfinite(residual):
+            raise RuntimeError(
+                "Multigrid diverged. Use it as a preconditioner of 'gmres' or "
+                "'bicgstab' instead (preconditioner='multigrid')."
+            )
+        return self._full(x, b).reshape(out_shape)
+
+    def aslinearoperator(self) -> LinearOperator:
+        """One cycle as a preconditioner :math:`M \\approx A^{-1}`, for the
+        argument ``M`` of the Krylov solvers of SciPy."""
+        size = int(np.prod(self.shape))
+        dtype = np.result_type(self.levels[0].A.dtype, float)
+
+        def apply(v):
+            return self.cycle(v)
+
+        return LinearOperator((size, size), matvec=apply, dtype=dtype)
+
+    def __repr__(self) -> str:
+        return "Multigrid(%d grids from %r to %r, %s, %s-cycle)" % (
+            len(self.levels),
+            self.levels[0].shape,
+            self.levels[-1].shape,
+            self.smoother,
+            self.cycle_type,
+        )
+
+
+def _multigrid_solver(shape, rows, options):
+    """A function (A, b) -> x that solves with multigrid cycles, for the
+    implicit time steps and the Newton steps. A matrix that is used again
+    keeps its grids."""
+    options = dict(options)
+    options.pop("x0", None)
+    if "tol" in options:
+        if "rtol" in options:
+            raise ValueError("Pass only one of `rtol` and `tol`.")
+        options["rtol"] = options.pop("tol")
+    rtol = options.pop("rtol", 1e-8)
+    maxiter = options.pop("maxiter", 100)
+    cache = {}
+
+    def solve(A, b):
+        if cache.get("A") is not A:
+            cache["A"] = A
+            cache["multigrid"] = Multigrid(A, shape, rows=rows, **options)
+        return cache["multigrid"].solve(b, rtol=rtol, maxiter=maxiter)
+
+    return solve

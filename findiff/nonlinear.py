@@ -227,9 +227,10 @@ class _Jacobian:
         )
 
 
-def _linear_solver(solver, options):
+def _linear_solver(solver, options, shape=None, rows=None):
     """A function (A, b) -> x for the Newton steps, with the solvers of
-    :meth:`PDE.solve`."""
+    :meth:`PDE.solve`. `shape` and `rows` (of the boundary conditions) are
+    needed for multigrid."""
     from findiff.pde import (
         PDE,
         _make_preconditioner,
@@ -258,6 +259,14 @@ def _linear_solver(solver, options):
 
         return solve
 
+    if solver == "multigrid" or options.get("preconditioner") == "multigrid":
+        if shape is None:
+            raise ValueError("Multigrid is not available for this problem.")
+    if solver == "multigrid":
+        from findiff.multigrid import _multigrid_solver
+
+        return _multigrid_solver(shape, rows, options)
+
     if not (isinstance(solver, str) or callable(solver)):
         raise ValueError(
             "solver must be None, 'direct', a solver name string, or a "
@@ -271,7 +280,7 @@ def _linear_solver(solver, options):
         opts.pop("x0", None)
         preconditioner = opts.pop("preconditioner", None)
         if isinstance(preconditioner, str):
-            opts["M"] = _make_preconditioner(A, preconditioner)
+            opts["M"] = _make_preconditioner(A, preconditioner, shape=shape, rows=rows)
             if isinstance(solver, str):
                 _set_initial_guess(opts, b)
         elif preconditioner is not None:
@@ -529,7 +538,7 @@ class NonlinearPDE:
             self.bcs.lhs,
             rows,
             values,
-            _linear_solver(solver, solver_options),
+            _linear_solver(solver, solver_options, self.shape, rows),
             tol,
             int(maxiter),
         )

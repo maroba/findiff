@@ -49,6 +49,7 @@ FIGURES = [
     "boundary_stability",
     "stability_regions",
     "fill_in",
+    "multigrid",
     "noisy_data",
     "helmholtz",
     "strain",

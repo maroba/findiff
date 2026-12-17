@@ -76,6 +76,13 @@ class PDE:
               non-symmetric systems).
             - ``'lgmres'``: LGMRES variant of GMRES.
             - ``'minres'``: Minimal Residual (symmetric indefinite systems).
+            - ``'multigrid'``: geometric multigrid cycles (see
+              :class:`~findiff.Multigrid`), for elliptic problems such as
+              the Poisson equation; its cost grows linearly with the number
+              of grid points. Takes ``rtol``, ``maxiter``, ``x0`` and the
+              options of :class:`~findiff.Multigrid` (``smoother``,
+              ``presmooth``, ``postsmooth``, ``omega``, ``cycle``,
+              ``coarsest``).
             - A callable with signature ``f(A, b, **kw) -> x`` or
               ``f(A, b, **kw) -> (x, info)``.  If the callable returns a
               2-tuple the second element is treated as a convergence flag
@@ -92,7 +99,8 @@ class PDE:
               shape of the grid (e.g. an earlier result of ``solve``) or
               flattened.
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
-              an incomplete LU preconditioner is built automatically.
+              an incomplete LU preconditioner is built automatically; if
+              ``'multigrid'``, one multigrid V-cycle.
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
               to use as the preconditioner ``M``.
 
@@ -179,10 +187,35 @@ class PDE:
                 )
             solver_options["x0"] = x0.reshape(-1)
 
+        if solver == "multigrid":
+            from findiff.multigrid import Multigrid
+
+            options = dict(solver_options)
+            if "tol" in options:
+                if "rtol" in options:
+                    raise ValueError("Pass only one of `rtol` and `tol`.")
+                options["rtol"] = options.pop("tol")
+            known = ("rtol", "maxiter", "x0")
+            multigrid = Multigrid(
+                L,
+                shape,
+                rows=rows,
+                **{k: v for k, v in options.items() if k not in known},
+            )
+            x = multigrid.solve(
+                f_flat,
+                x0=options.get("x0"),
+                rtol=options.get("rtol", 1e-8),
+                maxiter=options.get("maxiter", 100),
+            )
+            return x.reshape(shape)
+
         # Handle preconditioner shorthand
         preconditioner = solver_options.pop("preconditioner", None)
         if isinstance(preconditioner, str):
-            solver_options["M"] = _make_preconditioner(L, preconditioner)
+            solver_options["M"] = _make_preconditioner(
+                L, preconditioner, shape=shape, rows=rows
+            )
             if isinstance(solver, str):
                 _set_initial_guess(solver_options, f_flat)
         elif preconditioner is not None:
@@ -370,12 +403,16 @@ def _nonperiodic_axes(expr):
     return axes
 
 
-def _make_preconditioner(A, name):
+def _make_preconditioner(A, name, shape=None, rows=None):
     """Builds a preconditioner for the sparse matrix A from its name."""
+    if name == "multigrid" and shape is not None:
+        from findiff.multigrid import Multigrid
+
+        return Multigrid(A, shape, rows=rows).aslinearoperator()
     if name != "ilu":
         raise ValueError(
-            f"Unknown preconditioner '{name}'. Use 'ilu' or pass a "
-            f"scipy.sparse.linalg.LinearOperator."
+            f"Unknown preconditioner '{name}'. Use 'ilu', 'multigrid' or pass "
+            f"a scipy.sparse.linalg.LinearOperator."
         )
     from scipy.sparse.linalg import LinearOperator, spilu
 

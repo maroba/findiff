@@ -18,3 +18,10 @@ Perfectly Matched Layers
 
 .. autoclass:: findiff.PML
     :members: laplacian, diff, damping, stretch, sigma, interior
+
+
+Multigrid
+---------
+
+.. autoclass:: findiff.Multigrid
+    :members: solve, cycle, aslinearoperator, grids

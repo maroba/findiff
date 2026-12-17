@@ -424,6 +424,9 @@ The following solvers are available:
    * - ``'minres'``
      - Minimal Residual
      - Symmetric indefinite systems (see the remark for ``'cg'``).
+   * - ``'multigrid'``
+     - Geometric multigrid
+     - Large elliptic problems, such as the Poisson equation (see below).
 
 **Solver options** such as the tolerance, the maximum number of iterations and
 an initial guess are passed as keyword arguments:
@@ -436,7 +439,8 @@ an initial guess are passed as keyword arguments:
     u = pde.solve(solver="bicgstab", preconditioner="ilu", x0=u)
 
 **Preconditioners:** ``preconditioner="ilu"`` is an incomplete LU
-factorization. Any ``scipy.sparse.linalg.LinearOperator`` works as well:
+factorization, ``preconditioner="multigrid"`` one multigrid cycle (see
+below). Any ``scipy.sparse.linalg.LinearOperator`` works as well:
 
 .. code:: python
 
@@ -444,6 +448,58 @@ factorization. Any ``scipy.sparse.linalg.LinearOperator`` works as well:
 
     M = LinearOperator(...)  # your custom preconditioner
     u = pde.solve(solver="gmres", preconditioner=M)
+
+Multigrid
+^^^^^^^^^
+
+.. versionadded:: 0.16.4
+
+For elliptic problems such as the Poisson equation, ``solver="multigrid"``
+is the fastest choice on large grids: its cost grows only linearly with the
+number of grid points, and it needs no more memory than the matrix. In three
+dimensions it beats the direct solver already on small grids:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 33)
+    h = x[1] - x[0]
+    X, Y, Z = np.meshgrid(x, x, x, indexing="ij")
+
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(0)
+    pde = PDE(Laplacian(h=[h, h, h]), np.ones_like(X), bc)
+
+    u = pde.solve(solver="multigrid", rtol=1e-10)
+
+Each multigrid cycle reduces the residual by a factor of about ten, whatever
+the size of the grid. ``rtol`` is the residual at which it stops, relative
+to the right-hand side, and ``maxiter`` the largest number of cycles. Other
+keywords set up the cycles: ``smoother="gauss-seidel"`` instead of weighted
+Jacobi, ``cycle="W"``, the numbers of smoothing sweeps ``presmooth`` and
+``postsmooth`` (2 each), and the Jacobi weight ``omega``. For the details,
+see :class:`~findiff.Multigrid` and :doc:`../theory/boundary-value-problems`.
+
+Variable coefficients, first derivatives, non-uniform grids and Dirichlet,
+Neumann or Robin conditions all work. Multigrid converges slowly or not at
+all where the operator is far from a Laplacian: for strong anisotropy,
+strong convection and indefinite problems like the Helmholtz equation. One
+multigrid cycle is still a good preconditioner for GMRES there:
+
+.. code:: python
+
+    k = 15
+    pde = PDE(Laplacian(h=[h, h, h]) + k**2 * Identity(), np.ones_like(X), bc)
+    u = pde.solve(solver="gmres", preconditioner="multigrid", rtol=1e-10)
+
+Convection and waves that a coarse grid no longer resolves would make the
+smoother amplify the error there, so the coarsening stops at the last grid
+where it does not, and the system on that grid is solved directly. If even
+the given grid does not resolve them, *findiff* raises a ``ValueError``; so
+it does for operators of accuracy orders above 2, the default being 2,
+because their one-sided stencils next to a boundary cannot be smoothed. Implicit time steps and
+Newton's method take ``solver="multigrid"`` as well
+(:doc:`time-dependent-pdes`, :doc:`nonlinear-problems`).
+:doc:`../gallery/multigrid` compares multigrid with the direct solver.
 
 **Custom solvers:** any function with the signature ``f(A, b, **kw) -> x`` or
 ``f(A, b, **kw) -> (x, info)`` can be used:
