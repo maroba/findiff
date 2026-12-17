@@ -420,6 +420,46 @@ Available methods:
 Time-dependent boundary values and source terms work as for first-order
 problems.
 
+Damping and absorbing layers
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+``damping=`` adds a damping term, :math:`u_{tt} = L(u) - \gamma u_t + s(t)`,
+with a number or an array :math:`\gamma \ge 0` with the shape of the grid.
+All methods for problems of second order in time take it; ``'verlet'``
+integrates the damping exactly and stays stable for any :math:`\gamma`.
+
+Damping in a layer along the edges of the grid absorbs waves that would
+otherwise be reflected there. :meth:`PML.damping <findiff.PML.damping>`
+gives the damping of such a layer for the wave speed :math:`c`:
+
+.. code-block:: python
+
+    import numpy as np
+    from findiff import Diff, PML, TimeDependentPDE, BoundaryConditions
+
+    x = np.linspace(-3, 3, 601)
+    dx = x[1] - x[0]
+    pml = PML(x, width=1.0, reflection=1e-3)
+
+    bc = BoundaryConditions(x.shape)
+    bc[0], bc[-1] = 0, 0
+
+    u0 = (1 - 2 * (x / 0.1) ** 2) * np.exp(-(x / 0.1) ** 2)  # Ricker wavelet
+    t = np.arange(0, 6, 0.5 * dx)
+    u = TimeDependentPDE(Diff(0, dx)**2, u0, bc, t, v0=np.zeros_like(x),
+                         damping=pml.damping(speed=1.0)).solve(method="verlet")
+    abs(u[pml.interior]).max()           # the pulse has left: 0.0014
+
+Unlike the PML of the Helmholtz equation, a damping layer is not perfectly
+matched: where the damping changes, it reflects a little, the more the
+longer the waves are compared with the layer. Layers several wavelengths
+wide with ``reflection`` around ``1e-3`` work well. A pulse with a nonzero
+mean, such as a Gaussian, leaves a displacement in the layer that decays
+only slowly; here it would leave 6 % behind instead of 0.14 %. See the
+gallery example :doc:`../gallery/absorbing_layers`.
+
+.. versionadded:: 0.16.4
+
 Stability of high-order operators
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 

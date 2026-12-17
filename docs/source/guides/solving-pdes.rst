@@ -284,6 +284,48 @@ warning into an error, use the ``warnings`` module of the standard library:
     warnings.simplefilter("error", RuntimeWarning)
 
 
+Waves in Open Space: Perfectly Matched Layers
+---------------------------------------------
+
+The Helmholtz equation :math:`\nabla^2 u + k^2 u = f` describes waves of one
+frequency. In open space, waves leave the region of interest for good; on a
+finite grid, a condition like :math:`u = 0` at the edges reflects them, and
+the solution becomes a standing wave pattern that has little to do with the
+open problem. A **perfectly matched layer** (PML) around the grid absorbs
+outgoing waves instead. :class:`~findiff.PML` takes the coordinates of the
+grid and the width of the layer, and ``pml.laplacian(k)`` returns the
+Laplacian with the coordinates in the layer stretched into the complex plane:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import PDE, PML, BoundaryConditions
+
+    x = np.linspace(-4, 4, 161)
+    h = x[1] - x[0]
+    k = 6.0
+
+    pml = PML([x, x], width=1.0)         # layers of width 1 on all sides
+    bc = BoundaryConditions((161, 161))
+    bc[0, :], bc[-1, :], bc[:, 0], bc[:, -1] = 0, 0, 0, 0
+
+    f = np.zeros((161, 161), dtype=complex)
+    f[80, 80] = 1 / h**2                 # a point source
+
+    u = PDE(pml.laplacian(k) + k**2, f, bc).solve()
+    u_inside = u[pml.interior]           # the points outside the layer
+
+Outgoing means :math:`e^{ikr}`, for the time dependence
+:math:`e^{-i\omega t}`. The layer has the nominal reflection
+``reflection=1e-6`` by default; on the grid, the discretization adds
+reflections that fall with :math:`h^2`. ``width`` can be given per axis and
+per side, for example ``width=[(0, 1), 0]`` for a single layer at the right
+end of the first axis. The solution in the layer itself has no physical
+meaning. See the gallery example :doc:`../gallery/absorbing_layers`.
+
+.. versionadded:: 0.16.4
+
+
 Eigenvalue Problems
 -------------------
 

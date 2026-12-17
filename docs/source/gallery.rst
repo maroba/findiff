@@ -252,6 +252,7 @@ Differential Equations
     gallery/allen_cahn
     gallery/stiff_integrators
     gallery/adi
+    gallery/absorbing_layers
     gallery/drum
     gallery/double_well
     gallery/double_slit
@@ -341,6 +342,13 @@ Differential Equations
 
         :doc:`ADI <gallery/adi>`:
         diffusion in 2D and 3D with one-dimensional solves.
+
+    .. figure:: images/gallery/absorbing_layers_preview.png
+        :target: gallery/absorbing_layers.html
+        :alt: Circular waves leaving the grid through a perfectly matched layer
+
+        :doc:`Waves that leave <gallery/absorbing_layers>`:
+        perfectly matched and absorbing layers.
 
     .. figure:: images/gallery/drum_preview.png
         :target: gallery/drum.html

@@ -104,6 +104,14 @@ References
   Advection-Diffusion-Reaction Equations*, Springer (2003).
 - P. Virtanen et al., "SciPy 1.0: Fundamental Algorithms for Scientific
   Computing in Python", *Nature Methods* **17**, 261–272 (2020).
+- J.-P. Bérenger, "A Perfectly Matched Layer for the Absorption of
+  Electromagnetic Waves", *Journal of Computational Physics* **114**,
+  185–200 (1994).
+- W. C. Chew and W. H. Weedon, "A 3D Perfectly Matched Medium from Modified
+  Maxwell's Equations with Stretched Coordinates", *Microwave and Optical
+  Technology Letters* **7**, 599–604 (1994).
+- S. G. Johnson, "Notes on Perfectly Matched Layers (PMLs)", arXiv:2108.05348
+  (2021).
 - S. M. Allen and J. W. Cahn, "A Microscopic Theory for Antiphase Boundary
   Motion and its Application to Antiphase Domain Coarsening", *Acta
   Metallurgica* **27**, 1085–1095 (1979).

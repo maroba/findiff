@@ -40,6 +40,7 @@ FIGURES = [
     "allen_cahn",
     "stiff_integrators",
     "adi",
+    "absorbing_layers",
     "drum",
     "double_well",
     "coefficients",

@@ -42,6 +42,7 @@ from .mehrstellen import MehrstellenLaplacian
 from .nonlinear import NonlinearPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
+from .pml import PML
 from .sbp import SBP
 from .stencils import Stencil, StencilSet
 from .vector import Curl, Divergence, Gradient, Laplacian
@@ -64,6 +65,7 @@ __all__ = [
     "Identity",
     "MOLSolution",
     "PDE",
+    "PML",
     "NonlinearPDE",
     "BoundaryConditions",
     "TimeDependentPDE",

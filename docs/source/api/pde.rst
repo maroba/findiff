@@ -11,3 +11,10 @@ Nonlinear Problems
 
 .. autoclass:: findiff.NonlinearPDE
     :members: solve
+
+
+Perfectly Matched Layers
+------------------------
+
+.. autoclass:: findiff.PML
+    :members: laplacian, diff, damping, stretch, sigma, interior

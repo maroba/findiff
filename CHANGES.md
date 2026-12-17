@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 52 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 53 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -278,6 +278,14 @@
   guide and theory sections and three gallery examples (phase separation, slow fronts, ADI).
   The page "When to Use findiff" no longer lists nonlinear problems, shocks of single
   conservation laws and adaptive time steps as limitations.
+- 0.16.4: Absorbing boundaries for waves: the new `PML(coords, width, reflection=1e-6)` gives
+  perfectly matched layers by complex coordinate stretching. `pml.laplacian(k)` is the stretched
+  Laplacian for the Helmholtz equation (with a compact stencil and the exact derivative of the
+  stretching), `pml.diff(axis, k)` a stretched first derivative, and `pml.damping(speed)` the
+  damping of an absorbing layer for the wave equation in time. `TimeDependentPDE` takes
+  `damping=` for problems of second order in time, `u_tt = L(u) - damping * u_t + s(t)`, with
+  all methods (`verlet` integrates it exactly). With guide and theory sections and a gallery
+  example.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x
