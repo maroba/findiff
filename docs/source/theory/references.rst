@@ -76,6 +76,41 @@ References
   Travelling Waves", *Memoirs of the American Mathematical Society* **44**,
   no. 285 (1983).
 
+**Time integration**
+
+- D. W. Peaceman and H. H. Rachford, "The Numerical Solution of Parabolic
+  and Elliptic Differential Equations", *Journal of the Society for
+  Industrial and Applied Mathematics* **3**, 28–41 (1955).
+- J. Douglas, "Alternating Direction Methods for Three Space Variables",
+  *Numerische Mathematik* **4**, 41–63 (1962).
+- J. R. Dormand and P. J. Prince, "A Family of Embedded Runge-Kutta
+  Formulae", *Journal of Computational and Applied Mathematics* **6**,
+  19–26 (1980).
+- L. Petzold, "Automatic Selection of Methods for Solving Stiff and Nonstiff
+  Systems of Ordinary Differential Equations", *SIAM Journal on Scientific
+  and Statistical Computing* **4**, 136–148 (1983).
+- P. Bogacki and L. F. Shampine, "A 3(2) Pair of Runge-Kutta Formulas",
+  *Applied Mathematics Letters* **2**, 321–325 (1989).
+- E. Hairer, S. P. Nørsett and G. Wanner, *Solving Ordinary Differential
+  Equations I: Nonstiff Problems*, 2nd ed., Springer (1993).
+- E. Hairer and G. Wanner, *Solving Ordinary Differential Equations II:
+  Stiff and Differential-Algebraic Problems*, 2nd ed., Springer (1996).
+- L. F. Shampine and M. W. Reichelt, "The MATLAB ODE Suite", *SIAM Journal
+  on Scientific Computing* **18**, 1–22 (1997).
+- U. M. Ascher, S. J. Ruuth and R. J. Spiteri, "Implicit-Explicit
+  Runge-Kutta Methods for Time-Dependent Partial Differential Equations",
+  *Applied Numerical Mathematics* **25**, 151–167 (1997).
+- W. Hundsdorfer and J. Verwer, *Numerical Solution of Time-Dependent
+  Advection-Diffusion-Reaction Equations*, Springer (2003).
+- P. Virtanen et al., "SciPy 1.0: Fundamental Algorithms for Scientific
+  Computing in Python", *Nature Methods* **17**, 261–272 (2020).
+- S. M. Allen and J. W. Cahn, "A Microscopic Theory for Antiphase Boundary
+  Motion and its Application to Antiphase Domain Coarsening", *Acta
+  Metallurgica* **27**, 1085–1095 (1979).
+- J. Carr and R. L. Pego, "Metastable Patterns in Solutions of
+  :math:`u_t = \epsilon^2 u_{xx} - f(u)`", *Communications on Pure and
+  Applied Mathematics* **42**, 523–576 (1989).
+
 **Upwind, TVD, ENO and WENO schemes**
 
 - S. K. Godunov, "A Difference Method for Numerical Calculation of

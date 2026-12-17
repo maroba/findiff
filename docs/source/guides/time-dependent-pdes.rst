@@ -58,8 +58,9 @@ Solve :math:`u_t = D\, u_{xx}` on :math:`[0, 1]` with
 Time-Stepping Methods
 -----------------------
 
-Six methods are available, selected via the ``method`` parameter of
-:meth:`~findiff.ivp.TimeDependentPDE.solve`:
+The method is selected via the ``method`` parameter of
+:meth:`~findiff.ivp.TimeDependentPDE.solve`. Six methods with a fixed time
+step are built in:
 
 .. list-table::
    :header-rows: 1
@@ -119,6 +120,13 @@ support Dirichlet, Neumann, and Robin boundary conditions.
 
     # Implicit: Crank-Nicolson (default)
     u = pde.solve(method='crank-nicolson')
+
+More methods are described below: the IMEX methods ``'imex-euler'``,
+``'imex-rk2'`` and ``'imex-rk3'`` for a stiff linear and a nonstiff
+nonlinear part (`Implicit-Explicit Methods`_), the integrators of SciPy
+``'RK45'``, ``'RK23'``, ``'DOP853'``, ``'Radau'``, ``'BDF'`` and
+``'LSODA'`` with adaptive time steps (`Adaptive Time Steps`_), and
+``'adi'`` for diffusion in several dimensions (`ADI`_).
 
 
 2D Heat Equation
@@ -235,6 +243,136 @@ as ``jacobian=``. See :doc:`nonlinear-problems` and the gallery example
 :doc:`../gallery/fisher_kpp`.
 
 
+Implicit-Explicit Methods
+-------------------------
+
+Many equations have a stiff linear part, such as diffusion, and a nonlinear
+part that is not stiff, such as a reaction. Implicit methods treat both
+implicitly and need Newton's method in each step; explicit methods need
+tiny time steps for the diffusion. **IMEX** methods treat the linear part
+implicitly and the rest explicitly: each stage solves a linear system with
+a fixed matrix, factorized once. Pass the linear part as the operator and
+the rest as ``explicit``, a function of ``u`` or of ``u`` and ``t``:
+
+.. code-block:: python
+
+    import numpy as np
+    from findiff import Diff, TimeDependentPDE, BoundaryConditions
+
+    x = np.linspace(0, 1, 201)
+    d2 = Diff(0, x[1] - x[0]) ** 2
+
+    bc = BoundaryConditions(x.shape)
+    bc[0], bc[-1] = 0, 0
+
+    u0 = np.sin(np.pi * x)
+    t = np.linspace(0, 1, 101)     # 800 times the limit of forward Euler
+
+    pde = TimeDependentPDE(d2, u0, bc, t, explicit=lambda u: u - u**3)
+    u = pde.solve(method="imex-rk2")
+
+Three methods are available, all of them with an implicit part that is
+stable for any time step (L-stable):
+
+- ``'imex-euler'``: first order; backward Euler for the linear part,
+  forward Euler for the rest.
+- ``'imex-rk2'``: second order, the method ARS(2,2,2) of Ascher, Ruuth and
+  Spiteri.
+- ``'imex-rk3'``: third order, ARS(3,4,3). For very stiff problems its order
+  can drop towards two.
+
+The time step is still limited by the explicit part: for a reaction
+:math:`f(u)` roughly by :math:`\Delta t\, |f'(u)| \lesssim 1`. Time-dependent
+boundary values, Neumann and Robin conditions and sources work as for
+the implicit methods. The operator must be linear. ``explicit`` also works
+with all other methods, which then simply add it to the operator. See the
+gallery example :doc:`../gallery/allen_cahn`.
+
+.. versionadded:: 0.16.4
+
+
+Adaptive Time Steps
+-------------------
+
+The integrators of SciPy's ``scipy.integrate.solve_ivp`` choose their
+time steps themselves, from an estimate of the error of each step. Pass
+their name as the method; the times ``t`` are then only the times at which
+the solution is returned:
+
+.. code-block:: python
+
+    import numpy as np
+    from findiff import Diff, TimeDependentPDE, BoundaryConditions
+
+    x = np.linspace(0, 1, 101)
+    dx = x[1] - x[0]
+    d2 = Diff(0, dx) ** 2
+
+    bc = BoundaryConditions(x.shape)
+    bc[0] = (Diff(0, dx), 0)       # Neumann conditions are fine
+    bc[-1] = 1
+
+    t = [0, 0.01, 0.1, 1, 10]
+    sol = TimeDependentPDE(d2, np.zeros_like(x), bc, t).solve(
+        method="BDF", store_every=1, rtol=1e-8, atol=1e-10)
+    sol.u[-1]                      # nearly 1 everywhere
+
+- ``'RK45'``, ``'RK23'`` and ``'DOP853'`` are explicit Runge-Kutta methods
+  of order 5, 3 and 8. Their steps are limited by stability, as for any
+  explicit method, so they suit nonstiff problems such as waves.
+- ``'Radau'``, ``'BDF'`` and ``'LSODA'`` are for **stiff** problems such as
+  diffusion: implicit methods (``'LSODA'`` switches between both kinds)
+  that use the Jacobian of the operator. For a linear operator *findiff*
+  passes its sparse matrix; for a nonlinear one, the Jacobian given as
+  ``jacobian=``, or else one computed by finite differences with the
+  sparsity pattern of the operator (:doc:`nonlinear-problems`).
+
+Further keyword arguments of ``solve`` go to ``solve_ivp``, such as
+``rtol`` and ``atol`` (*findiff* sets ``rtol=1e-6`` and ``atol=1e-9``) or
+``max_step``. ``solver``, ``callback`` and ``filter`` are not available.
+The boundary conditions of all kinds are eliminated: the values at the
+boundary points follow from those at the other points
+(:doc:`../theory/time-dependent`). Problems of second order in time work
+too. If the integrator fails, ``solve`` raises a ``RuntimeError`` with the
+message of SciPy. See the gallery example :doc:`../gallery/stiff_integrators`.
+
+.. versionadded:: 0.16.4
+
+
+ADI
+---
+
+The alternating direction implicit method (``'adi'``) solves diffusion
+problems in two and three dimensions with second order, stable for any time
+step, at a cost that grows only linearly with the number of grid points: it
+treats one axis after the other implicitly, so that each linear system
+couples only the points along single grid lines.
+
+.. code-block:: python
+
+    import numpy as np
+    from findiff import Diff, Laplacian, TimeDependentPDE, BoundaryConditions
+
+    x = np.linspace(0, 1, 101)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+
+    bc = BoundaryConditions(X.shape)
+    bc[0, :], bc[-1, :], bc[:, 0], bc[:, -1] = 0, 0, 0, 0
+
+    u0 = np.sin(np.pi * X) * np.sin(np.pi * Y)
+    t = np.linspace(0, 0.1, 51)
+    u = TimeDependentPDE(Laplacian(h=[h, h]), u0, bc, t).solve(method="adi")
+
+The operator must be a sum of terms along single axes, such as
+:math:`a(x, y)\,\partial_x^2 + b\,\partial_y^2 + c(x, y)`; mixed
+derivatives cannot be split. Only Dirichlet conditions are supported, also
+with time-dependent values, and sources. For other problems use
+``'crank-nicolson'``. See the gallery example :doc:`../gallery/adi`.
+
+.. versionadded:: 0.16.4
+
+
 Second Order in Time: the Wave Equation
 ---------------------------------------
 
@@ -275,6 +413,8 @@ Available methods:
   energy-conserving (equivalent to the Newmark method with
   :math:`\beta = 1/4, \gamma = 1/2`). Supports Neumann and Robin conditions.
 - ``'backward-euler'``: implicit, first order, damps the solution.
+- ``'RK45'``, ``'DOP853'``, ``'Radau'`` and the other integrators of SciPy
+  (`Adaptive Time Steps`_).
 
 ``'forward-euler'`` is not available, since it is unstable for undamped waves.
 Time-dependent boundary values and source terms work as for first-order

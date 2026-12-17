@@ -3,8 +3,8 @@ When to Use findiff
 ===========================
 
 *findiff* does one thing: finite differences on rectangular grids. It
-differentiates data that is given on such a grid, and it solves linear
-partial differential equations there. This page says where that is the right
+differentiates data that is given on such a grid, and it solves partial
+differential equations there, linear and nonlinear. This page says where that is the right
 tool and where another one serves you better.
 
 
@@ -21,9 +21,9 @@ You have ...
   ``scipy.differentiate``, *numdifftools*, or automatic differentiation
   (*JAX*, *PyTorch*)
 - **a formula**: *SymPy*
-- **a linear PDE on a rectangular domain**: *findiff*
-- **a nonlinear or coupled PDE system** that evolves in time on a regular
-  grid: *py-pde*
+- **a PDE for one field on a rectangular domain**, linear or nonlinear:
+  *findiff*
+- **a coupled PDE system** that evolves in time on a regular grid: *py-pde*
 - **a PDE on a complicated geometry**: a finite element package such as
   *FEniCSx* or *scikit-fem*
 - **a wave propagation problem at production scale**: *Devito*
@@ -101,25 +101,27 @@ problems such as diffusion, waves or the Schrödinger equation; see the
 
 It is not the right tool when
 
-- **the geometry is complicated.** Curved boundaries or holes can only be
-  approximated by grid points (as the slits in the :doc:`gallery`). Finite
-  element packages such as *FEniCSx* or *scikit-fem* work on unstructured
-  meshes that follow the geometry.
-- **the equation is nonlinear or a system of coupled equations.** *findiff*
-  solves for one unknown field with a linear operator. A nonlinear problem
-  needs an iteration around it that you write yourself. *py-pde* evolves
-  nonlinear and coupled equations out of the box.
-- **the solution has shocks.** Conservation laws with discontinuous
-  solutions need upwind or flux-limited schemes; look at finite volume
-  codes such as *FiPy*.
+- **the geometry is complicated.** Curved boundaries can be embedded in a
+  rectangular grid with the Shortley-Weller scheme
+  (:doc:`guides/embedded-boundaries`), and mildly curved domains mapped to
+  rectangles (:doc:`guides/curvilinear-grids`), but complex shapes are
+  better served by finite element packages such as *FEniCSx* or
+  *scikit-fem*, which work on unstructured meshes that follow the geometry.
+- **the problem is a system of coupled equations.** *findiff* solves for
+  one unknown field. Nonlinear equations are fine
+  (:doc:`guides/nonlinear-problems`), but coupled ones such as
+  reaction-diffusion systems need an iteration around *findiff* that you
+  write yourself. *py-pde* evolves coupled equations out of the box.
+- **the solution has shocks in a system of conservation laws.** For a
+  single conservation law, *findiff* has upwind, TVD, ENO and WENO schemes
+  (:doc:`guides/upwind-and-weno`). Systems such as the Euler equations of
+  gas dynamics need Riemann solvers; look at finite volume codes such as
+  *Clawpack*.
 - **the problem is very large.** *findiff* runs on one machine and solves
   with sparse direct or iterative solvers from SciPy. *Devito* generates
   optimized, parallel stencil code for large wave propagation problems.
-- **you need adaptive time stepping.** The time steppers of *findiff* use
-  the time points you give them.
 
-For the last point there is a way out that often helps: every operator has a
-matrix representation, ``operator.matrix(shape)``, a SciPy sparse matrix.
-You can hand it to any solver that works with matrices, for example to
-``scipy.integrate.solve_ivp`` for adaptive time stepping or to an eigenvalue
-solver of your choice (see :doc:`guides/matrix-representation`).
+Every operator also has a matrix representation, ``operator.matrix(shape)``,
+a SciPy sparse matrix. You can hand it to any solver that works with
+matrices, for example to an eigenvalue solver of your choice (see
+:doc:`guides/matrix-representation`).

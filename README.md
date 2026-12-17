@@ -75,7 +75,7 @@ result = L(f, acc=4)  # fourth order accurate
 * Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
 * On top of that, a solver for differential equations: linear boundary value, eigenvalue and
   time-dependent problems, with summation-by-parts operators that are stable for any order,
-  and nonlinear problems with Newton's method
+  nonlinear problems with Newton's method, and IMEX, ADI and adaptive (SciPy) time integrators
 
 Is *findiff* the right tool for your problem?
 [When to use findiff](https://maroba.github.io/findiff/comparison.html) compares it with

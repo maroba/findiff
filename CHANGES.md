@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 49 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 52 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -268,6 +268,16 @@
   explains that nonlinear operators need `NonlinearPDE`. With a guide, a theory page and two
   gallery examples (the two solutions of the Bratu problem, a travelling front of the
   Fisher-KPP equation).
+- 0.16.4: More time integrators for `TimeDependentPDE`: the integrators of
+  `scipy.integrate.solve_ivp` (`RK45`, `RK23`, `DOP853`, `Radau`, `BDF`, `LSODA`) with adaptive
+  time steps, for which the boundary conditions of all kinds are eliminated and the implicit
+  ones get the sparse Jacobian; the implicit-explicit Runge-Kutta methods `imex-euler`,
+  `imex-rk2` and `imex-rk3` (Ascher, Ruuth and Spiteri) for a stiff linear operator and a
+  nonstiff term given as `explicit=`; and the ADI method of Douglas (`adi`) for diffusion in
+  two and three dimensions, whose cost grows linearly with the number of grid points. With
+  guide and theory sections and three gallery examples (phase separation, slow fronts, ADI).
+  The page "When to Use findiff" no longer lists nonlinear problems, shocks of single
+  conservation laws and adaptive time steps as limitations.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

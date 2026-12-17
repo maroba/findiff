@@ -249,6 +249,9 @@ Differential Equations
     gallery/heat_equation
     gallery/bratu
     gallery/fisher_kpp
+    gallery/allen_cahn
+    gallery/stiff_integrators
+    gallery/adi
     gallery/drum
     gallery/double_well
     gallery/double_slit
@@ -317,6 +320,27 @@ Differential Equations
 
         :doc:`A travelling front <gallery/fisher_kpp>`:
         the Fisher-KPP equation with nonlinear implicit time steps.
+
+    .. figure:: images/gallery/allen_cahn_preview.png
+        :target: gallery/allen_cahn.html
+        :alt: Phase separation by the Allen-Cahn equation
+
+        :doc:`Phase separation <gallery/allen_cahn>`:
+        the Allen-Cahn equation with IMEX time steps.
+
+    .. figure:: images/gallery/stiff_integrators_preview.png
+        :target: gallery/stiff_integrators.html
+        :alt: Fronts that meet and vanish, and the work of six integrators
+
+        :doc:`Slow fronts <gallery/stiff_integrators>`:
+        adaptive time steps with the stiff integrators of SciPy.
+
+    .. figure:: images/gallery/adi_preview.png
+        :target: gallery/adi.html
+        :alt: Error and run time of ADI and Crank-Nicolson
+
+        :doc:`ADI <gallery/adi>`:
+        diffusion in 2D and 3D with one-dimensional solves.
 
     .. figure:: images/gallery/drum_preview.png
         :target: gallery/drum.html
