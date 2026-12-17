@@ -123,6 +123,7 @@ class PDE:
                 "Time-dependent boundary conditions are only supported by "
                 "TimeDependentPDE."
             )
+        _check_linear(self.lhs)
         rhs = np.asarray(self.rhs)
         if rhs.ndim == 0:
             rhs = np.full(shape, rhs)
@@ -240,6 +241,20 @@ class PDE:
                 f"Unknown solver '{name}'. Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
+
+
+def _check_linear(lhs):
+    from findiff.nonlinear import _is_linear_operator
+    from findiff.operators import Expression
+
+    if _is_linear_operator(lhs):
+        return
+    raise TypeError(
+        "PDE solves linear problems, but the left hand side %s is not a linear "
+        "findiff operator. For nonlinear problems use NonlinearPDE, which "
+        "solves them with Newton's method."
+        % (type(lhs).__name__ if not isinstance(lhs, Expression) else lhs,)
+    )
 
 
 # A factorization whose smallest pivot is below this fraction of the largest

@@ -247,6 +247,8 @@ Differential Equations
     gallery/heat_plate
     gallery/advection_diffusion
     gallery/heat_equation
+    gallery/bratu
+    gallery/fisher_kpp
     gallery/drum
     gallery/double_well
     gallery/double_slit
@@ -301,6 +303,20 @@ Differential Equations
 
         :doc:`A rod cools down <gallery/heat_equation>`:
         the heat equation, solved in time.
+
+    .. figure:: images/gallery/bratu_preview.png
+        :target: gallery/bratu.html
+        :alt: The two solution branches of the Bratu problem
+
+        :doc:`Bratu's equation <gallery/bratu>`:
+        a nonlinear problem with two solutions, and Newton's method.
+
+    .. figure:: images/gallery/fisher_kpp_preview.png
+        :target: gallery/fisher_kpp.html
+        :alt: A travelling front of the Fisher-KPP equation
+
+        :doc:`A travelling front <gallery/fisher_kpp>`:
+        the Fisher-KPP equation with nonlinear implicit time steps.
 
     .. figure:: images/gallery/drum_preview.png
         :target: gallery/drum.html

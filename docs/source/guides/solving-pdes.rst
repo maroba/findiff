@@ -413,3 +413,11 @@ factorization. Any ``scipy.sparse.linalg.LinearOperator`` works as well:
     u = pde.solve(solver=lambda A, b: spsolve(A, b))
 
 If an iterative solver does not converge, a ``RuntimeError`` is raised.
+
+Nonlinear Equations
+-------------------
+
+``PDE`` solves linear equations. For nonlinear ones, such as
+:math:`u'' + e^u = 0`, use ``NonlinearPDE``, which takes the same boundary
+conditions and solves the equation with Newton's method; see
+:doc:`nonlinear-problems`.

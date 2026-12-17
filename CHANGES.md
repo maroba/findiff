@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 47 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 49 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -256,6 +256,18 @@
   Shu and Osher, which keeps the total variation bounded wherever forward Euler does. With
   new sections in the guide and the theory page on upwind schemes and a gallery example (flux
   limiters compared on a square wave and a smooth wave).
+- 0.16.4: Nonlinear problems: the new `NonlinearPDE(lhs, rhs, bcs)` solves boundary value
+  problems with a nonlinear operator, a function of the solution such as
+  `lambda u: d2(u) + np.exp(u)`, with Newton's method and the boundary conditions of `PDE`.
+  The Jacobian is a findiff operator returned by `jacobian=` (e.g.
+  `d2 + np.exp(u) * Identity()`), or it is approximated by finite differences with the columns
+  grouped by a sparsity pattern, which is given as an operator (`sparsity=`) or found
+  automatically. Steps are damped by a line search. The implicit methods of `TimeDependentPDE`
+  (`backward-euler`, `crank-nicolson`) now accept nonlinear operators and solve each step with
+  Newton's method; operators may depend on the time, `L(u, t)`, with all methods. `PDE.solve`
+  explains that nonlinear operators need `NonlinearPDE`. With a guide, a theory page and two
+  gallery examples (the two solutions of the Bratu problem, a travelling front of the
+  Fisher-KPP equation).
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

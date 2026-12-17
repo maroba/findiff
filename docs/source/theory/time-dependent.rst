@@ -132,3 +132,7 @@ of overflow. *findiff* checks two things before it integrates:
   exceeds the growth of the exact solution. If it does, the warning names the
   largest stable time step, or an implicit method if no time step helps, as
   for forward Euler with advection.
+
+For nonlinear operators the eigenvalues of the Jacobian take the place of
+those of :math:`A`, and the implicit methods solve a nonlinear system in each
+step with Newton's method (:doc:`nonlinear-problems`).

@@ -58,6 +58,10 @@ For the practical use of each feature, see the :doc:`user guide
     How a differential equation with boundary conditions becomes a linear
     system, how it is solved, and eigenvalue problems.
 
+:doc:`nonlinear-problems`
+    Newton's method for nonlinear equations, Jacobians from stencils and
+    from finite differences, and nonlinear implicit time steps.
+
 :doc:`time-dependent`
     The method of lines, stability of time steps, and the checks *findiff*
     makes before it integrates.
@@ -87,6 +91,7 @@ For the practical use of each feature, see the :doc:`user guide
     fourier-analysis
     filters-and-mehrstellen
     boundary-value-problems
+    nonlinear-problems
     time-dependent
     summation-by-parts
     error-estimation

@@ -152,6 +152,7 @@ FIGURES = [
     "advection_schemes",
     "boundary_layer",
     "boundary_stability",
+    "bratu",
     "burgers",
     "capacitor",
     "coefficients",
@@ -168,6 +169,7 @@ FIGURES = [
     "field_lines",
     "fill_in",
     "filtering",
+    "fisher_kpp",
     "flux_limiters",
     "ground_temperature",
     "heat_equation",
@@ -1085,6 +1087,25 @@ def test_gallery_flux_limiters():
     assert bump["WENO5"] < bump["ENO3"] < min(bump[name] for name in example.LIMITERS)
     for name in example.LIMITERS:
         assert results[name].min() >= -1e-12 and results[name].max() <= 1 + 1e-12
+
+
+def test_gallery_bratu():
+
+    example = _gallery_example("bratu")
+    x, lambdas, branches, errors, history = example.compute(n=51)
+    assert errors["lower"] < 2e-3 and errors["upper"] < 5e-3
+    assert all(lo.max() < hi.max() for lo, hi in zip(*branches.values()))
+    for norms in history.values():
+        assert norms[-1] < 1e-10 * norms[0]
+
+
+def test_gallery_fisher_kpp():
+
+    example = _gallery_example("fisher_kpp")
+    x, t, u, fronts = example.compute(length=60, n=301, end=20, steps=200)
+    speed = (fronts[-1] - fronts[-2]) / (t[-1] - t[-2])
+    assert 1.85 < speed < 2
+    assert u[-1].min() > -1e-6 and u[-1].max() < 1 + 1e-6
 
 
 @pytest.mark.parametrize("name", FIGURES)

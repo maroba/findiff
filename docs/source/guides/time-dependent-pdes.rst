@@ -223,6 +223,18 @@ accuracy. Explicit methods still require Dirichlet conditions only.
 conditions.
 
 
+Nonlinear Equations
+-------------------
+
+The operator can also be a function of the solution, or of the solution
+and the time, such as ``lambda u: d2(u) + u * (1 - u)`` for a
+reaction-diffusion equation. The explicit methods evaluate it in each
+stage; ``backward-euler`` and ``crank-nicolson`` solve a nonlinear system
+in each step with Newton's method, best with the Jacobian of the operator
+as ``jacobian=``. See :doc:`nonlinear-problems` and the gallery example
+:doc:`../gallery/fisher_kpp`.
+
+
 Second Order in Time: the Wave Equation
 ---------------------------------------
 

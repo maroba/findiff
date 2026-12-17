@@ -139,3 +139,7 @@ For the symmetric case, the order can be raised by a generalized problem
 The gallery has eigenvalue problems for a :doc:`drum <../gallery/drum>`, a
 :doc:`double well <../gallery/double_well>` and the
 :doc:`hydrogen atom <../gallery/hydrogen>`.
+
+Nonlinear equations become nonlinear systems; :doc:`nonlinear-problems`
+explains how Newton's method solves them with a sequence of the linear
+systems described here.
