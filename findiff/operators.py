@@ -516,7 +516,7 @@ class ScalarOperator(FieldOperator):
 class Identity(ScalarOperator):
     """The identity operator."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__(1)
 
     def __str__(self):

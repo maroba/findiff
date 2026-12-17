@@ -23,7 +23,7 @@ Features:
 - Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
   staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
-  operators with SAT boundary conditions
+  operators with SAT boundary conditions, nonlinear problems with Newton's method
 """
 
 __version__ = "0.16.3"
@@ -39,6 +39,7 @@ from .findiff import GridSizeError
 from .interface import Diff, Interpolation
 from .ivp import MOLSolution, TimeDependentPDE
 from .mehrstellen import MehrstellenLaplacian
+from .nonlinear import NonlinearPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
 from .sbp import SBP
@@ -63,6 +64,7 @@ __all__ = [
     "Identity",
     "MOLSolution",
     "PDE",
+    "NonlinearPDE",
     "BoundaryConditions",
     "TimeDependentPDE",
     "Stencil",

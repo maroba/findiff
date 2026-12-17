@@ -182,7 +182,10 @@ class _ExplicitStepper:
     """Base class for explicit time-stepping methods."""
 
     def __init__(self, operator, shape, bcs, source=None):
+        from findiff.nonlinear import _with_time
+
         self.operator = operator
+        self._operator_at = _with_time(operator)
         self.shape = shape
         self.source = source
         self.dirichlet_inds, _ = _get_dirichlet_data(bcs)
@@ -201,7 +204,7 @@ class _ExplicitStepper:
         return _apply_dirichlet(u, self.dirichlet_inds, self._bc_values(t))
 
     def _rate(self, u, t):
-        rate = self.operator(u)
+        rate = self._operator_at(u, t)
         if self.source is not None:
             rate = rate + self.source(t)
         return rate
@@ -403,6 +406,87 @@ class _CrankNicolsonStepper(_ImplicitStepper):
             solver_options=solver_options,
             source=source,
         )
+
+
+class _NonlinearThetaStepper:
+    r"""The theta method for a nonlinear operator: each step solves
+
+    .. math::
+        u^{n+1} - \theta\,\Delta t\,(L(u^{n+1}, t^{n+1}) + s^{n+1})
+        = u^n + (1 - \theta)\,\Delta t\,(L(u^n, t^n) + s^n)
+
+    with Newton's method, starting from :math:`u^n`. Boundary conditions
+    replace the rows of the boundary points, as for linear operators.
+    """
+
+    def __init__(
+        self,
+        operator,
+        shape,
+        bcs,
+        theta,
+        solver,
+        solver_options,
+        source=None,
+        jacobian=None,
+        sparsity=None,
+        newton_tol=1.0e-10,
+        newton_maxiter=20,
+    ):
+        from findiff.nonlinear import _Jacobian, _linear_solver, _with_time
+
+        self.shape = shape
+        self.bcs = bcs
+        self.theta = theta
+        self.source = source
+        self._operator_at = _with_time(operator)
+        self._jacobian = _Jacobian(self._operator_at, shape, jacobian, sparsity)
+        self._solve = _linear_solver(solver, solver_options)
+        self._bc_rows = _bc_rows(bcs)
+        self._bc_values = _BCValues(bcs, self._bc_rows)
+        self.newton_tol = newton_tol
+        self.newton_maxiter = newton_maxiter
+
+    def _rate(self, u, t):
+        rate = np.asarray(self._operator_at(u, t))
+        if self.source is not None:
+            rate = rate + self.source(t)
+        return rate
+
+    def step(self, u, t, dt):
+        from findiff.nonlinear import _newton
+
+        theta, t_new = self.theta, t + dt
+        known = u
+        if theta < 1.0:
+            known = u + (1.0 - theta) * dt * self._rate(u, t)
+        eye = sparse.eye(int(np.prod(self.shape)), format="csr")
+
+        def residual(w):
+            return w - theta * dt * self._rate(w, t_new) - known
+
+        def jacobian(w):
+            return eye - theta * dt * self._jacobian(w, t_new)
+
+        values = self._bc_values(t_new)
+        try:
+            u_new, _ = _newton(
+                residual,
+                jacobian,
+                u,
+                self.bcs.lhs,
+                self._bc_rows,
+                np.asarray(values),
+                self._solve,
+                self.newton_tol,
+                self.newton_maxiter,
+            )
+        except RuntimeError as err:
+            raise RuntimeError(
+                "The implicit time step from t = %g to t = %g failed: %s A "
+                "smaller time step helps Newton's method." % (t, t_new, err)
+            ) from None
+        return u_new
 
 
 # ---------------------------------------------------------------------------
@@ -803,12 +887,14 @@ class TimeDependentPDE:
 
     Parameters
     ----------
-    lhs : Expression
-        The spatial differential operator *L*. The explicit methods
-        (``forward-euler``, ``ssprk3``, ``rk4``, ``verlet``) only apply it to the
-        solution, so for them it can also be nonlinear: a
-        :class:`~findiff.WENO` derivative or any function that maps the
-        solution array to an array of the same shape.
+    lhs : Expression or callable
+        The spatial differential operator *L*. It can also be nonlinear: a
+        :class:`~findiff.WENO` derivative or any function ``L(u)`` or
+        ``L(u, t)`` that maps the solution array (and the time) to an array
+        of the same shape, for example ``lambda u: d2(u) + u * (1 - u)``.
+        The explicit methods only apply it; the implicit methods solve a
+        nonlinear system in each step with Newton's method, for problems of
+        first order in time.
     u0 : ndarray
         Initial condition array with the spatial grid shape. May be complex
         (e.g. for the Schroedinger equation).
@@ -826,6 +912,16 @@ class TimeDependentPDE:
     v0 : ndarray or None
         Initial velocity :math:`u_t(t_0)`. If given, the problem is of
         second order in time.
+    jacobian : callable or None
+        For a nonlinear *L* and the implicit methods: a function ``J(u)`` or
+        ``J(u, t)`` that returns the Jacobian of *L* as a findiff operator
+        (for example ``d2 + (1 - 2 * u) * Identity()``) or as a matrix.
+        Without it, the Jacobian is approximated by finite differences (see
+        :class:`~findiff.NonlinearPDE`).
+    sparsity : Expression, matrix or None
+        For the finite difference Jacobian: an operator or a matrix whose
+        nonzero entries include those of the Jacobian, typically the linear
+        part of *L*.
 
     Examples
     --------
@@ -865,14 +961,23 @@ class TimeDependentPDE:
 
     def __init__(
         self,
-        lhs: Expression,
+        lhs: Expression | Callable[..., Any],
         u0: ArrayLike,
         bcs: BoundaryConditions | None,
         t: ArrayLike,
         source: ArrayLike | Callable | None = None,
         v0: ArrayLike | None = None,
+        jacobian: Callable | None = None,
+        sparsity: Any = None,
     ) -> None:
+        if not callable(lhs):
+            raise TypeError(
+                "`lhs` must be a findiff operator or a function of the "
+                "solution, got %r." % (type(lhs).__name__,)
+            )
         self.lhs = lhs
+        self.jacobian = jacobian
+        self.sparsity = sparsity
         self.u0 = _as_numeric_array(u0, "u0")
         if bcs is None:
             from findiff.pde import BoundaryConditions
@@ -912,6 +1017,8 @@ class TimeDependentPDE:
         store_every: int | None = None,
         callback: Callable | None = None,
         filter: Callable | None = None,
+        newton_tol: float = 1.0e-10,
+        newton_maxiter: int = 20,
         **solver_options: Any,
     ) -> np.ndarray | MOLSolution:
         """Advance the solution in time.
@@ -953,6 +1060,12 @@ class TimeDependentPDE:
             central differences do not damp. For problems of second order
             in time, it is applied to the velocity as well. Dirichlet
             boundary values are restored afterwards.
+        newton_tol, newton_maxiter
+            For implicit methods and a nonlinear operator: Newton's method
+            stops in each time step when its last step was smaller than
+            `newton_tol` (relative to the largest value of the solution),
+            and raises a ``RuntimeError`` if that takes more than
+            `newton_maxiter` steps.
         \\*\\*solver_options
             Passed to the linear solver (``rtol``, ``maxiter``,
             ``preconditioner``, etc.).
@@ -973,6 +1086,8 @@ class TimeDependentPDE:
             would grow without bound; the message states the largest stable
             time step. Also if the solution is not finite.
         """
+        from findiff.nonlinear import _is_linear_operator
+
         second_order = self.v0 is not None
         methods = self._second_order_methods if second_order else self._methods
         if method not in methods:
@@ -1024,7 +1139,7 @@ class TimeDependentPDE:
                     float(np.max(np.abs(np.diff(self.t)))),
                     second_order,
                 )
-        else:
+        elif _is_linear_operator(self.lhs):
             stepper = stepper_cls(
                 self.lhs,
                 shape,
@@ -1032,6 +1147,26 @@ class TimeDependentPDE:
                 solver,
                 solver_options,
                 source=self.source,
+            )
+        else:
+            if second_order:
+                raise ValueError(
+                    "The implicit methods need a linear operator for problems "
+                    "of second order in time; for a nonlinear one use "
+                    "'verlet' or 'rk4'."
+                )
+            stepper = _NonlinearThetaStepper(
+                self.lhs,
+                shape,
+                self.bcs,
+                1.0 if method == "backward-euler" else 0.5,
+                solver,
+                solver_options,
+                source=self.source,
+                jacobian=self.jacobian,
+                sparsity=self.sparsity,
+                newton_tol=newton_tol,
+                newton_maxiter=newton_maxiter,
             )
 
         # Time-stepping loop

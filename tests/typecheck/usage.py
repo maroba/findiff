@@ -24,9 +24,11 @@ from findiff import (
     ErrorEstimate,
     Filter,
     Gradient,
+    Identity,
     Interpolation,
     Laplacian,
     MehrstellenLaplacian,
+    NonlinearPDE,
     TimeDependentPDE,
     coefficients,
 )
@@ -80,6 +82,18 @@ if isinstance(solution, MOLSolution):
 
 pde.solve(method="rk4", filter=lambda u: u)
 pde.solve(method="ssprk3")
+
+# nonlinear problems
+d2 = Diff(0, dx) ** 2
+nonlinear = NonlinearPDE(
+    lambda u: d2(u) + np.exp(u), 0.0, bc, jacobian=lambda u: d2 + np.exp(u) * Identity()
+)
+assert_type(nonlinear.solve(np.zeros(21), tol=1e-8, maxiter=20), np.ndarray)
+assert_type(nonlinear.residual_norms, list[float])
+NonlinearPDE(lambda u: d2(u) - u**3, np.zeros(21), bc, sparsity=d2)
+TimeDependentPDE(
+    lambda u, t: d2(u) + u * (1 - u), f, bc, np.linspace(0, 1, 5), sparsity=d2
+).solve(method="backward-euler", newton_tol=1e-8, newton_maxiter=10)
 
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)

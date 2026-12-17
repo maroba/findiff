@@ -57,6 +57,25 @@ References
   Initial–Boundary-Value Problems", *Journal of Computational Physics*
   **268**, 17–38 (2014).
 
+**Nonlinear problems**
+
+- A. R. Curtis, M. J. D. Powell and J. K. Reid, "On the Estimation of
+  Sparse Jacobian Matrices", *IMA Journal of Applied Mathematics* **13**,
+  117–119 (1974).
+- J. E. Dennis and R. B. Schnabel, *Numerical Methods for Unconstrained
+  Optimization and Nonlinear Equations*, SIAM (1996).
+- C. T. Kelley, *Solving Nonlinear Equations with Newton's Method*, SIAM
+  (2003).
+- R. A. Fisher, "The Wave of Advance of Advantageous Genes", *Annals of
+  Eugenics* **7**, 355–369 (1937).
+- A. N. Kolmogorov, I. G. Petrovsky and N. S. Piskunov, "Study of the
+  Diffusion Equation with Growth of the Quantity of Matter and its
+  Application to a Biological Problem", *Bulletin of Moscow University,
+  Mathematics and Mechanics* **1**, 1–25 (1937).
+- M. Bramson, "Convergence of Solutions of the Kolmogorov Equation to
+  Travelling Waves", *Memoirs of the American Mathematical Society* **44**,
+  no. 285 (1983).
+
 **Upwind, TVD, ENO and WENO schemes**
 
 - S. K. Godunov, "A Difference Method for Numerical Calculation of

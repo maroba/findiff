@@ -35,6 +35,8 @@ FIGURES = [
     "heat_plate",
     "advection_diffusion",
     "heat_equation",
+    "bratu",
+    "fisher_kpp",
     "drum",
     "double_well",
     "coefficients",
