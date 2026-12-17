@@ -10,8 +10,8 @@ with :doc:`../getting-started/index`.
 Derivatives
 -----------
 
-Differentiate arrays: on uniform, non-uniform, periodic and staggered grids, in curvilinear
-coordinates, with upwind, WENO and compact schemes, with filters and on the GPU.
+Differentiate arrays: on uniform, non-uniform, periodic, staggered and curvilinear grids, in
+polar coordinates, with upwind, WENO and compact schemes, with filters and on the GPU.
 
 .. toctree::
     :maxdepth: 1
@@ -22,6 +22,7 @@ coordinates, with upwind, WENO and compact schemes, with filters and on the GPU.
     upwind-and-weno
     vector-calculus
     polar-coordinates
+    curvilinear-grids
     compact-fd
     filters
     error-estimation

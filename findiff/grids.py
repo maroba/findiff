@@ -32,7 +32,9 @@ class EquidistantAxis(GridAxis):
 
 
 class NonEquidistantAxis(GridAxis):
-    def __init__(self, dim: int, coords: np.ndarray, periodic=False):
+    def __init__(self, dim: int, coords: np.ndarray, periodic=False, period=None):
+        if period is not None:
+            periodic = True
         super().__init__(dim, periodic)
         coords_np = np.asarray(coords)
         if coords_np.ndim != 1:
@@ -49,6 +51,32 @@ class NonEquidistantAxis(GridAxis):
                 "The coordinates of a non-uniform axis must be strictly monotonic."
             )
         self.coords = coords
+        self.period = None
+        if periodic:
+            if period is None:
+                raise ValueError(
+                    "A periodic non-uniform axis needs its period: pass "
+                    "`period`, the length after which the grid repeats (for "
+                    "points from 0 to 2*pi without the end point: 2*pi)."
+                )
+            if (
+                isinstance(period, bool)
+                or not isinstance(period, numbers.Real)
+                or not np.isfinite(period)
+            ):
+                raise TypeError("`period` must be a number, got %r." % (period,))
+            if not np.all(steps > 0):
+                raise ValueError(
+                    "The coordinates of a periodic axis must be increasing."
+                )
+            if not coords_np[-1] - coords_np[0] < period:
+                raise ValueError(
+                    "The period %r must be larger than the distance %r between "
+                    "the first and the last coordinate; the end point of the "
+                    "period is not part of the grid."
+                    % (period, coords_np[-1] - coords_np[0])
+                )
+            self.period = float(period)
 
 
 class Grid:
@@ -74,7 +102,14 @@ def make_grid(config_or_grid):
         config = config_or_grid
         axes = []
         for dim, ax_config in config.items():
-            if isinstance(ax_config, dict):
+            if isinstance(ax_config, dict) and "coords" in ax_config:
+                ax = NonEquidistantAxis(
+                    dim,
+                    np.asarray(ax_config["coords"]),
+                    periodic=ax_config.get("periodic", False),
+                    period=ax_config.get("period"),
+                )
+            elif isinstance(ax_config, dict):
                 ax = EquidistantAxis(
                     dim, ax_config["h"], periodic=ax_config.get("periodic", False)
                 )
@@ -88,7 +123,7 @@ def make_grid(config_or_grid):
         raise TypeError(f"Unsupported grid type: {type(config_or_grid)}")
 
 
-def make_axis(dim, config_or_axis, periodic=False):
+def make_axis(dim, config_or_axis, periodic=False, period=None):
     """Makes or returns a grid axis based on configuration or an actual GridAxis instance.
 
     Historically, the API allowed to specify axes using a variety of
@@ -98,6 +133,16 @@ def make_axis(dim, config_or_axis, periodic=False):
     respect of addition an modification of GridAxis and Grid types.
     """
 
+    if (
+        period is not None
+        and not (is_array(config_or_axis) and np.ndim(config_or_axis) == 1)
+        and not isinstance(config_or_axis, (list, tuple))
+    ):
+        raise ValueError(
+            "`period` is only needed for the coordinates of a non-uniform grid; "
+            "on a uniform grid, the period is the number of points times the "
+            "spacing."
+        )
     if isinstance(config_or_axis, GridAxis):
         return config_or_axis
     if isinstance(config_or_axis, numbers.Number) and not isinstance(
@@ -108,10 +153,10 @@ def make_axis(dim, config_or_axis, periodic=False):
         coords = np.asarray(config_or_axis)
         if coords.ndim == 0:
             return EquidistantAxis(dim, spacing=float(coords), periodic=periodic)
-        return NonEquidistantAxis(dim, coords=coords, periodic=periodic)
+        return NonEquidistantAxis(dim, coords=coords, periodic=periodic, period=period)
     elif isinstance(config_or_axis, (list, tuple)):
         return NonEquidistantAxis(
-            dim, coords=np.asarray(config_or_axis), periodic=periodic
+            dim, coords=np.asarray(config_or_axis), periodic=periodic, period=period
         )
     elif config_or_axis is None:
         return None

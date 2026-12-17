@@ -28,6 +28,7 @@ class Diff(_Diff):
         boundary: str = "one-sided",
         to: str | None = None,
         upwind: float | ArrayLike | None = None,
+        period: float | None = None,
     ) -> None:
         """Represents a partial derivative (along one axis).
 
@@ -76,6 +77,11 @@ class Diff(_Diff):
             side the flow comes from (from the left for positive values); an
             array chooses the side at each grid point. With `upwind`, `acc`
             can be any positive integer, e.g. 1 or 3.
+        period : float, optional
+            For a periodic non-uniform grid: the length after which the grid
+            repeats, for example 2*pi for points between 0 and 2*pi without
+            the end point. Giving it makes the axis periodic. Not needed on
+            uniform grids.
 
         Examples
         --------
@@ -136,7 +142,7 @@ class Diff(_Diff):
             else:
                 scheme = CompactScheme.from_accuracy(acc, 1, compact)
 
-        grid_axis = make_axis(axis, grid, periodic)
+        grid_axis = make_axis(axis, grid, periodic, period)
         super().__init__(
             axis, grid_axis, acc, scheme, boundary=boundary, to=to, upwind=upwind
         )
@@ -150,6 +156,7 @@ class Interpolation(_Diff):
         periodic: bool = False,
         acc: int = _Diff.DEFAULT_ACC,
         to: str = "midpoints",
+        period: float | None = None,
     ) -> None:
         """Interpolates between the nodes and the midpoints of a staggered grid.
 
@@ -169,6 +176,9 @@ class Interpolation(_Diff):
         to : str
             ``"midpoints"`` (default) takes values on the nodes and returns
             values at the midpoints, ``"nodes"`` the other way around.
+        period : float, optional
+            For a periodic non-uniform grid: the length after which the grid
+            repeats, as for :class:`Diff`.
 
         Examples
         --------
@@ -183,6 +193,6 @@ class Interpolation(_Diff):
             raise TypeError("`periodic` must be True or False, got %r" % (periodic,))
         if to is None:
             raise ValueError("`to` must be 'midpoints' or 'nodes'.")
-        grid_axis = make_axis(axis, 1.0 if grid is None else grid, periodic)
+        grid_axis = make_axis(axis, 1.0 if grid is None else grid, periodic, period)
         super().__init__(axis, grid_axis, acc, to=to)
         self._order = 0

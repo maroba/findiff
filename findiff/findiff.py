@@ -11,6 +11,7 @@ from findiff.compact import (
     _CompactDiffUniformPeriodic,
 )
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis
+from findiff.rowwise import RowDifferentiator, check_num_coords, weights_for, window
 from findiff.utils import (
     get_list_of_multiindex_tuples,  # noqa: F401  (kept importable from here)
     get_long_indices_for_all_grid_points_as_1d_array,
@@ -48,7 +49,8 @@ def build_differentiator(
         if isinstance(axis, NonEquidistantAxis):
             if axis.periodic:
                 raise NotImplementedError(
-                    "Periodic nonuniform axes not yet implemented"
+                    "Compact schemes are not available on periodic non-uniform "
+                    "grids; use explicit finite differences (without `compact`)."
                 )
             return _CompactDiffNonUniform(axis.dim, order, axis.coords, scheme)
         raise TypeError("Unknown axis type.")
@@ -66,8 +68,7 @@ def build_differentiator(
             )
         if not axis.periodic:
             return _FinDiffNonUniform(axis.dim, order, axis.coords, acc)
-        else:
-            raise NotImplementedError("Periodic nonuniform axes not yet implemented")
+        return _FinDiffNonUniformPeriodic(axis, order, acc)
     else:
         raise TypeError("Unknown axis type.")
 
@@ -376,6 +377,36 @@ class _FinDiffUniformPeriodic(_FinDiffBase):
         index_tuples = np.stack(grid, axis=-1).reshape(-1, ndims)
         Is_off = np.ravel_multi_index(index_tuples.T, shape)
         return Is_off
+
+
+class _FinDiffNonUniformPeriodic(RowDifferentiator):
+    """Derivatives on a periodic non-uniform axis: each point uses the
+    deriv + acc points around it, wrapping around at the ends, which gives
+    the accuracy order `acc` (non-uniform stencils get no bonus from
+    symmetry)."""
+
+    def __init__(self, grid_axis, order, acc):
+        super().__init__(grid_axis.dim)
+        self.grid_axis = grid_axis
+        self.coords = np.asarray(grid_axis.coords, dtype=float)
+        self.order = order
+        self.acc = acc
+        if len(self.coords) < order + acc:
+            raise GridSizeError(
+                "The periodic non-uniform grid has only %d points along axis %d, "
+                "but the derivative of order %d with accuracy order %d needs at "
+                "least %d." % (len(self.coords), self.axis, order, acc, order + acc)
+            )
+
+    def _build_rows(self, n_in):
+        check_num_coords(self.coords, n_in, self.axis)
+        n = self.order + self.acc
+        src = list(self.coords)
+        rows = []
+        for t in src:
+            idx, pos = window(src, self.coords, t, n, self.grid_axis.period)
+            rows.append((idx, weights_for(self.order, pos, t)))
+        return rows
 
 
 class _FinDiffNonUniform(_FinDiffBase):

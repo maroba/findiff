@@ -15,6 +15,7 @@ Derivatives of Data
     gallery/convergence
     gallery/error_estimate
     gallery/boundary_layer
+    gallery/periodic_peak
     gallery/short_waves
     gallery/kepler
     gallery/noisy_data
@@ -41,6 +42,13 @@ Derivatives of Data
 
         :doc:`A boundary layer <gallery/boundary_layer>`
         on a non-uniform grid.
+
+    .. figure:: images/gallery/periodic_peak_preview.png
+        :target: gallery/periodic_peak.html
+        :alt: A periodic peak and the errors on a uniform and a clustered grid
+
+        :doc:`A periodic peak <gallery/periodic_peak>`
+        on a periodic non-uniform grid.
 
     .. figure:: images/gallery/short_waves_preview.png
         :target: gallery/short_waves.html
@@ -252,6 +260,7 @@ Differential Equations
     gallery/burgers
     gallery/filtering
     gallery/mehrstellen
+    gallery/cylinder_flow
 
 .. container:: gallery-grid
 
@@ -380,3 +389,10 @@ Differential Equations
 
         :doc:`The Mehrstellen scheme <gallery/mehrstellen>`:
         fourth order with the 9-point stencil.
+
+    .. figure:: images/gallery/cylinder_flow_preview.png
+        :target: gallery/cylinder_flow.html
+        :alt: Streamlines around a cylinder on a polar grid
+
+        :doc:`Flow around a cylinder <gallery/cylinder_flow>`
+        on a curvilinear grid.

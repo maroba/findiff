@@ -22,8 +22,10 @@ from scipy import sparse
 from findiff.backend import get_namespace, is_array
 from findiff.rowwise import (
     RowDifferentiator,
+    axis_period,
     check_acc,
     check_grid_axis,
+    check_num_coords,
     grid_size_error,
     weights_for,
     window,
@@ -63,11 +65,7 @@ class _BiasedDifferentiator(RowDifferentiator):
         if n_in < n:
             raise grid_size_error(self.axis, n_in, 1, self.acc, n, " (upwind)")
         if self.coords is not None:
-            if n_in != len(self.coords):
-                raise ValueError(
-                    "The array has %d points along axis %d, but the coordinates "
-                    "of that axis have %d." % (n_in, self.axis, len(self.coords))
-                )
+            check_num_coords(self.coords, n_in, self.axis)
             src = list(self.coords)
             spacing = None
         else:
@@ -80,7 +78,7 @@ class _BiasedDifferentiator(RowDifferentiator):
         else:
             shift = 0 if self.acc % 2 else 1
         src_float = np.asarray([float(s) for s in src])
-        period = n_in if self.periodic else None
+        period = axis_period(self.grid_axis, n_in)
         rows = []
         for t in src:
             idx, pos = window(src, src_float, t, n, period, shift)

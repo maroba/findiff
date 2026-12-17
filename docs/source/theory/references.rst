@@ -19,6 +19,14 @@ References
 - D. V. Gaitonde and M. R. Visbal, "Padé-Type Higher-Order Boundary Filters
   for the Navier-Stokes Equations", *AIAA Journal* **38**, 2103–2112 (2000).
 
+**Curvilinear grids**
+
+- P. D. Thomas and C. K. Lombard, "Geometric Conservation Law and Its
+  Application to Flow Computations on Moving Grids", *AIAA Journal* **17**,
+  1030–1037 (1979).
+- J. F. Thompson, Z. U. A. Warsi and C. W. Mastin, *Numerical Grid
+  Generation: Foundations and Applications*, North-Holland (1985).
+
 **The Mehrstellen scheme**
 
 - L. Collatz, *The Numerical Treatment of Differential Equations*, 3rd

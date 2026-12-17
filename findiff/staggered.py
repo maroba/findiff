@@ -18,6 +18,7 @@ import numpy as np
 
 from findiff.rowwise import (
     RowDifferentiator,
+    axis_period,
     check_acc,
     check_grid_axis,
     grid_size_error,
@@ -83,14 +84,16 @@ class StaggeredDifferentiator(RowDifferentiator):
         """
         if self.coords is not None:
             nodes = self.coords
-            expected = len(nodes) if self.to == "midpoints" else len(nodes) - 1
+            n_mid = len(nodes) if self.periodic else len(nodes) - 1
+            expected = len(nodes) if self.to == "midpoints" else n_mid
             if n_in != expected:
                 where = "nodes" if self.to == "midpoints" else "midpoints"
                 raise ValueError(
                     "The array has %d points along axis %d, but the axis has %d "
                     "%s." % (n_in, self.axis, expected, where)
                 )
-            midpoints = 0.5 * (nodes[:-1] + nodes[1:])
+            ends = np.append(nodes[1:], nodes[0] + (self.grid_axis.period or 0.0))
+            midpoints = (0.5 * (nodes + ends))[:n_mid]
         else:
             if self.to == "midpoints":
                 n_nodes = n_in
@@ -111,7 +114,7 @@ class StaggeredDifferentiator(RowDifferentiator):
             )
         src, tgt = self._positions(n_in)
         spacing = None if self.coords is not None else self.grid_axis.spacing
-        period = n_in if self.periodic else None
+        period = axis_period(self.grid_axis, len(src))
         src_float = np.asarray([float(s) for s in src])
         rows = []
         for t in tgt:
