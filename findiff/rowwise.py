@@ -43,12 +43,31 @@ def check_grid_axis(grid_axis):
             "or the coordinates when creating the operator, or call set_grid."
         )
     if isinstance(grid_axis, NonEquidistantAxis):
-        if grid_axis.periodic:
-            raise NotImplementedError("Periodic nonuniform axes not yet implemented")
         return np.asarray(grid_axis.coords, dtype=float)
     if isinstance(grid_axis, EquidistantAxis):
         return None
     raise TypeError("Unknown axis type.")
+
+
+def axis_period(grid_axis, n_in):
+    """The period of a periodic axis in the units of the positions: the
+    number of points on an equidistant axis (positions in units of the
+    spacing), the period of the coordinates on a non-uniform one. None for
+    a non-periodic axis."""
+    if not grid_axis.periodic:
+        return None
+    if isinstance(grid_axis, NonEquidistantAxis):
+        return grid_axis.period
+    return n_in
+
+
+def check_num_coords(coords, n_in, axis):
+    """Checks that an array fits to the coordinates of a non-uniform axis."""
+    if n_in != len(coords):
+        raise ValueError(
+            "The array has %d points along axis %d, but the coordinates of that "
+            "axis have %d." % (n_in, axis, len(coords))
+        )
 
 
 class RowDifferentiator:

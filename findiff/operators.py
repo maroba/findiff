@@ -955,5 +955,5 @@ def _is_same_axis(axis, other):
     if isinstance(axis, EquidistantAxis):
         return axis.spacing == other.spacing
     if isinstance(axis, NonEquidistantAxis):
-        return np.array_equal(axis.coords, other.coords)
+        return axis.period == other.period and np.array_equal(axis.coords, other.coords)
     return False

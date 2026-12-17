@@ -104,6 +104,22 @@ Abrupt jumps in the spacing do not break the order of *findiff*'s formulas,
 but they make the error constants larger. A smooth map from a uniform grid,
 such as ``x = np.sinh(a * s)``, is the safe way to build a non-uniform grid.
 
+Periodic Non-Uniform Grids
+--------------------------
+
+On a periodic axis with :math:`N` points :math:`x_0 < \dots < x_{N-1}` and
+the period :math:`L`, the neighbors of a point near the end of the grid are
+the first points shifted by :math:`L`: :math:`x_{N+k} = x_k + L`. Each point
+takes the ``deriv + acc`` points around it, with these shifted positions,
+and computes the weights from their actual distances as on any non-uniform
+grid. There is no boundary, so all points get the accuracy order ``acc``.
+
+The same remarks about smoothness apply across the end of the period: the
+grid should be the image of a uniform periodic grid under a mapping
+:math:`x(\xi)` with :math:`x(\xi + N) = x(\xi) + L`, such as
+:math:`x = \xi - a \sin\xi` on :math:`[-\pi, \pi)`. See
+:doc:`../gallery/periodic_peak`.
+
 **Matrices** of operators on non-uniform grids are not symmetric, even with
 ``acc=2``. For eigenvalue problems, use ``eigs`` instead of ``eigsh``; see
 :doc:`boundary-value-problems`.

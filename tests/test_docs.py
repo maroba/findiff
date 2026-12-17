@@ -158,6 +158,7 @@ FIGURES = [
     "convergence",
     "critical_points",
     "curvature",
+    "cylinder_flow",
     "double_well",
     "drum",
     "edges",
@@ -178,6 +179,7 @@ FIGURES = [
     "modified_wavenumber",
     "noisy_data",
     "oscillator",
+    "periodic_peak",
     "polar",
     "projection",
     "short_waves",
@@ -1005,6 +1007,36 @@ def test_gallery_mehrstellen():
     center = stencils["Mehrstellen"][2:5, 2:5] * 6
     np.testing.assert_allclose(center, [[1, 4, 1], [4, -20, 4], [1, 4, 1]])
     assert np.count_nonzero(stencils["acc=4"]) == 9
+
+
+def test_gallery_periodic_peak():
+    import numpy as np
+
+    example = _gallery_example("periodic_peak")
+    sizes, errors = example.compute(sizes=(20, 40, 80))
+    for acc in (2, 4):
+        clustered = np.array(errors[("clustered", acc)])
+        uniform = np.array(errors[("uniform", acc)])
+        assert np.all(clustered < uniform / 2)
+        order = np.log2(clustered[-2] / clustered[-1])
+        assert order == pytest.approx(acc, abs=0.3)
+    # the grid is dense near the peak and repeats with the period
+    x = example.clustered(40)
+    assert np.diff(x).min() < np.diff(x).max() / 2.5
+    assert x[0] + 2 * np.pi > x[-1]
+
+
+def test_gallery_cylinder_flow():
+    import numpy as np
+
+    example = _gallery_example("cylinder_flow")
+    sizes, errors, grid, psi, speed = example.compute(sizes=(17, 33))
+    assert np.log2(errors[2][0] / errors[2][1]) == pytest.approx(2, abs=0.3)
+    assert np.log2(errors[4][0] / errors[4][1]) > 3.5
+    X, Y = grid.coords
+    phi = np.arctan2(Y[0], X[0])
+    np.testing.assert_allclose(speed[0], 2 * np.abs(np.sin(phi)), atol=1e-4)
+    assert np.abs(psi[0]).max() == 0
 
 
 @pytest.mark.parametrize("name", FIGURES)

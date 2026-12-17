@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 42 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 44 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -216,6 +216,17 @@
   in 1D): a Laplacian of fourth order with the 9-point stencil in 2D (19 points in 3D), for the
   Poisson and Helmholtz equations and eigenvalue problems, with the weighted right-hand side
   `rhs(f)`. Both come with a guide, a section of a new theory page and a gallery example.
+- 0.16.4: Periodic non-uniform grids: `Diff(0, x, period=L)` differentiates on a periodic axis
+  with arbitrary coordinates `x` (increasing, without the end point of the period), with any
+  accuracy order; also for upwind stencils, staggered grids, `Interpolation`, the vector
+  operators and in `set_grid` (`{0: {"coords": x, "period": L}}`). Before, periodic non-uniform
+  axes raised `NotImplementedError`; compact schemes still do not support them.
+- 0.16.4: Curvilinear grids: the new `CurvilinearGrid` takes the physical coordinates of a grid
+  that is the image of a uniform grid (polar grids, grids that fit curved boundaries) and gives
+  the derivatives `diff(i)`, the Laplacian `laplacian()` in conservation form, and `gradient`
+  and `divergence`. The metric terms are computed from the coordinates with the same accuracy
+  order. With a guide, a theory page and two gallery examples (a periodic peak on a clustered
+  grid, the flow around a cylinder).
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

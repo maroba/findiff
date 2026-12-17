@@ -26,7 +26,12 @@ For the practical use of each feature, see the :doc:`user guide
     stability, and periodic grids.
 
 :doc:`non-uniform-grids`
-    Formulas for grids with varying spacing and why they need more points.
+    Formulas for grids with varying spacing, also periodic ones, and why they
+    need more points.
+
+:doc:`curvilinear-grids`
+    Grids that follow curved boundaries: metric terms, the conservation form
+    of the operators, and free-stream preservation.
 
 :doc:`staggered-grids`
     Derivatives halfway between grid points: their accuracy, odd-even
@@ -67,6 +72,7 @@ For the practical use of each feature, see the :doc:`user guide
     operators
     boundaries
     non-uniform-grids
+    curvilinear-grids
     staggered-grids
     upwind-schemes
     fourier-analysis

@@ -182,8 +182,10 @@ def test_operator_algebra_and_errors():
         Diff(0, h, acc=6, to="midpoints")(np.ones(5))
     with pytest.raises(ValueError, match="midpoints"):
         Diff(0, x, to="nodes")(np.ones(21))
-    with pytest.raises(NotImplementedError):
-        Diff(0, x, periodic=True, to="nodes")(np.ones(21))
+    with pytest.raises(ValueError, match="needs its period"):
+        Diff(0, x, periodic=True, to="nodes")
+    with pytest.raises(ValueError, match="21 midpoints"):
+        Diff(0, x, period=10.0, to="nodes")(np.ones(20))
 
 
 def test_estimate_error_and_accuracy_per_call():

@@ -54,6 +54,8 @@ FIGURES = [
     "burgers",
     "filtering",
     "mehrstellen",
+    "periodic_peak",
+    "cylinder_flow",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

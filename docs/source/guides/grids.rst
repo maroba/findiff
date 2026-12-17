@@ -2,7 +2,8 @@
 Grids
 =====
 
-*findiff* works on three kinds of grids: uniform, non-uniform and periodic. The
+*findiff* works on three kinds of grids: uniform, non-uniform and periodic,
+and periodic grids can be non-uniform, too. The
 grid is part of the definition of an operator: give ``Diff`` the spacing, the
 coordinates or ``periodic=True``. Everything else, applying the operator, its
 matrix, its stencils and the solvers for differential equations, is the same
@@ -148,6 +149,44 @@ bounded along another. Higher derivatives and combinations work as usual:
 
     # the same with the shortcut
     laplace_f = Laplacian(h=[dx, dy], periodic=True)(f)
+
+
+Periodic Non-Uniform Grids
+--------------------------
+
+A periodic function with a sharp feature, such as a peak, needs many points
+in one place along a periodic axis, too. Give the coordinates and the
+``period``, the length after which the grid repeats:
+
+.. code:: python
+
+    def peak(x):
+        return np.exp(10 * (np.cos(x) - 1))
+
+    def peak_derivative(x):
+        return -10 * np.sin(x) * peak(x)
+
+    xi = np.linspace(-np.pi, np.pi, 40, endpoint=False)
+    x = xi - 0.5 * np.sin(xi)  # dense near x = 0
+
+    d_dx = Diff(0, x, period=2 * np.pi, acc=4)
+    np.abs(d_dx(peak(x)) - peak_derivative(x)).max()      # 4.5e-03
+
+    x_uniform = np.linspace(-np.pi, np.pi, 40, endpoint=False)
+    d_dx = Diff(0, x_uniform[1] - x_uniform[0], periodic=True, acc=4)
+    np.abs(d_dx(peak(x_uniform)) - peak_derivative(x_uniform)).max()  # 3.1e-02
+
+The coordinates must be increasing, and as on uniform periodic grids, the end
+of the period is not part of the grid: here the grid runs from :math:`-\pi`
+to just below :math:`\pi`, and the period is :math:`2\pi`. Each point uses
+the ``acc + 1`` (first derivative) or ``acc + 2`` (second derivative)
+neighbors around it, wrapping around at the ends. Upwind stencils, staggered
+grids, the vector operators and the solvers work on these axes as well; only
+compact schemes do not. With :meth:`~findiff.Diff.set_grid`, write
+``{0: {"coords": x, "period": 2 * np.pi}}``.
+
+Grids whose lines are curved, such as polar grids or grids that follow the
+shape of a body, are the topic of :doc:`curvilinear-grids`.
 
 The matrix of a periodic operator is circulant: the stencil wraps around, so
 the first and the last rows have entries in the opposite corners.

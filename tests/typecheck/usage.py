@@ -15,6 +15,7 @@ from findiff import (
     PDE,
     WENO,
     BoundaryConditions,
+    CurvilinearGrid,
     Diff,
     ErrorEstimate,
     Filter,
@@ -79,6 +80,16 @@ assert_type(filt.transfer_function(np.linspace(0, np.pi, 5)), np.ndarray)
 mehrstellen = MehrstellenLaplacian(h=[dx, dx], periodic=[True, False])
 assert_type(mehrstellen.rhs(np.zeros((5, 5))), np.ndarray)
 assert_type(mehrstellen + 1, Expression)
+
+# periodic non-uniform and curvilinear grids
+theta = np.linspace(0, 6, 20)
+Diff(0, theta, period=2 * np.pi, acc=4)
+R, PHI = np.meshgrid(np.linspace(1, 2, 9), theta, indexing="ij")
+curved = CurvilinearGrid([R * np.cos(PHI), R * np.sin(PHI)], periodic=[False, True])
+assert_type(curved.diff(0), Expression)
+assert_type(curved.laplacian(), Expression)
+assert_type(curved.gradient(R), np.ndarray)
+assert_type(curved.divergence([R, PHI]), np.ndarray)
 
 coefficients(deriv=1, acc=2)
 
