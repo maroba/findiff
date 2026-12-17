@@ -40,6 +40,11 @@ For the practical use of each feature, see the :doc:`user guide
     How well schemes resolve short waves, numerical dispersion, and compact
     schemes.
 
+:doc:`filters-and-mehrstellen`
+    Compact low-pass filters that remove the waves central schemes do not
+    damp, and the Mehrstellen Laplacian of fourth order with a compact
+    stencil.
+
 :doc:`boundary-value-problems`
     How a differential equation with boundary conditions becomes a linear
     system, how it is solved, and eigenvalue problems.
@@ -65,6 +70,7 @@ For the practical use of each feature, see the :doc:`user guide
     staggered-grids
     upwind-schemes
     fourier-analysis
+    filters-and-mehrstellen
     boundary-value-problems
     time-dependent
     error-estimation

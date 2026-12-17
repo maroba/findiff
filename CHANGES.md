@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 40 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 42 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -208,6 +208,14 @@
   imaginary part, and at all eigenvalues on small grids. Before, it missed that forward Euler is
   unstable for upwind stencils of third order. On large grids the eigenvalue estimate gives up
   sooner if it does not converge, instead of taking up to half a minute.
+- 0.16.4: Compact filters: the new `Filter` is the low-pass filter of Lele and of Gaitonde and
+  Visbal, of any even order and with the parameter `alpha`, which removes the short waves that
+  central and compact schemes do not damp. `TimeDependentPDE.solve(..., filter=...)` applies a
+  filter (or any function) after each time step and restores Dirichlet values afterwards.
+- 0.16.4: The new `MehrstellenLaplacian` is the Mehrstellen scheme of Collatz (Numerov's method
+  in 1D): a Laplacian of fourth order with the 9-point stencil in 2D (19 points in 3D), for the
+  Poisson and Helmholtz equations and eigenvalue problems, with the weighted right-hand side
+  `rhs(f)`. Both come with a guide, a section of a new theory page and a gallery example.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

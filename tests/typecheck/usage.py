@@ -17,9 +17,11 @@ from findiff import (
     BoundaryConditions,
     Diff,
     ErrorEstimate,
+    Filter,
     Gradient,
     Interpolation,
     Laplacian,
+    MehrstellenLaplacian,
     TimeDependentPDE,
     coefficients,
 )
@@ -67,6 +69,16 @@ pde = TimeDependentPDE(d_dx**2, f, bc, np.linspace(0, 1, 5))
 solution = pde.solve(method="crank-nicolson", store_every=1)
 if isinstance(solution, MOLSolution):
     assert_type(solution.u, np.ndarray)
+
+pde.solve(method="rk4", filter=lambda u: u)
+
+# filters and the Mehrstellen Laplacian
+filt = Filter(0, acc=8, alpha=0.45, periodic=True)
+assert_type(filt(f), np.ndarray)
+assert_type(filt.transfer_function(np.linspace(0, np.pi, 5)), np.ndarray)
+mehrstellen = MehrstellenLaplacian(h=[dx, dx], periodic=[True, False])
+assert_type(mehrstellen.rhs(np.zeros((5, 5))), np.ndarray)
+assert_type(mehrstellen + 1, Expression)
 
 coefficients(deriv=1, acc=2)
 

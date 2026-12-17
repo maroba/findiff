@@ -52,6 +52,8 @@ FIGURES = [
     "projection",
     "advection_schemes",
     "burgers",
+    "filtering",
+    "mehrstellen",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

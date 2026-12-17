@@ -165,6 +165,7 @@ FIGURES = [
     "error_estimate",
     "field_lines",
     "fill_in",
+    "filtering",
     "ground_temperature",
     "heat_equation",
     "heat_plate",
@@ -173,6 +174,7 @@ FIGURES = [
     "kepler",
     "laplace_poisson",
     "matrices",
+    "mehrstellen",
     "modified_wavenumber",
     "noisy_data",
     "oscillator",
@@ -974,6 +976,35 @@ def test_gallery_burgers():
     # the exact solution: odd, and with the shock at x = 1/2
     np.testing.assert_allclose(example.exact(np.array([0.25, 0.75]), 0), [1, -1])
     assert example.exact(np.array([0.499]), 0.5) > 0.6
+
+
+def test_gallery_filtering():
+    import numpy as np
+
+    example = _gallery_example("filtering")
+    omega, transfer, x, plain, filtered, x_ref, reference = example.compute(
+        n=128, n_reference=512
+    )
+    for values in transfer.values():
+        assert abs(values[0] - 1) < 1e-12 and abs(values[-1]) < 1e-12
+    assert np.isfinite(plain[0]).all()
+    assert not np.isfinite(plain[1]).all()  # without the filter, it blows up
+    assert np.isfinite(filtered[1]).all()
+    assert np.abs(filtered[1] - reference[1][::4]).max() < 0.05
+
+
+def test_gallery_mehrstellen():
+    import numpy as np
+
+    example = _gallery_example("mehrstellen")
+    sizes, errors, stencils = example.compute(sizes=(11, 21, 41))
+    order = np.log2(errors["Mehrstellen"][:-1] / errors["Mehrstellen"][1:])
+    np.testing.assert_allclose(order, 4, atol=0.1)
+    assert errors["Mehrstellen"][-1] * 10 < errors["acc=4"][-1]
+    assert errors["acc=4"][-1] * 10 < errors["5-point, acc=2"][-1]
+    center = stencils["Mehrstellen"][2:5, 2:5] * 6
+    np.testing.assert_allclose(center, [[1, 4, 1], [4, -20, 4], [1, 4, 1]])
+    assert np.count_nonzero(stencils["acc=4"]) == 9
 
 
 @pytest.mark.parametrize("name", FIGURES)

@@ -250,6 +250,8 @@ Differential Equations
     gallery/yee_cavity
     gallery/advection_schemes
     gallery/burgers
+    gallery/filtering
+    gallery/mehrstellen
 
 .. container:: gallery-grid
 
@@ -364,3 +366,17 @@ Differential Equations
 
         :doc:`A shock wave <gallery/burgers>`:
         the Burgers equation with WENO.
+
+    .. figure:: images/gallery/filtering_preview.png
+        :target: gallery/filtering.html
+        :alt: Transfer functions of filters and a filtered front
+
+        :doc:`Filtering <gallery/filtering>`:
+        compact filters keep central schemes stable.
+
+    .. figure:: images/gallery/mehrstellen_preview.png
+        :target: gallery/mehrstellen.html
+        :alt: Stencils and errors of three Laplacians
+
+        :doc:`The Mehrstellen scheme <gallery/mehrstellen>`:
+        fourth order with the 9-point stencil.

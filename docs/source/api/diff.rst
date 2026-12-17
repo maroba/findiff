@@ -12,6 +12,9 @@ Differential Operators
 
 .. autoclass:: findiff.WENO
 
+.. autoclass:: findiff.Filter
+    :members: transfer_function, matrix
+
 .. autoclass:: findiff.Identity
     :members:
     :undoc-members:
