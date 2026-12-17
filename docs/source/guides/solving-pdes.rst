@@ -1,126 +1,242 @@
 ======================================
-Solving Partial Differential Equations
+Boundary Value and Eigenvalue Problems
 ======================================
 
-*findiff* can solve linear partial differential equations with Dirichlet,
-Neumann or Robin boundary conditions using sparse matrix representations.
-
-Setup
------
+*findiff* solves linear differential equations :math:`L\,u = f` with
+Dirichlet, Neumann or Robin boundary conditions, in any number of dimensions.
+The operator :math:`L` is any *findiff* operator, the right-hand side
+:math:`f` an array on the grid. ``PDE`` turns both into a sparse linear system
+and solves it. Eigenvalue problems :math:`L\,u = \lambda\,u` work with the same
+boundary conditions. For problems that evolve in time, see
+:doc:`time-dependent-pdes`.
 
 .. code:: python
 
     import numpy as np
-    from findiff import Diff, PDE, BoundaryConditions
-
-The ``PDE`` class takes a differential operator and solves the resulting
-linear system on a given grid.
+    from findiff import BoundaryConditions, Diff, Identity, Laplacian, PDE
 
 
-Example: 1D Boundary Value Problem
------------------------------------
+A First Example
+---------------
 
-Solve :math:`u''(x) = \sin(x)` on :math:`[0, \pi]` with :math:`u(0) = 0`
-and :math:`u(\pi) = 0`:
+Solve :math:`u''(x) = \sin(x)` on :math:`[0, \pi]` with :math:`u(0) = 0` and
+:math:`u(\pi) = 0`:
 
 .. code:: python
 
     x = np.linspace(0, np.pi, 100)
     dx = x[1] - x[0]
 
-    # The differential equation: u'' = sin(x)
-    L = Diff(0, dx)**2
-    f = np.sin(x)
+    L = Diff(0, dx) ** 2    # the differential operator
+    f = np.sin(x)           # the right-hand side
 
-    # Boundary conditions
     bc = BoundaryConditions(x.shape)
-    bc[0] = 0       # u(0) = 0      (Dirichlet)
-    bc[-1] = 0      # u(pi) = 0     (Dirichlet)
+    bc[0] = 0               # u(0) = 0
+    bc[-1] = 0              # u(pi) = 0
 
-    # Solve
-    pde = PDE(L, f, bc)
-    u = pde.solve()
+    u = PDE(L, f, bc).solve()
 
+    np.abs(u + np.sin(x)).max()     # 8.4e-05, the exact solution is -sin(x)
 
-Example: 2D Laplace Equation
-------------------------------
-
-Solve :math:`\nabla^2 u = 0` on a square domain:
+The same in two dimensions, the Laplace equation :math:`\nabla^2 u = 0` on a
+square with :math:`u = x + y` on the boundary:
 
 .. code:: python
 
     x = y = np.linspace(0, 1, 50)
-    dx, dy = x[1] - x[0], y[1] - y[0]
-    X, Y = np.meshgrid(x, y, indexing='ij')
-
-    L = Diff(0, dx)**2 + Diff(1, dy)**2
-    f = np.zeros_like(X)
+    dx = dy = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
 
     bc = BoundaryConditions(X.shape)
-    bc[0, :] = X[0, :]      # Dirichlet at x = 0
-    bc[-1, :] = X[-1, :]    # Dirichlet at x = 1
-    bc[:, 0] = Y[:, 0]      # Dirichlet at y = 0
-    bc[:, -1] = Y[:, -1]    # Dirichlet at y = 1
+    bc.set_boundary(X + Y)  # values on all four edges
 
-    pde = PDE(L, f, bc)
-    u = pde.solve()
+    u = PDE(Laplacian(h=[dx, dy]), np.zeros_like(X), bc).solve()
 
-If the solution is prescribed on the whole boundary, ``set_boundary`` sets
-all edges at once. It takes a scalar or an array on the whole grid, from which
-it picks the boundary values. The operator can be written as a ``Laplacian``:
+Set the accuracy order in the operator, e.g. ``Laplacian(h=[dx, dy], acc=4)``.
+The :doc:`gallery <../gallery>` has complete examples with exact solutions,
+among them the :doc:`Laplace and Poisson equations
+<../gallery/laplace_poisson>` and a :doc:`driven oscillator
+<../gallery/oscillator>`.
+
+
+Boundary Conditions
+-------------------
+
+A ``BoundaryConditions`` object for the shape of the grid collects the
+conditions. Select grid points with NumPy indexing and assign the condition:
 
 .. code:: python
 
-    from findiff import Laplacian
-
     bc = BoundaryConditions(X.shape)
-    bc.set_boundary(X + Y)      # u = x + y on all four edges
+    bc[0, :] = 0            # the edge x = 0
+    bc[:, -1] = 1           # the edge y = 1
 
-    u = PDE(Laplacian(h=[dx, dy]), f, bc).solve()
+The condition at a grid point replaces the differential equation at that
+point. Conditions assigned later replace earlier ones where they overlap.
+``print(bc)`` shows how many grid points have a condition:
 
+.. code:: text
 
-Neumann Boundary Conditions
------------------------------
+    BoundaryConditions(shape=(50, 50)): conditions on 99 of 2500 grid points
 
-For Neumann BCs, pass a ``Diff`` operator as the second element:
+Dirichlet Conditions
+^^^^^^^^^^^^^^^^^^^^
+
+Dirichlet conditions fix the value of the solution. Assign the value:
 
 .. code:: python
+
+    bc = BoundaryConditions(X.shape)
+    bc[0, :] = 0            # u = 0 at x = 0
+    bc[-1, :] = Y[-1, :]    # u = y at x = 1
+    bc[:, 0] = np.sin(x)    # u = sin(x) at y = 0
+    bc[:, -1] = X           # u = x at y = 1
+
+The value can be
+
+- a **scalar**, for every selected point,
+- an **array with the shape of the selected points**, e.g. a 1D array for an
+  edge of a 2D grid or a 2D array for a face of a 3D grid,
+- an **array with the shape of the whole grid**, from which the values at the
+  selected points are taken (``bc[:, -1] = X`` above).
+
+Values may be complex; the solution is complex then.
+
+``set_boundary`` sets Dirichlet conditions on the whole boundary of the grid in
+one step, with a scalar or an array on the whole grid. Since later conditions
+replace earlier ones, it is a convenient start for problems with a few other
+edges:
+
+.. code:: python
+
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(0)                  # u = 0 on all four edges ...
+    bc[-1, :] = Diff(0, dx), 0          # ... except a Neumann edge at x = 1
+
+Neumann Conditions
+^^^^^^^^^^^^^^^^^^
+
+Neumann conditions fix a derivative, usually the normal derivative at the
+boundary. Assign the pair of the derivative and its value:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 100)
+    dx = x[1] - x[0]
 
     bc = BoundaryConditions(x.shape)
-    bc[0] = 0                         # u(0) = 0
-    bc[-1] = Diff(0, dx), 1.0         # u'(L) = 1.0
+    bc[0] = 0                       # u(0) = 0
+    bc[-1] = Diff(0, dx), 1         # u'(1) = 1
 
-
-Robin (Mixed) Boundary Conditions
------------------------------------
-
-Robin boundary conditions have the form
-:math:`\alpha \, u + \beta \, \frac{\partial u}{\partial n} = g`.
-Specify them as a 4-tuple ``(alpha, diff_op, beta, g)``:
+In two dimensions, each edge gets the derivative across it:
 
 .. code:: python
 
-    bc = BoundaryConditions(x.shape)
-    bc[0] = 1                                       # Dirichlet: u(0) = 1
-    bc[-1] = (1, Diff(0, dx), 1, 3)                 # Robin: u + u' = 3
-
-For 2D problems, Robin BCs on an edge work the same way:
-
-.. code:: python
+    x = y = np.linspace(0, 1, 50)
+    dx = dy = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
 
     bc = BoundaryConditions(X.shape)
-    bc[-1, :] = (1, Diff(0, dx), 0.5, g_boundary)   # alpha*u + beta*du/dx = g
-    bc[0, :] = u_left                                # Dirichlet on other edges
-    bc[:, 0] = u_bottom
-    bc[:, -1] = u_top
+    bc[0, :] = Diff(0, dx), 0       # du/dx = 0 at x = 0
+    bc[-1, :] = 300 - 200 * Y       # Dirichlet at x = 1
+    bc[:, 0] = 300                  # Dirichlet at y = 0
+    bc[1:-1, -1] = Diff(1, dy), 0   # du/dy = 0 at y = 1, without the corners
 
-Alternatively, you can construct the Robin operator yourself using
-``Identity()`` and ``Diff`` and pass it as a 2-tuple (like a Neumann BC):
+    u = PDE(Laplacian(h=[dx, dy]), np.zeros_like(X), bc).solve()
+
+The last line leaves out the two corners of the top edge: the corner at
+:math:`x = 1` keeps its Dirichlet value, and the one at :math:`x = 0` its
+Neumann condition. :doc:`Heat flow in a plate <../gallery/heat_plate>` in the
+gallery is this example with a picture.
+
+Robin Conditions
+^^^^^^^^^^^^^^^^
+
+Robin conditions combine value and derivative:
+
+.. math::
+
+   \alpha\,u + \beta\,\frac{\partial u}{\partial n} = g
+
+Assign the tuple ``(alpha, derivative, beta, g)``:
 
 .. code:: python
 
-    robin_op = alpha * Identity() + beta * Diff(0, dx)
-    bc[-1] = robin_op, g
+    x = np.linspace(0, 1, 100)
+    dx = x[1] - x[0]
+
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 1                           # u(0) = 1
+    bc[-1] = 1, Diff(0, dx), 0.5, 3     # u + 0.5 u' = 3 at x = 1
+
+The coefficients and ``g`` can be arrays, as for Dirichlet conditions. A Robin
+condition is also a Neumann condition with an operator that is not a pure
+derivative, and any operator works there:
+
+.. code:: python
+
+    bc[-1] = Identity() + 0.5 * Diff(0, dx), 3     # the same condition
+
+:doc:`Advection and diffusion <../gallery/advection_diffusion>` in the gallery
+uses a Robin condition at an outlet.
+
+Conditions Inside the Grid
+^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+A boolean mask selects any set of grid points, not only edges. This puts
+obstacles into the domain, or cuts a domain of another shape out of the
+rectangular grid. Here the solution is zero outside of a circle:
+
+.. code:: python
+
+    x = y = np.linspace(-1, 1, 81)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
+
+    bc = BoundaryConditions(X.shape)
+    bc[X**2 + Y**2 >= 1] = 0
+
+    u = PDE(Laplacian(h=[h, h]), -np.ones_like(X), bc).solve()
+
+The rim follows the grid in steps, so the accuracy is of first order in the
+grid spacing near the rim. :doc:`The modes of a drum <../gallery/drum>` in the
+gallery are computed this way.
+
+Periodic Axes and Time-Dependent Values
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+An axis with a periodic operator, ``Diff(0, dx, periodic=True)``, has no
+boundary and needs no conditions; see :doc:`grids`.
+
+For :class:`~findiff.TimeDependentPDE`, the value ``g`` of any condition may
+be a function of time, e.g. ``bc[0] = lambda t: np.sin(t)``; see
+:doc:`time-dependent-pdes`. ``PDE`` does not accept such values.
+
+Summary
+^^^^^^^
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 40 35
+
+   * - Condition
+     - Syntax
+     - Example
+   * - Dirichlet
+     - ``bc[points] = value``
+     - ``bc[0] = 0``
+   * - Dirichlet on the whole boundary
+     - ``bc.set_boundary(value)``
+     - ``bc.set_boundary(0)``
+   * - Neumann
+     - ``bc[points] = derivative, value``
+     - ``bc[-1] = Diff(0, dx), 0``
+   * - Robin
+     - ``bc[points] = alpha, derivative, beta, g``
+     - ``bc[-1] = 1, Diff(0, dx), 1, 3``
+   * - Any set of points
+     - ``bc[mask] = ...``
+     - ``bc[X**2 + Y**2 >= 1] = 0``
 
 
 Problems Without a Unique Solution
@@ -169,62 +285,75 @@ warning into an error, use the ``warnings`` module of the standard library:
 
 
 Eigenvalue Problems
---------------------
+-------------------
 
-Differential operators can solve eigenvalue problems of the form
-:math:`L\,u = \lambda\,u` using the ``eigsh`` method (for symmetric
-operators) or ``eigs`` (for general operators). These are thin wrappers
-around ``scipy.sparse.linalg.eigsh`` / ``eigs``.
+Operators solve eigenvalue problems :math:`L\,u = \lambda\,u` with the method
+``eigsh`` for symmetric operators or ``eigs`` for general ones. These are thin
+wrappers around ``scipy.sparse.linalg.eigsh`` and ``eigs``.
 
-**Example: vibration modes of a string**
-
-The eigenvalue problem :math:`u'' = \lambda\,u` on :math:`[0, \pi]` with
-:math:`u(0) = u(\pi) = 0` has exact eigenvalues :math:`\lambda_n = -n^2`:
+The vibration modes of a string, :math:`u'' = \lambda\,u` on
+:math:`[0, \pi]` with :math:`u(0) = u(\pi) = 0`, have the eigenvalues
+:math:`\lambda_n = -n^2`:
 
 .. code:: python
 
     x = np.linspace(0, np.pi, 200)
     dx = x[1] - x[0]
-    L = Diff(0, dx)**2
+    L = Diff(0, dx) ** 2
 
     bc = BoundaryConditions(x.shape)
     bc[0] = 0
     bc[-1] = 0
 
-    eigenvalues, eigenvectors = L.eigsh(x.shape, k=5, which='SM', bc=bc)
+    eigenvalues, eigenvectors = L.eigsh(x.shape, k=5, which="SM", bc=bc)
     # eigenvalues ≈ [-1, -4, -9, -16, -25]
 
-Pass ``bc`` to eliminate boundary degrees of freedom (homogeneous
-Dirichlet). Eigenvectors are returned with shape ``(*grid_shape, k)``
-— access the *i*-th mode as ``eigenvectors[..., i]``.
+``bc`` takes homogeneous Dirichlet conditions; the grid points with a condition
+are removed from the problem. The eigenvectors have the shape
+``(*grid_shape, k)``: the *i*-th mode is ``eigenvectors[..., i]``.
 
-For generalized eigenvalue problems :math:`L\,u = \lambda\,M\,u`, pass a
-second operator via the ``M`` parameter:
+``eigsh`` needs a symmetric matrix. The one-sided stencils at the boundary are
+not symmetric for ``acc`` above 2, and ``eigsh`` raises a ``ValueError`` then;
+use the default ``acc=2`` or ``eigs``.
+
+For generalized eigenvalue problems :math:`L\,u = \lambda\,M\,u`, pass the
+second operator as ``M``:
 
 .. code:: python
 
-    eigenvalues, eigenvectors = L.eigsh(shape, k=5, which='SM', bc=bc, M=M_op)
+    M = Identity() + 0.1 * x**2 * Identity()
+    eigenvalues, eigenvectors = L.eigsh(x.shape, k=5, which="SM", bc=bc, M=M)
 
-See the :doc:`matrix-representation` guide for a more detailed example
-with the Schrodinger equation.
+The gallery has :doc:`the modes of a drum <../gallery/drum>` and
+:doc:`the energy levels in a double well <../gallery/double_well>`;
+:doc:`matrix-representation` has another example with the Schrödinger equation.
 
 
 Iterative Solvers
-------------------
+-----------------
 
 By default, ``PDE.solve()`` uses the direct solver
-``scipy.sparse.linalg.spsolve``.  For large problems (especially in 3D),
-iterative solvers can be more memory-efficient and faster.  Pass the
-``solver`` keyword to select an iterative method:
+``scipy.sparse.linalg.spsolve``. For large problems, especially in three
+dimensions, iterative solvers need less memory. Pass the ``solver`` keyword to
+select one:
 
 .. code:: python
 
-    u = pde.solve(solver='gmres', preconditioner='ilu')
+    x = y = np.linspace(0, 1, 50)
+    dx = dy = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
 
-Without a preconditioner (see below), iterative solvers converge slowly or
-not at all on all but very small grids.
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(0)
+    pde = PDE(Laplacian(h=[dx, dy]), np.ones_like(X), bc)
 
-The following solver names are supported:
+    u = pde.solve(solver="gmres", preconditioner="ilu")
+
+Without a preconditioner, iterative solvers converge slowly or not at all on
+all but very small grids. On two-dimensional grids of moderate size, the direct
+solver is usually faster.
+
+The following solvers are available:
 
 .. list-table::
    :header-rows: 1
@@ -254,39 +383,33 @@ The following solver names are supported:
      - Minimal Residual
      - Symmetric indefinite systems (see the remark for ``'cg'``).
 
-**Solver options** such as tolerance, maximum iterations, and initial
-guess are passed as additional keyword arguments:
+**Solver options** such as the tolerance, the maximum number of iterations and
+an initial guess are passed as keyword arguments:
 
 .. code:: python
 
-    u = pde.solve(solver='gmres', preconditioner='ilu', rtol=1e-10, maxiter=1000)
+    u = pde.solve(solver="gmres", preconditioner="ilu", rtol=1e-10, maxiter=1000)
 
-    # Provide an initial guess close to the expected solution
-    u = pde.solve(solver='bicgstab', x0=u_previous)
+    # start from a guess close to the expected solution
+    u = pde.solve(solver="bicgstab", preconditioner="ilu", x0=u)
 
-**Preconditioners** can dramatically improve convergence.  Use the
-``preconditioner='ilu'`` shorthand for an incomplete LU factorization:
-
-.. code:: python
-
-    u = pde.solve(solver='gmres', preconditioner='ilu')
-
-Or pass a custom ``scipy.sparse.linalg.LinearOperator``:
+**Preconditioners:** ``preconditioner="ilu"`` is an incomplete LU
+factorization. Any ``scipy.sparse.linalg.LinearOperator`` works as well:
 
 .. code:: python
 
     from scipy.sparse.linalg import LinearOperator
 
     M = LinearOperator(...)  # your custom preconditioner
-    u = pde.solve(solver='gmres', preconditioner=M)
+    u = pde.solve(solver="gmres", preconditioner=M)
 
-**Custom solver callables** are also supported.  Any function with
-signature ``f(A, b, **kw) -> x`` or ``f(A, b, **kw) -> (x, info)``
-can be used:
+**Custom solvers:** any function with the signature ``f(A, b, **kw) -> x`` or
+``f(A, b, **kw) -> (x, info)`` can be used:
 
 .. code:: python
 
     from scipy.sparse.linalg import spsolve
+
     u = pde.solve(solver=lambda A, b: spsolve(A, b))
 
-If an iterative solver fails to converge, a ``RuntimeError`` is raised.
+If an iterative solver does not converge, a ``RuntimeError`` is raised.

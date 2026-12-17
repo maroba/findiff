@@ -88,7 +88,9 @@ class PDE:
             - ``rtol`` (float): Relative convergence tolerance. The older
               name ``tol`` is translated for the installed SciPy version.
             - ``maxiter`` (int): Maximum number of iterations.
-            - ``x0`` (ndarray): Initial guess for the solution.
+            - ``x0`` (ndarray): Initial guess for the solution, with the
+              shape of the grid (e.g. an earlier result of ``solve``) or
+              flattened.
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
               an incomplete LU preconditioner is built automatically.
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
@@ -164,6 +166,15 @@ class PDE:
                     stacklevel=2,
                 )
             return x.reshape(shape)
+
+        if solver_options.get("x0") is not None:
+            x0 = np.asarray(solver_options["x0"])
+            if x0.shape not in (shape, f_flat.shape):
+                raise ValueError(
+                    f"The initial guess x0 has shape {x0.shape}, but the grid "
+                    f"has shape {shape}."
+                )
+            solver_options["x0"] = x0.reshape(-1)
 
         # Handle preconditioner shorthand
         preconditioner = solver_options.pop("preconditioner", None)

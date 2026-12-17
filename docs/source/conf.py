@@ -23,13 +23,16 @@ extensions = [
 redirects = {
     "examples": "gallery.html",
     "examples-basic": "guides/basic-derivatives.html",
-    "examples-non-uniform-grids": "guides/non-uniform-grids.html",
-    "examples-periodic": "guides/periodic-bc.html",
+    "examples-non-uniform-grids": "guides/grids.html#non-uniform-grids",
+    "examples-periodic": "guides/grids.html#periodic-grids",
     "examples-polar": "guides/polar-coordinates.html",
     "examples-stencils": "guides/coefficients-and-stencils.html",
     "examples-vector-calculus": "guides/vector-calculus.html",
     "symbolic": "guides/symbolic-schemes.html",
     "guides/cookbook": "../gallery.html#differential-equations",
+    "guides/non-uniform-grids": "grids.html#non-uniform-grids",
+    "guides/periodic-bc": "grids.html#periodic-grids",
+    "guides/boundary-conditions": "solving-pdes.html#boundary-conditions",
 }
 
 templates_path = ["_templates"]

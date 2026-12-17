@@ -140,7 +140,7 @@ def test_documentation_is_found():
         pytest.skip("The documentation sources are not available")
     names = {_name(page) for page in _pages()}
     assert set(SELF_CONTAINED) <= names
-    guides = {"coefficients-and-stencils", "symbolic-schemes", "solving-pdes"}
+    guides = {"coefficients-and-stencils", "grids", "solving-pdes", "symbolic-schemes"}
     assert {f"docs/source/guides/{guide}.rst" for guide in guides} <= names
 
 

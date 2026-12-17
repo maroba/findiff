@@ -25,5 +25,5 @@ of the right edge. The heat that enters equals the heat that leaves.
 Where two edges meet, both conditions claim the corner point. The last
 assignment wins, which is why the top edge is set with ``bc[1:-1, -1]``: the
 corners keep their temperature. The complete program, including the plot, is
-:download:`heat_plate.py <heat_plate.py>`. :doc:`../guides/boundary-conditions`
+:download:`heat_plate.py <heat_plate.py>`. :doc:`../guides/solving-pdes`
 explains all kinds of boundary conditions.

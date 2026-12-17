@@ -164,15 +164,20 @@
   one-sided and irregular stencils again. Since version 0.13 it was too low, for example 1 instead
   of 4 for the forward scheme of `coefficients(deriv=2, acc=4, symbolic=True)`. The
   coefficients themselves were correct.
+- 0.16.4: `PDE.solve` accepts an initial guess `x0` with the shape of the grid, e.g. an earlier
+  result of `solve`. Before, only a flattened array worked, and an array of the grid's shape
+  raised an obscure error of the solver. An `x0` of the wrong shape raises a clear `ValueError`.
 - 0.16.4: Documentation: a gallery of 22 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
   automatic differentiation and other PDE packages. The site has a new home page, a Getting
   Started page that is read in ten minutes and a user guide in three parts: derivatives,
-  building blocks and differential equations. New guides on coefficients and stencils and on
-  symbolic schemes replace the Jupyter notebooks, and the recipes of the cookbook are gallery
-  examples now; the old addresses redirect to the new pages. The README is shorter, and its
+  building blocks and differential equations. Uniform, non-uniform and periodic grids are
+  explained on one page, and so are boundary value problems with all kinds of boundary
+  conditions. New guides on coefficients and stencils and on symbolic schemes replace the
+  Jupyter notebooks, and the recipes of the cookbook are gallery examples now; the old
+  addresses redirect to the new pages. The README is shorter, and its
   examples are complete programs.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 

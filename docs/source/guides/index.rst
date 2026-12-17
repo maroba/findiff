@@ -17,8 +17,7 @@ with compact schemes and on the GPU.
     :maxdepth: 1
 
     basic-derivatives
-    non-uniform-grids
-    periodic-bc
+    grids
     vector-calculus
     polar-coordinates
     compact-fd
@@ -49,5 +48,4 @@ Solve linear boundary value, eigenvalue and time-dependent problems.
     :maxdepth: 1
 
     solving-pdes
-    boundary-conditions
     time-dependent-pdes
