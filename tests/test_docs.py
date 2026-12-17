@@ -163,6 +163,7 @@ FIGURES = [
     "critical_points",
     "curvature",
     "cylinder_flow",
+    "difference_calculus",
     "double_well",
     "drum",
     "edges",
@@ -1192,6 +1193,30 @@ def test_gallery_multigrid():
     assert set(times) == {"direct", "GMRES with ILU", "multigrid"}
     assert list(times["multigrid"][0]) == [729, 2197, 4913]
     assert np.all(times["multigrid"][1] > 0)
+
+
+def test_gallery_difference_calculus():
+    import numpy as np
+
+    example = _gallery_example("difference_calculus")
+    fine, x, errors = example.interpolation()
+    assert len(x) == 11
+    assert max(e.max() for e in errors.values()) < 2e-5
+    assert errors["stirling"].max() < 0.1 * errors["bessel"].max()
+    # Bessel's formula is the best cubic inside the table
+    inside = (fine > 0.2) & (fine < 0.8)
+    assert errors["bessel"][inside].max() < errors["newton-forward"][inside].max()
+
+    sizes, quadrature = example.quadrature(sizes=(17, 33, 65))
+    for order, expected in ((0, 2), (2, 4), (4, 6)):
+        rates = np.log2(quadrature[order][:-1] / quadrature[order][1:])
+        assert rates[-1] > expected - 0.3
+    assert quadrature[6][-1] < 1e-12
+
+    starts, series, plain = example.series(starts=range(5, 11), terms=(0, 3))
+    assert plain[-1] > 0.05
+    assert series[3][-1] < 1e-10
+    assert np.all(series[3] < series[0])
 
 
 @pytest.mark.parametrize("name", FIGURES)

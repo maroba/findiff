@@ -76,6 +76,20 @@ References
   Travelling Waves", *Memoirs of the American Mathematical Society* **44**,
   no. 285 (1983).
 
+**Calculus of finite differences**
+
+- G. Boole, *A Treatise on the Calculus of Finite Differences*, Macmillan
+  (1860).
+- L. M. Milne-Thomson, *The Calculus of Finite Differences*, Macmillan
+  (1933).
+- C. Jordan, *Calculus of Finite Differences*, Chelsea (1950).
+- F. B. Hildebrand, *Introduction to Numerical Analysis*, 2nd ed., McGraw-Hill
+  (1974).
+- R. L. Graham, D. E. Knuth and O. Patashnik, *Concrete Mathematics*, 2nd
+  ed., Addison-Wesley (1994).
+- S. Elaydi, *An Introduction to Difference Equations*, 3rd ed., Springer
+  (2005).
+
 **Multigrid**
 
 - A. Brandt, "Multi-Level Adaptive Solutions to Boundary-Value Problems",

@@ -170,6 +170,7 @@ Under the Hood
     gallery/stability_regions
     gallery/fill_in
     gallery/multigrid
+    gallery/difference_calculus
 
 .. container:: gallery-grid
 
@@ -242,6 +243,13 @@ Under the Hood
 
         :doc:`Multigrid <gallery/multigrid>`:
         a solver whose cost grows like the grid.
+
+    .. figure:: images/gallery/difference_calculus_preview.png
+        :target: gallery/difference_calculus.html
+        :alt: Errors of interpolation, quadrature and summation formulas
+
+        :doc:`Calculus of finite differences <gallery/difference_calculus>`:
+        interpolation, Gregory's formula and Euler-Maclaurin.
 
 
 Differential Equations

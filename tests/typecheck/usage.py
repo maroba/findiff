@@ -7,7 +7,7 @@ each line marked with "type: ignore" must be reported as an error.
 
 from __future__ import annotations
 
-from typing import assert_type
+from typing import Any, assert_type
 
 import numpy as np
 
@@ -32,6 +32,7 @@ from findiff import (
     Multigrid,
     NonlinearPDE,
     TimeDependentPDE,
+    calculus,
     coefficients,
 )
 from findiff.ivp import MOLSolution
@@ -123,6 +124,15 @@ assert_type(multigrid.cycle(f), np.ndarray)
 assert_type(multigrid.grids, list[tuple[int, ...]])
 assert_type(multigrid.residual_norms, list[float])
 multigrid.aslinearoperator()
+
+# the calculus of finite differences
+table = calculus.DifferenceInterpolation(f, x0=0.0, h=dx, formula="bessel", degree=3)
+assert_type(table(0.5), np.ndarray)
+assert_type(calculus.gregory_weights(5, order=2), np.ndarray)
+calculus.gregory(f, h=dx, order=4)
+assert_type(
+    calculus.stencil(calculus.operator_series("D**2", "delta", 4)), dict[Any, Any]
+)
 
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)
