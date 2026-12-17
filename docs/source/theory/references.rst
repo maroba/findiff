@@ -27,6 +27,17 @@ References
 - J. F. Thompson, Z. U. A. Warsi and C. W. Mastin, *Numerical Grid
   Generation: Foundations and Applications*, North-Holland (1985).
 
+**Embedded boundaries**
+
+- G. H. Shortley and R. Weller, "The Numerical Solution of Laplace's
+  Equation", *Journal of Applied Physics* **9**, 334–348 (1938).
+- J. H. Bramble and B. E. Hubbard, "On the Formulation of Finite Difference
+  Analogues of the Dirichlet Problem for Poisson's Equation", *Numerische
+  Mathematik* **4**, 313–327 (1962).
+- F. Gibou, R. P. Fedkiw, L.-T. Cheng and M. Kang, "A Second-Order-Accurate
+  Symmetric Discretization of the Poisson Equation on Irregular Domains",
+  *Journal of Computational Physics* **176**, 205–227 (2002).
+
 **The Mehrstellen scheme**
 
 - L. Collatz, *The Numerical Treatment of Differential Equations*, 3rd

@@ -62,7 +62,8 @@ result = L(f, acc=4)  # fourth order accurate
 
 * **Derivatives** of any order along any axis of an array with any number of dimensions
 * **Any even accuracy order**, kept up to the boundary of the grid by one-sided stencils
-* **Grids**: uniform, non-uniform, periodic (also non-uniform), staggered and curvilinear
+* **Grids**: uniform, non-uniform, periodic (also non-uniform), staggered and curvilinear;
+  domains with curved boundaries embedded in rectangular grids
 * **Operators**: arbitrary linear combinations of derivatives with constant or variable
   coefficients; gradient, divergence, curl and Laplacian
 * **Compact finite differences** with spectral-like resolution and compact **filters**;

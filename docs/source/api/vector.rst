@@ -31,3 +31,10 @@ Curvilinear Grids
 
 .. autoclass:: findiff.CurvilinearGrid
     :members: diff, gradient, divergence, laplacian
+
+
+Embedded Boundaries
+-------------------
+
+.. autoclass:: findiff.EmbeddedDomain
+    :members: inside, diff, laplacian, solve, boundary_terms, boundary_conditions, boundary_points
