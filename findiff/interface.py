@@ -26,6 +26,7 @@ class Diff(_Diff):
         compact: int | None = None,
         spectral: bool = False,
         boundary: str = "one-sided",
+        to: str | None = None,
     ) -> None:
         """Represents a partial derivative (along one axis).
 
@@ -60,6 +61,14 @@ class Diff(_Diff):
             `acc`; ``"centered"`` uses the widest centered stencil that fits.
             The latter is less accurate near the boundary but keeps
             time-dependent problems stable for high `acc`.
+        to : str, optional
+            For staggered grids: ``"midpoints"`` takes values on the grid
+            points (the nodes given by `grid`) and returns the derivative at
+            the midpoints between neighboring nodes; ``"nodes"`` takes values
+            on the midpoints and returns the derivative at the nodes. Along a
+            non-periodic axis with N nodes there are N - 1 midpoints, along a
+            periodic axis N. The default None returns the derivative on the
+            same points.
 
         Examples
         --------
@@ -121,4 +130,50 @@ class Diff(_Diff):
                 scheme = CompactScheme.from_accuracy(acc, 1, compact)
 
         grid_axis = make_axis(axis, grid, periodic)
-        super().__init__(axis, grid_axis, acc, scheme, boundary=boundary)
+        super().__init__(axis, grid_axis, acc, scheme, boundary=boundary, to=to)
+
+
+class Interpolation(_Diff):
+    def __init__(
+        self,
+        axis: int = 0,
+        grid: float | ArrayLike | GridAxis | None = None,
+        periodic: bool = False,
+        acc: int = _Diff.DEFAULT_ACC,
+        to: str = "midpoints",
+    ) -> None:
+        """Interpolates between the nodes and the midpoints of a staggered grid.
+
+        Parameters
+        ----------
+        axis : int
+            The 0-based index of the axis along which to interpolate.
+        grid : float, array or GridAxis, optional
+            The grid along `axis`, as for :class:`Diff`: a number (the grid
+            spacing) or the coordinates of the nodes. The spacing does not
+            matter for the interpolation on an equidistant grid, so it can be
+            left out there.
+        periodic : bool
+            Whether the grid is periodic along `axis`.
+        acc : int
+            The accuracy order, a positive even number. Default 2.
+        to : str
+            ``"midpoints"`` (default) takes values on the nodes and returns
+            values at the midpoints, ``"nodes"`` the other way around.
+
+        Examples
+        --------
+            >>> import numpy as np
+            >>> from findiff import Interpolation
+            >>> x = np.linspace(0, 1, 11)
+            >>> to_mid = Interpolation(0, x[1] - x[0], acc=4)
+            >>> to_mid(x**3).shape
+            (10,)
+        """
+        if not isinstance(periodic, (bool, np.bool_)):
+            raise TypeError("`periodic` must be True or False, got %r" % (periodic,))
+        if to is None:
+            raise ValueError("`to` must be 'midpoints' or 'nodes'.")
+        grid_axis = make_axis(axis, 1.0 if grid is None else grid, periodic)
+        super().__init__(axis, grid_axis, acc, to=to)
+        self._order = 0

@@ -175,6 +175,7 @@ FIGURES = [
     "noisy_data",
     "oscillator",
     "polar",
+    "projection",
     "short_waves",
     "stability_regions",
     "stencils",
@@ -182,7 +183,13 @@ FIGURES = [
     "vortices",
 ]
 # examples with an animation: simulate() and animate(*result, path)
-ANIMATIONS = ["dispersion", "double_slit", "plucked_string", "tunneling"]
+ANIMATIONS = [
+    "dispersion",
+    "double_slit",
+    "plucked_string",
+    "tunneling",
+    "yee_cavity",
+]
 
 
 def _gallery_example(name):
@@ -897,6 +904,41 @@ def test_gallery_plucked_string():
     x, t, u = example.simulate(frames=4, courant=1)
     for time, displacement in zip(t, u):
         np.testing.assert_allclose(displacement, example.exact(x, time), atol=1e-12)
+
+
+def test_gallery_projection():
+    import numpy as np
+
+    example = _gallery_example("projection")
+    for project, acc in (
+        (example.project_staggered, 2),
+        (example.project_staggered, 4),
+    ):
+        x, before, (u, v), divergence, (u0, v0) = project(32, acc)
+        assert u.shape == v.shape == (32, 32)
+        assert np.abs(divergence).max() < 1e-11
+        assert max(np.abs(u - u0).max(), np.abs(v - v0).max()) < 0.01
+    _, _, _, divergence, _ = example.project_collocated(32, 2)
+    assert np.abs(divergence).max() > 0.1
+    _, sizes, remaining = example.compute(sizes=(16, 32))
+    errors = remaining["staggered, acc=4"][1]
+    assert errors[0] / errors[1] > 10
+
+
+def test_gallery_yee_cavity():
+    import numpy as np
+
+    example = _gallery_example("yee_cavity")
+    x, t, fields, divergence = example.simulate(frames=4, n=61, duration=0.8)
+    assert fields.shape == (5, 61, 61)
+    np.testing.assert_allclose(t[-1], 0.8, rtol=0.05)
+    assert divergence < 1e-12
+    assert np.all(fields[:, 0, :] == 0)
+    for n in (21, 41):
+        measured = example.mode_frequency(n)
+        np.testing.assert_allclose(measured, example.discrete_frequency(n), rtol=1e-5)
+    error = np.pi * np.sqrt(2) - example.mode_frequency(41)
+    assert 0 < error / (np.pi * np.sqrt(2)) < 2e-4
 
 
 @pytest.mark.parametrize("name", FIGURES)

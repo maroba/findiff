@@ -28,6 +28,10 @@ For the practical use of each feature, see the :doc:`user guide
 :doc:`non-uniform-grids`
     Formulas for grids with varying spacing and why they need more points.
 
+:doc:`staggered-grids`
+    Derivatives halfway between grid points: their accuracy, odd-even
+    decoupling, and the identities of vector calculus they keep.
+
 :doc:`fourier-analysis`
     How well schemes resolve short waves, numerical dispersion, and compact
     schemes.
@@ -54,6 +58,7 @@ For the practical use of each feature, see the :doc:`user guide
     operators
     boundaries
     non-uniform-grids
+    staggered-grids
     fourier-analysis
     boundary-value-problems
     time-dependent

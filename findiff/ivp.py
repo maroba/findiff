@@ -257,7 +257,9 @@ class _ImplicitStepper:
         self.source = source
         self.solver = solver
         self.solver_options = dict(solver_options)
-        self._L_mat = sparse.csr_matrix(operator.matrix(shape))
+        self._L_mat = sparse.csr_matrix(
+            operator._square_matrix(shape, "A time-dependent PDE")
+        )
         self._bc_rows = _bc_rows(bcs)
         self._bc_values = _BCValues(bcs, self._bc_rows)
         self._cached_dt = None
@@ -552,6 +554,8 @@ def _warn_if_unstable(operator, second_order, shape):
         axis = d.axis
         if d.order != 2 or axis is None or axis.periodic or d.dim >= len(shape):
             continue
+        if getattr(d, "to", None) is not None:
+            continue
         n = min(shape[d.dim], _CHECK_POINTS)
         if isinstance(axis, EquidistantAxis):
             axis_1d = EquidistantAxis(0, axis.spacing)
@@ -826,6 +830,15 @@ class TimeDependentPDE:
             raise ValueError(
                 f"v0 shape {self.v0.shape} does not match u0 shape {self.u0.shape}"
             )
+        if hasattr(lhs, "output_shape"):
+            out = lhs.output_shape(self.u0.shape)
+            if out != self.u0.shape:
+                raise ValueError(
+                    "The operator maps arrays of shape %r to shape %r, but a "
+                    "time-dependent PDE needs an operator that keeps the shape. "
+                    "On a staggered grid, combine operators to the midpoints "
+                    "and back to the nodes." % (self.u0.shape, out)
+                )
         _warn_if_unstable(lhs, self.v0 is not None, self.u0.shape)
 
         if self.t.ndim != 1 or len(self.t) < 2:

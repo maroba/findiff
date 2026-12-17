@@ -78,6 +78,7 @@ Fields in Two Dimensions
     gallery/polar
     gallery/helmholtz
     gallery/strain
+    gallery/projection
 
 .. container:: gallery-grid
 
@@ -136,6 +137,13 @@ Fields in Two Dimensions
 
         :doc:`Strain around a hole <gallery/strain>`:
         principal strains from displacements on a polar grid.
+
+    .. figure:: images/gallery/projection_preview.png
+        :target: gallery/projection.html
+        :alt: A flow and its divergence-free part on a staggered grid
+
+        :doc:`Projection on a staggered grid <gallery/projection>`:
+        divergence-free to rounding errors.
 
 
 Under the Hood
@@ -239,6 +247,7 @@ Differential Equations
     gallery/hydrogen
     gallery/capacitor
     gallery/plucked_string
+    gallery/yee_cavity
 
 .. container:: gallery-grid
 
@@ -332,3 +341,10 @@ Differential Equations
 
         :doc:`A plucked string <gallery/plucked_string>`:
         the wave equation with kinks, animated.
+
+    .. figure:: images/gallery/yee_cavity_preview.png
+        :target: gallery/yee_cavity.html
+        :alt: An electromagnetic pulse in a metal box
+
+        :doc:`Light in a box <gallery/yee_cavity>`:
+        Maxwell's equations on a Yee grid, animated.

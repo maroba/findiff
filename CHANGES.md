@@ -177,7 +177,7 @@
   references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
   five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
   Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 36 examples with pictures and complete programs, from
+- 0.16.4: Documentation: a gallery of 38 examples with pictures and complete programs, from
   accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
   fields to boundary value, eigenvalue and time-dependent problems compared with their exact
   solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
@@ -189,6 +189,13 @@
   Jupyter notebooks, and the recipes of the cookbook are gallery examples now; the old
   addresses redirect to the new pages. The README is shorter, and its
   examples are complete programs.
+- 0.16.4: Staggered grids: `Diff(..., to="midpoints")` takes values on the grid points and
+  returns the derivative at the midpoints between them, `to="nodes"` the other way around, on
+  uniform, non-uniform and periodic grids and with any accuracy order. The new `Interpolation`
+  moves values between the two sets of points. Operators on staggered grids change the shape of
+  arrays; the new method `output_shape` tells the shape of the result, and their matrices are
+  rectangular. A new guide, a theory page and two gallery examples (a projection on a MAC grid
+  and Maxwell's equations on a Yee grid) explain them.
 - 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x

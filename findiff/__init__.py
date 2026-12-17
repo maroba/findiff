@@ -20,7 +20,8 @@ Features:
 - Version 0.13.*: Compact finite difference schemes for interior and boundary points
 - Version 0.14.*: Time-dependent PDEs, eigenvalue problems, iterative solvers, error estimation, GPU / JAX / CuPy backends
 - Version 0.15.*: Compact schemes on non-uniform grids, optimal and spectral-like compact schemes
-- Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators
+- Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
+  staggered grids
 """
 
 __version__ = "0.16.3"
@@ -30,7 +31,7 @@ from .coefs import coefficients
 from .compact import CompactScheme
 from .compatible import Coef, Coefficient, FinDiff, Id
 from .findiff import GridSizeError
-from .interface import Diff
+from .interface import Diff, Interpolation
 from .ivp import MOLSolution, TimeDependentPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
@@ -47,6 +48,7 @@ __all__ = [
     "GridSizeError",
     "Id",
     "Diff",
+    "Interpolation",
     "Identity",
     "MOLSolution",
     "PDE",

@@ -132,7 +132,9 @@ class PDE:
                 f"the boundary conditions has shape {shape}."
             )
         if self._L is None:
-            self._L = self.lhs.matrix(shape)  # expensive operation, so cache it
+            self._L = self.lhs._square_matrix(
+                shape, "A PDE"
+            )  # expensive operation, so cache it
 
         # Boundary values may require a wider dtype; keep the caller's rhs intact.
         f_flat = np.array(
