@@ -23,7 +23,8 @@ Features:
 - Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
   staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
-  operators with SAT boundary conditions, nonlinear problems with Newton's method
+  operators with SAT boundary conditions, nonlinear problems with Newton's method,
+  fractional derivatives
 """
 
 __version__ = "0.16.3"
@@ -36,6 +37,7 @@ from .curvilinear import CurvilinearGrid
 from .embedded import EmbeddedDomain
 from .filters import Filter
 from .findiff import GridSizeError
+from .fractional import FractionalDiff
 from .interface import Diff, Interpolation
 from .ivp import MOLSolution, TimeDependentPDE
 from .mehrstellen import MehrstellenLaplacian
@@ -58,6 +60,7 @@ __all__ = [
     "ErrorEstimate",
     "FinDiff",
     "Filter",
+    "FractionalDiff",
     "GridSizeError",
     "Id",
     "Diff",

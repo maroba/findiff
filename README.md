@@ -72,6 +72,8 @@ result = L(f, acc=4)  # fourth order accurate
 * **Building blocks**: raw finite difference coefficients, sparse matrix representations,
   custom stencils and symbolic schemes, and the classical calculus of finite differences
   (operator series, Newton and Stirling interpolation, Gregory's formula, Euler-Maclaurin)
+* **Fractional derivatives** of Grünwald-Letnikov, Riemann-Liouville, Caputo and Riesz type, of
+  accuracy order up to 6
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`
 * Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
 * On top of that, a solver for differential equations: linear boundary value, eigenvalue and

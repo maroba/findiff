@@ -67,6 +67,7 @@ FIGURES = [
     "cylinder_flow",
     "embedded_boundary",
     "sbp_advection",
+    "fractional",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

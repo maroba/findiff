@@ -286,6 +286,7 @@ Differential Equations
     gallery/cylinder_flow
     gallery/embedded_boundary
     gallery/sbp_advection
+    gallery/fractional
 
 .. container:: gallery-grid
 
@@ -484,3 +485,10 @@ Differential Equations
 
         :doc:`Advection with an inflow boundary <gallery/sbp_advection>`:
         summation by parts against one-sided stencils.
+
+    .. figure:: images/gallery/fractional_preview.png
+        :target: gallery/fractional.html
+        :alt: Fractional relaxation and fractional diffusion
+
+        :doc:`Fractional derivatives <gallery/fractional>`:
+        relaxation with memory and diffusion with long jumps.
