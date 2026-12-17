@@ -56,3 +56,4 @@ curved boundaries.
     mehrstellen
     embedded-boundaries
     time-dependent-pdes
+    summation-by-parts

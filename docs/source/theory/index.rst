@@ -62,6 +62,10 @@ For the practical use of each feature, see the :doc:`user guide
     The method of lines, stability of time steps, and the checks *findiff*
     makes before it integrates.
 
+:doc:`summation-by-parts`
+    Summation-by-parts operators and penalty terms for the boundary
+    conditions: time-dependent problems that are stable for any order.
+
 :doc:`error-estimation`
     How *findiff* estimates the error of a derivative without knowing the
     exact result.
@@ -84,5 +88,6 @@ For the practical use of each feature, see the :doc:`user guide
     filters-and-mehrstellen
     boundary-value-problems
     time-dependent
+    summation-by-parts
     error-estimation
     references

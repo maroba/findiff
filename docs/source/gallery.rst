@@ -262,6 +262,7 @@ Differential Equations
     gallery/mehrstellen
     gallery/cylinder_flow
     gallery/embedded_boundary
+    gallery/sbp_advection
 
 .. container:: gallery-grid
 
@@ -404,3 +405,10 @@ Differential Equations
 
         :doc:`A curved boundary <gallery/embedded_boundary>` on a square
         grid: steps against Shortley-Weller.
+
+    .. figure:: images/gallery/sbp_advection_preview.png
+        :target: gallery/sbp_advection.html
+        :alt: Eigenvalues of two advection operators and the growth of their solutions
+
+        :doc:`Advection with an inflow boundary <gallery/sbp_advection>`:
+        summation by parts against one-sided stencils.

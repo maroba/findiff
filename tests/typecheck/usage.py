@@ -13,6 +13,7 @@ import numpy as np
 
 from findiff import (
     PDE,
+    SBP,
     WENO,
     BoundaryConditions,
     CurvilinearGrid,
@@ -100,6 +101,16 @@ assert_type(domain.diff(0, order=2), Expression)
 assert_type(domain.solve(domain.laplacian(), 4), np.ndarray)
 assert_type(domain.boundary_terms(domain.laplacian()), np.ndarray)
 assert_type(domain.boundary_conditions(), BoundaryConditions)
+
+# summation-by-parts operators with penalties
+sbp = SBP(41, h=0.025, acc=4)
+penalty = sbp.inflow("left", lambda t: np.sin(t), speed=1.0) + sbp.neumann("right", 0.0)
+assert_type(sbp.diff(2), Expression)
+assert_type(sbp.norm, np.ndarray)
+assert_type(penalty.source(0.5), np.ndarray)
+TimeDependentPDE(
+    -sbp.diff() + penalty, np.zeros(41), None, [0.0, 0.1], source=penalty.source
+)
 
 coefficients(deriv=1, acc=2)
 

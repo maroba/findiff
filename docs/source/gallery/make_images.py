@@ -57,6 +57,7 @@ FIGURES = [
     "periodic_peak",
     "cylinder_flow",
     "embedded_boundary",
+    "sbp_advection",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {
