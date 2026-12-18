@@ -179,7 +179,8 @@ Laplacian:
   above the smallest eigenvalue of :math:`-\Delta`, defeat the coarse grid
   correction for the modes near the eigenvalues.
 - The **one-sided stencils** of accuracy orders above 2 next to a boundary
-  have a diagonal entry of the wrong sign, which no point smoother handles.
+  have a diagonal entry of the wrong sign, which no point smoother handles
+  (see below).
 
 In the first three cases, a single cycle is still a useful preconditioner
 for a Krylov method (``preconditioner="multigrid"``): GMRES needs ten to
@@ -187,6 +188,34 @@ fifteen iterations for moderate convection or for the Helmholtz equation
 with twenty points per wavelength. Multigrid also solves the linear systems
 of implicit time steps, :math:`(I - \theta \Delta t L) u = b`, which are
 easier than the Poisson equation, since the identity adds to the diagonal.
+**Higher accuracy orders.** For the second derivative of order 4, the
+row of the first inner point is the one-sided stencil
+
+.. math::
+
+    \frac{1}{h^2}\left(\tfrac{15}{4} u_1 - \tfrac{77}{6} u_2
+    + \tfrac{107}{6} u_3 - 13 u_4 + \tfrac{61}{12} u_5
+    - \tfrac{5}{6} u_6\right),
+
+with a positive diagonal entry, where the inner rows have :math:`-\tfrac52`
+on it, and the rows of order 6 and 8 have even larger entries of the wrong
+sign. Jacobi divides the residual of such a row by its diagonal entry, so it
+pushes the error the wrong way, and Gauss-Seidel does no better. But the
+operator of order 2 is a good approximation of that of order 4, which can
+be seen from their symbols: for the wave :math:`e^{i\theta j}`, the inner
+stencils multiply by :math:`-4 s/h^2` and :math:`-(4 s + \tfrac43 s^2)/h^2`,
+with :math:`s = \sin^2(\theta/2)`, whose ratio :math:`1 + s/3` lies between
+1 and 4/3 for all waves. So the preconditioned matrix
+:math:`M_2^{-1} A_4`, with a cycle :math:`M_2^{-1}` of the problem of order
+2, has its eigenvalues near this interval, apart from a few that belong to
+the rows next to the boundary. GMRES handles such a spectrum in a number of
+iterations that does not depend on the grid. This is the
+**defect correction** idea of using a simple discretization to solve a more
+accurate one. For orders 6 and above, the boundary rows of the two
+operators differ too much. The centered boundary stencils of
+``boundary="centered"`` have the sign of the inner ones on the diagonal, so
+multigrid works on them directly, at any order.
+
 *A Multigrid Tutorial* by Briggs, Henson and McCormick is a gentle
 introduction to all of this; the other books in :doc:`references` go
 further.

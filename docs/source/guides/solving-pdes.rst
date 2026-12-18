@@ -494,12 +494,40 @@ multigrid cycle is still a good preconditioner for GMRES there:
 Convection and waves that a coarse grid no longer resolves would make the
 smoother amplify the error there, so the coarsening stops at the last grid
 where it does not, and the system on that grid is solved directly. If even
-the given grid does not resolve them, *findiff* raises a ``ValueError``; so
-it does for operators of accuracy orders above 2, the default being 2,
-because their one-sided stencils next to a boundary cannot be smoothed. Implicit time steps and
-Newton's method take ``solver="multigrid"`` as well
+the given grid does not resolve them, *findiff* raises a ``ValueError``.
+Implicit time steps and Newton's method take ``solver="multigrid"`` as well
 (:doc:`time-dependent-pdes`, :doc:`nonlinear-problems`).
 :doc:`../gallery/multigrid` compares multigrid with the direct solver.
+
+**Higher accuracy orders.** The one-sided stencils of accuracy orders above
+2 next to a boundary cannot be smoothed. For such operators, *findiff* builds
+the cycles from the same problem with accuracy order 2 and uses them as the
+preconditioner of GMRES for the system of the given order. The number of
+iterations does not depend on the grid either, about 40 for the Poisson
+equation of order 4 with Dirichlet conditions in 2D:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 129)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(0)
+    pde = PDE(Laplacian(h=[h, h], acc=4), np.sin(np.pi * X) * Y, bc)
+
+    u = pde.solve(solver="multigrid", rtol=1e-10)
+    u = pde.solve(solver="gmres", preconditioner="multigrid", rtol=1e-10)
+
+Both calls do the same here; ``maxiter`` then counts GMRES iterations
+(300 by default). This works for implicit time steps as well. From
+accuracy order 6 on, the one-sided stencils make the system too different
+from that of order 2, and GMRES no longer converges in reasonable time.
+Operators with ``boundary="centered"``, whose stencils next to a boundary
+are centered ones of lower order (see :doc:`grids`), can be smoothed
+at any accuracy order and need no detour. Neither can Newton's method,
+whose Jacobian has no operator to lower the order of: there, use operators
+of order 2 or with centered boundaries.
 
 **Custom solvers:** any function with the signature ``f(A, b, **kw) -> x`` or
 ``f(A, b, **kw) -> (x, info)`` can be used:

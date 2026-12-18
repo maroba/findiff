@@ -273,9 +273,11 @@ class _ImplicitStepper:
         self.source = source
         self.solver = solver
         self.solver_options = dict(solver_options)
+        self._operator = operator
         self._L_mat = sparse.csr_matrix(
             operator._square_matrix(shape, "A time-dependent PDE")
         )
+        self._L_low = None  # the matrix of order 2, for multigrid
         self._bc_rows = _bc_rows(bcs)
         self._bc_values = _BCValues(bcs, self._bc_rows)
         self._cached_dt = None
@@ -327,6 +329,26 @@ class _ImplicitStepper:
         else:
             self._B = eye
 
+    def _approximation(self, A):
+        """The matrix of the time step with the operator of accuracy order 2,
+        for multigrid if the operator has a higher order; None if there is
+        none."""
+        N = self._L_mat.shape[0]
+        if self._L_low is None:
+            from findiff.pde import _second_order_operator
+
+            low = _second_order_operator(self._operator)
+            if low is None:
+                return None
+            self._L_low = sparse.csr_matrix(
+                low._square_matrix(self.shape, "A time-dependent PDE")
+            )
+        step = sparse.eye(N, format="csr") - self.theta * self._cached_dt * self._L_low
+        matrix = _inject_bc_rows(step, self.bcs.lhs, self._bc_rows)
+        if (matrix != A).nnz == 0:
+            return None
+        return matrix
+
     def _solve_linear_system(self, A, b):
         if self.solver is None or self.solver == "direct":
             if self._lu is None:
@@ -350,7 +372,7 @@ class _ImplicitStepper:
                 from findiff.multigrid import _multigrid_solver
 
                 self._preconditioner = _multigrid_solver(
-                    self.shape, self._bc_rows, opts
+                    self.shape, self._bc_rows, opts, self._approximation
                 )
             return self._preconditioner(A, b)
 
@@ -359,7 +381,11 @@ class _ImplicitStepper:
         if isinstance(preconditioner, str):
             if self._preconditioner is None:
                 self._preconditioner = _make_preconditioner(
-                    A, preconditioner, shape=self.shape, rows=self._bc_rows
+                    A,
+                    preconditioner,
+                    shape=self.shape,
+                    rows=self._bc_rows,
+                    approximation=self._approximation,
                 )
             opts["M"] = self._preconditioner
             if isinstance(self.solver, str):

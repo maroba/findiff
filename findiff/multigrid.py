@@ -50,6 +50,16 @@ def _kron_all(matrices):
 # The largest growth of the error per sweep of the smoother on a coarse grid.
 _GROWTH = 1.1
 
+# The restart length of GMRES, where the cycles precondition a system that
+# they are not built from.
+_RESTART = 30
+
+
+class _UnsmoothableRows(ValueError):
+    """Raised for matrices with diagonal entries of both signs, which the
+    smoothers do not smooth."""
+
+
 _ZERO_DIAGONAL = (
     "The matrix has zeros on its diagonal, so the smoother of multigrid "
     "cannot be used. Multigrid needs a matrix like that of a Laplacian, with "
@@ -262,9 +272,18 @@ class Multigrid:
     equation; there it still makes a useful preconditioner for GMRES. Where
     weighted Jacobi would amplify the error on a coarser grid, as for
     convection or waves that the grid does not resolve, the coarsening
-    stops, and the system on the last grid is solved directly. Operators of
-    accuracy orders above 2 are refused, because their one-sided stencils
-    next to a boundary cannot be smoothed.
+    stops, and the system on the last grid is solved directly.
+
+    The one-sided stencils of accuracy orders above 2 next to a boundary
+    have diagonal entries of the wrong sign, which the smoothers do not
+    smooth. For such a matrix, pass the matrix of the same problem with
+    accuracy order 2 as `approximation`: the grids and cycles are built from
+    it, and :meth:`solve` solves the system of `A` with GMRES, preconditioned
+    by one cycle. The number of iterations does not depend on the grid
+    either. :meth:`PDE.solve <findiff.PDE.solve>` and the implicit methods
+    of :class:`~findiff.TimeDependentPDE` do this by themselves. Operators
+    with the centered boundary stencils of ``Diff(..., boundary="centered")``
+    need no approximation, at any accuracy order.
 
     Use it as a solver, :meth:`solve`, or as a preconditioner of a Krylov
     method, :meth:`aslinearoperator`. :meth:`PDE.solve <findiff.PDE.solve>`
@@ -295,6 +314,11 @@ class Multigrid:
         grid points. If None, no rows are eliminated, and the rows whose
         diagonal entry differs by more than a factor of ten from the median
         are scaled.
+    approximation : sparse matrix or None
+        A matrix of the same problem that multigrid can smooth, typically
+        with operators of accuracy order 2, for a matrix `A` of a higher
+        order. The grids and cycles are built from it, with the same `rows`;
+        :meth:`solve` then uses GMRES on `A`.
 
     Examples
     --------
@@ -319,6 +343,7 @@ class Multigrid:
         cycle: str = "V",
         coarsest: int = 100,
         rows: ArrayLike | None = None,
+        approximation: Any = None,
     ) -> None:
         shape = tuple(int(n) for n in shape)
         A = sparse.csr_matrix(A)
@@ -328,6 +353,17 @@ class Multigrid:
                 "The matrix has shape %r, but a grid of shape %r needs one of "
                 "shape %r." % (A.shape, shape, (size, size))
             )
+        # the matrix of the system to solve, if the cycles are built from
+        # another one
+        self._matrix = None
+        if approximation is not None:
+            self._matrix = A
+            A = sparse.csr_matrix(approximation)
+            if A.shape != (size, size):
+                raise ValueError(
+                    "The approximation has shape %r, but it must have the "
+                    "shape of the matrix, %r." % (A.shape, (size, size))
+                )
         if smoother not in ("jacobi", "gauss-seidel"):
             raise ValueError(
                 "Unknown smoother %r; use 'jacobi' or 'gauss-seidel'." % (smoother,)
@@ -371,13 +407,15 @@ class Multigrid:
             if self._elimination is not None:
                 first = self._elimination.inner[first]
             point = tuple(int(i) for i in np.unravel_index(first, self.shape))
-            raise ValueError(
+            raise _UnsmoothableRows(
                 "The row of the grid point %r (and %d more) has a diagonal "
                 "entry of the opposite sign of the others, as the one-sided "
                 "stencils of accuracy orders above 2 next to a boundary have. "
                 "Jacobi and Gauss-Seidel do not smooth such rows, so multigrid "
-                "does not converge. Use operators of accuracy order 2, or "
-                "another solver." % (point, len(opposite) - 1)
+                "does not converge. Pass the matrix of the problem with "
+                "operators of accuracy order 2 as `approximation`, use "
+                "boundary='centered' in the operators, or another solver."
+                % (point, len(opposite) - 1)
             )
         self.levels = [_Level(A, shape, omega)]
         growth = self.levels[0].jacobi_growth()
@@ -484,17 +522,31 @@ class Multigrid:
         b: ArrayLike,
         x0: ArrayLike | None = None,
         rtol: float = 1e-8,
-        maxiter: int = 100,
+        maxiter: int | None = None,
     ) -> np.ndarray:
         """Solves :math:`A x = b` with multigrid cycles until the norm of
         the residual has fallen below `rtol` times that of `b` (of the
         system on the finest grid). `b` and `x0` are
         flat or have the shape of the grid; the result has the shape of
         `b`. The norms of the residuals are kept in
-        ``residual_norms``."""
+        ``residual_norms``.
+
+        With an `approximation`, it solves :math:`A x = b` with GMRES,
+        preconditioned by one cycle, until the norm of the residual of the
+        full system has fallen below `rtol` times that of `b`;
+        ``residual_norms`` holds the norms before and after. `maxiter` is
+        the largest number of cycles, 100 by default, or of GMRES
+        iterations, 300 by default."""
         b = np.asarray(b)
         out_shape = b.shape
         x0 = None if x0 is None else np.asarray(x0).reshape(-1)
+        if self._matrix is not None:
+            iterations = 300 if maxiter is None else maxiter
+            return self._solve_krylov(b.reshape(-1), x0, rtol, iterations).reshape(
+                out_shape
+            )
+        if maxiter is None:
+            maxiter = 100
         b, rhs, x = self._system(b.reshape(-1), x0)
         A = self.levels[0].A
         residual = np.linalg.norm(rhs - A @ x)
@@ -523,6 +575,55 @@ class Multigrid:
             )
         return self._full(x, b).reshape(out_shape)
 
+    def _solve_krylov(self, b, x0, rtol, maxiter):
+        """GMRES for the system of the matrix that the cycles approximate."""
+        from scipy.sparse.linalg import gmres
+
+        from findiff.pde import _translate_tolerance
+
+        A = self._matrix
+        dtype = np.result_type(A.dtype, b.dtype, float)
+        b = b.astype(dtype)
+        x = np.zeros_like(b) if x0 is None else x0.astype(dtype)
+        residual = np.linalg.norm(b - A @ x)
+        self.residual_norms = [float(residual)]
+        target = rtol * (np.linalg.norm(b) or residual)
+        count = [0]
+
+        def callback(_):
+            count[0] += 1
+
+        if residual > target and maxiter > 0:
+            # one call, so that GMRES adapts the tolerance of its restarts
+            # to the true residual
+            restart = min(_RESTART, maxiter)
+            options = _translate_tolerance(
+                gmres,
+                {
+                    "rtol": 0.0,
+                    "atol": target,
+                    "restart": restart,
+                    "maxiter": -(-maxiter // restart),
+                    "M": self.aslinearoperator(),
+                    "x0": x,
+                    "callback": callback,
+                    "callback_type": "pr_norm",
+                },
+            )
+            x, _ = gmres(A, b, **options)
+            residual = np.linalg.norm(b - A @ x)
+            self.residual_norms.append(float(residual))
+        if not residual <= target:
+            raise RuntimeError(
+                "GMRES preconditioned by multigrid did not converge in %d "
+                "iterations: the residual fell from %.3g to %.3g. The one-sided "
+                "stencils of accuracy orders 6 and above next to a boundary "
+                "make the system too different from that of order 2; use "
+                "boundary='centered' in the operators, or the direct solver."
+                % (count[0], self.residual_norms[0], residual)
+            )
+        return x
+
     def aslinearoperator(self) -> LinearOperator:
         """One cycle as a preconditioner :math:`M \\approx A^{-1}`, for the
         argument ``M`` of the Krylov solvers of SciPy."""
@@ -535,19 +636,33 @@ class Multigrid:
         return LinearOperator((size, size), matvec=apply, dtype=dtype)
 
     def __repr__(self) -> str:
-        return "Multigrid(%d grids from %r to %r, %s, %s-cycle)" % (
+        return "Multigrid(%d grids from %r to %r, %s, %s-cycle%s)" % (
             len(self.levels),
             self.levels[0].shape,
             self.levels[-1].shape,
             self.smoother,
             self.cycle_type,
+            "" if self._matrix is None else ", GMRES",
         )
 
 
-def _multigrid_solver(shape, rows, options):
+def _build(A, shape, rows, options, approximation):
+    """Multigrid for the matrix A; with the matrix `approximation(A)` if A
+    has rows that cannot be smoothed and `approximation` is given."""
+    try:
+        return Multigrid(A, shape, rows=rows, **options)
+    except _UnsmoothableRows:
+        low = None if approximation is None else approximation(A)
+        if low is None:
+            raise
+        return Multigrid(A, shape, rows=rows, approximation=low, **options)
+
+
+def _multigrid_solver(shape, rows, options, approximation=None):
     """A function (A, b) -> x that solves with multigrid cycles, for the
     implicit time steps and the Newton steps. A matrix that is used again
-    keeps its grids."""
+    keeps its grids. `approximation(A)` gives a matrix of order 2 for a
+    matrix A of a higher order, or None."""
     options = dict(options)
     options.pop("x0", None)
     if "tol" in options:
@@ -555,13 +670,13 @@ def _multigrid_solver(shape, rows, options):
             raise ValueError("Pass only one of `rtol` and `tol`.")
         options["rtol"] = options.pop("tol")
     rtol = options.pop("rtol", 1e-8)
-    maxiter = options.pop("maxiter", 100)
+    maxiter = options.pop("maxiter", None)
     cache = {}
 
     def solve(A, b):
         if cache.get("A") is not A:
             cache["A"] = A
-            cache["multigrid"] = Multigrid(A, shape, rows=rows, **options)
+            cache["multigrid"] = _build(A, shape, rows, options, approximation)
         return cache["multigrid"].solve(b, rtol=rtol, maxiter=maxiter)
 
     return solve
