@@ -19,6 +19,7 @@ from findiff import (
     TVD,
     WENO,
     Biharmonic,
+    BlockOperator,
     BoundaryConditions,
     Convection,
     CurvilinearGrid,
@@ -226,7 +227,7 @@ coefficients(0, offsets=0.5)  # type: ignore[arg-type]
 FractionalDiff(0, 0.5, h=dx, shifted="yes")  # type: ignore[arg-type]
 Diff("x", dx)  # type: ignore[arg-type]
 Diff(0, dx, acc="high")  # type: ignore[arg-type]
-PDE(d_dx, np.zeros(21))  # type: ignore[call-arg]
+PDE(d_dx, np.zeros(21))  # type: ignore[call-overload]
 bc.set_boundary()  # type: ignore[call-arg]
 
 # analysis of schemes
@@ -261,3 +262,17 @@ VectorLaplacian(h=[dx, dx]).matrix(X2.shape, components=3)
 assert_type(DirectionalDerivative([1.0, X2], h=[dx, dx])(X2), np.ndarray)
 assert_type(Biharmonic(h=[dx, dx], acc=4)(X2**2 * Y2**2), np.ndarray)
 Biharmonic(coords=[x]).matrix(x.shape)
+
+# systems of equations
+system = BlockOperator([[d_dx**2, -1], [1, d_dx**2]])
+assert_type(system((f, f)), tuple[np.ndarray, ...])
+system.matrix([x.shape, x.shape])
+bc_u = BoundaryConditions(x.shape)
+bc_u[0] = 0
+bc_u[-1] = 0
+assert_type(PDE(system, (f, f), (bc_u, bc_u)).solve(), tuple[np.ndarray, ...])
+assert_type(PDE(d_dx**2, f, bc_u).solve(), np.ndarray)
+assert_type(
+    (system - 2 * system).eigs([x.shape, x.shape], k=2, bcs=[bc_u, bc_u])[0], np.ndarray
+)
+PDE(system, (f, f), bc_u)  # type: ignore[call-overload]

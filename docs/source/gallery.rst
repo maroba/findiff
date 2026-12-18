@@ -283,6 +283,7 @@ Differential Equations
     gallery/tunneling
     gallery/ground_temperature
     gallery/layered_wall
+    gallery/timoshenko_beam
     gallery/hydrogen
     gallery/capacitor
     gallery/plucked_string
@@ -417,6 +418,13 @@ Differential Equations
 
         :doc:`Heat flow through a layered wall <gallery/layered_wall>`:
         a jumping coefficient in conservative form.
+
+    .. figure:: images/gallery/timoshenko_beam_preview.png
+        :target: gallery/timoshenko_beam.html
+        :alt: The deflection of a thick beam, with and without shear
+
+        :doc:`A thick beam <gallery/timoshenko_beam>`:
+        a system of two equations for two fields.
 
     .. figure:: images/gallery/hydrogen_preview.png
         :target: gallery/hydrogen.html

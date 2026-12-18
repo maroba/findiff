@@ -199,6 +199,12 @@ References
 - B. V. Numerov, "A Method of Extrapolation of Perturbations", *Monthly
   Notices of the Royal Astronomical Society* **84**, 592–601 (1924).
 
+**Systems of equations**
+
+- S. P. Timoshenko, "On the Correction for Shear of the Differential
+  Equation for Transverse Vibrations of Prismatic Bars", *Philosophical
+  Magazine* **41**, 744–746 (1921).
+
 **Explicit filters and artificial dissipation**
 
 - R. Shapiro, "Smoothing, Filtering, and Boundary Effects", *Reviews of
