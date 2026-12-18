@@ -358,6 +358,58 @@ wavelengths wide with a moderate damping (``reflection`` around
 :doc:`../gallery/absorbing_layers` shows both kinds of layers.
 
 
+Systems and Algebraic Equations
+-------------------------------
+
+For several fields :math:`u_1, \ldots, u_m`, the method of lines stacks
+their grid values into one vector, field after field, and the block matrix
+of the system (see :doc:`boundary-value-problems`) becomes the matrix
+:math:`A` of the ODE system :math:`\dot{\mathbf{u}} = A \mathbf{u} +
+\mathbf{s}`. Every method for one field works unchanged, and boundary
+conditions replace the rows of their field as before. Stability is a
+property of the whole matrix: the explicit time step depends on the
+eigenvalues of :math:`A`, not of its blocks. The wave equation
+:math:`u_{tt} = c^2 u_{xx}` as the system :math:`u_t = v`,
+:math:`v_t = c^2 u_{xx}` has the block matrix with the eigenvalues
+:math:`\pm i c k_h` and gives the same solution as the solver for problems
+of second order in time, which integrates this system internally.
+
+On a staggered grid, the blocks are rectangular. Maxwell's equations in one
+dimension, :math:`E_t = H_x`, :math:`H_t = E_x`, with :math:`E` on the
+nodes and :math:`H` on the midpoints, give a matrix whose off-diagonal
+blocks are the differences :math:`D` and :math:`-D^T` (up to the boundary
+rows), so it is skew-symmetric with purely imaginary eigenvalues, and the
+discrete energy is conserved by the exact time integration. This is the
+scheme of Yee (1966) in one dimension, and the staggering avoids the
+spurious modes of central differences on a collocated grid.
+
+**Algebraic equations.** Some equations have no time derivative, such as a
+constraint or a field that follows from the others:
+
+.. math::
+
+    M \dot{\mathbf{u}} = A \mathbf{u} + \mathbf{s},
+
+with a diagonal *mass matrix* :math:`M` that is 1 for the differential and
+0 for the algebraic equations. This is a differential-algebraic system
+(DAE). Explicit methods cannot solve it, because they need
+:math:`\dot{\mathbf{u}}` from :math:`M^{-1}`. The backward Euler method
+
+.. math::
+
+    (M - \Delta t\, A)\, \mathbf{u}^{n+1} = M \mathbf{u}^n
+    + \Delta t\, \mathbf{s}^{n+1}
+
+needs no inverse of :math:`M`: its algebraic rows read
+:math:`0 = (A \mathbf{u}^{n+1} + \mathbf{s}^{n+1})_i`, so the constraints
+hold exactly at the end of every step, and its stiff accuracy makes it
+convergent with order 1 for DAEs of index 1, those whose algebraic
+equations can be solved for the algebraic fields (Hairer and Wanner,
+1996). The Crank-Nicolson method only enforces the average of the
+constraints at two time levels, which lets errors oscillate, so
+*findiff* accepts algebraic equations only with ``'backward-euler'``.
+
+
 What findiff Checks
 -------------------
 

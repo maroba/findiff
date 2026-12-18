@@ -209,6 +209,16 @@ References
   Fluids* **8**, 2182–2189 (1965).
 - P. N. Shankar and M. D. Deshpande, "Fluid Mechanics in the Driven
   Cavity", *Annual Review of Fluid Mechanics* **32**, 93–136 (2000).
+- K. S. Yee, "Numerical Solution of Initial Boundary Value Problems
+  Involving Maxwell's Equations in Isotropic Media", *IEEE Transactions on
+  Antennas and Propagation* **14**, 302–307 (1966).
+- J. E. Pearson, "Complex Patterns in a Simple System", *Science* **261**,
+  189–192 (1993).
+- A. M. Turing, "The Chemical Basis of Morphogenesis", *Philosophical
+  Transactions of the Royal Society of London B* **237**, 37–72 (1952).
+- E. Hairer and G. Wanner, *Solving Ordinary Differential Equations II:
+  Stiff and Differential-Algebraic Problems*, 2nd edition, Springer (1996).
+  Differential-algebraic systems and the backward Euler method.
 
 **Explicit filters and artificial dissipation**
 

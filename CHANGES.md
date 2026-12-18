@@ -225,8 +225,14 @@
   (or `pin=(index, value)` for a single equation) fixes a field that is only determined up to a
   constant, such as the pressure or the solution of a pure Neumann problem. Gallery example
   "Slow viscous flow" (lid-driven cavity).
-- `PDE` is generic in its result for type checkers: `np.ndarray` for an operator, a tuple of
-  arrays for a block operator. A wrong call is now reported as `call-overload`.
+- Time-dependent systems: `TimeDependentPDE(block_operator, (u0, v0), (bc_u, bc_v), t)`, or
+  with a function `L(fields)` / `L(fields, t)` that returns one array per equation, works with
+  all methods but ADI, returns one array per field (or a `MOLSolution` whose `u` is a tuple), and
+  takes sources, initial velocities and damping per field. `mass=(1, 0)` marks algebraic
+  equations, which `backward-euler` solves. A `BlockOperator` now also applies to fields of
+  different shapes. Gallery example "Patterns from chemistry" (Gray-Scott, animated).
+- `PDE`, `TimeDependentPDE` and `MOLSolution` are generic in their results for type checkers:
+  `np.ndarray` for an operator, a tuple of arrays for a block operator. A wrong call is now reported as `call-overload`.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

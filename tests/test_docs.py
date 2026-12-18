@@ -208,6 +208,7 @@ FIGURES = [
 ANIMATIONS = [
     "dispersion",
     "double_slit",
+    "gray_scott",
     "plucked_string",
     "tunneling",
     "yee_cavity",
@@ -1380,3 +1381,16 @@ def test_gallery_stokes():
     orders = np.log2(errors[:-1, :3] / errors[1:, :3])
     assert np.all(orders > 1.8)
     assert np.all(errors[:, 3] < 1e-9)
+
+
+def test_gallery_gray_scott():
+    import numpy as np
+
+    example = _gallery_example("gray_scott")
+    t, spots, stripes = example.simulate(frames=2, n=32, duration=1000)
+    assert spots.shape == (3, 32, 32) and stripes.shape == (3, 32, 32)
+    np.testing.assert_allclose(t, [0, 500, 1000])
+    # the seeds grow, and the concentrations stay between 0 and 1
+    for frames in (spots, stripes):
+        assert np.all(frames[-1] > -0.1) and np.all(frames[-1] < 1)
+        assert (frames[-1] > 0.1).sum() > (frames[0] > 0.1).sum()

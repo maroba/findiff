@@ -80,6 +80,7 @@ ANIMATIONS = {
     "dispersion": 32,
     "plucked_string": 32,
     "yee_cavity": 32,
+    "gray_scott": 48,
 }
 
 PREVIEW_SIZE = (480, 320)

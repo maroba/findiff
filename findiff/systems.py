@@ -198,7 +198,7 @@ class BlockOperator:
     def __call__(self, fields: Sequence[ArrayLike]) -> tuple[np.ndarray, ...]:
         """Applies the operator to a tuple of fields; returns one array per
         equation."""
-        if np.ndim(fields) == 0:
+        if not isinstance(fields, (list, tuple)) and np.ndim(fields) == 0:
             raise TypeError("Apply a block operator to a tuple of arrays.")
         fields = [np.asarray(f) for f in fields]
         self._check_fields(len(fields))
@@ -450,3 +450,245 @@ def _system_parts(lhs, rhs, bcs):
     rows = np.concatenate(all_rows) if all_rows else np.zeros(0, dtype=int)
     bc_lhs = sparse.block_diag(blocks, format="csr")
     return _with_boundary_rows(L, bc_lhs, rows), f_flat, shapes, offsets, rows
+
+
+class _Stacked(Expression):
+    """A block operator as an operator on the fields flattened and
+    concatenated in their order, the state of a time-dependent system."""
+
+    def __init__(self, block, shapes):
+        super().__init__()
+        self.block = block
+        self.shapes = shapes
+        self.offsets = np.cumsum([0] + [int(np.prod(s)) for s in shapes])
+        self.children = [
+            entry
+            for row in block.blocks
+            for entry in row
+            if isinstance(entry, Expression)
+        ]
+
+    def __call__(self, u, *args, **kwargs):
+        return _join(self.block(_split(u, self.shapes, self.offsets)), self.shapes)
+
+    def matrix(self, shape):
+        return self.block.matrix(self.shapes)
+
+    def __repr__(self):
+        return "stacked %r" % (self.block,)
+
+    __str__ = __repr__
+
+
+def _split(u, shapes, offsets):
+    """The fields of a flat state vector."""
+    u = np.asarray(u).reshape(-1)
+    return tuple(
+        u[start:stop].reshape(shape)
+        for shape, start, stop in zip(shapes, offsets[:-1], offsets[1:])
+    )
+
+
+def _join(fields, shapes, name="The function"):
+    """The flat state vector of a tuple of fields; numbers and arrays that
+    broadcast to the shape of their field are allowed."""
+    if not isinstance(fields, (list, tuple)) or len(fields) != len(shapes):
+        raise ValueError(
+            "%s must return a tuple with one array per field (%d), got %r."
+            % (name, len(shapes), type(fields).__name__)
+        )
+    parts = []
+    for i, (f, shape) in enumerate(zip(fields, shapes)):
+        f = np.asarray(f)
+        if f.dtype.kind not in "biufc":
+            raise TypeError("%s returned a non-numeric array for field %d." % (name, i))
+        try:
+            parts.append(np.broadcast_to(f, shape).reshape(-1))
+        except ValueError:
+            raise ValueError(
+                "%s returned an array of shape %r for field %d, which has the "
+                "shape %r." % (name, f.shape, i, shape)
+            ) from None
+    dtype = np.result_type(float, *[p.dtype for p in parts])
+    return np.concatenate([p.astype(dtype) for p in parts])
+
+
+class _StackedProblem:
+    """The arguments of a time-dependent system, translated to a problem in
+    one flat state vector: the fields flattened and concatenated."""
+
+    def __init__(
+        self, lhs, u0, bcs, source, v0, jacobian, sparsity, explicit, damping, mass
+    ):
+        from findiff.nonlinear import _takes_time
+
+        if not isinstance(u0, (list, tuple)):
+            raise ValueError(
+                "A time-dependent system needs `u0` as a tuple with one array "
+                "per field."
+            )
+        fields = [np.asarray(f) for f in u0]
+        for i, f in enumerate(fields):
+            if f.dtype.kind not in "biufc":
+                raise TypeError(
+                    "u0 must contain numeric arrays, got dtype %s for field %d."
+                    % (f.dtype, i)
+                )
+        count = len(fields)
+        shapes = [tuple(f.shape) for f in fields]
+        if isinstance(lhs, BlockOperator):
+            if lhs.shape[1] != count:
+                raise ValueError(
+                    "The block operator acts on %d fields, but u0 has %d."
+                    % (lhs.shape[1], count)
+                )
+            lhs._square(shapes, "A time-dependent system")
+        if bcs is None:
+            bcs = [None] * count
+        bcs = _per_field(bcs, count, "bcs")
+        for i, (bc, shape) in enumerate(zip(bcs, shapes)):
+            if bc is not None and tuple(bc.shape) != shape:
+                raise ValueError(
+                    "The boundary conditions of field %d have the shape %r, but "
+                    "its initial values %r." % (i, tuple(bc.shape), shape)
+                )
+        self.count = count
+        self.shapes = shapes
+        self.offsets = np.cumsum([0] + [int(np.prod(s)) for s in shapes])
+        self.size = int(self.offsets[-1])
+        self.block = lhs if isinstance(lhs, BlockOperator) else None
+
+        self.lhs = self._operator(lhs, "lhs")
+        self.explicit = (
+            None if explicit is None else self._operator(explicit, "explicit")
+        )
+        self.u0 = _join(fields, shapes, "u0")
+        self.v0 = None
+        if v0 is not None:
+            v0 = _per_field(v0, count, "v0")
+            for i, (v, shape) in enumerate(zip(v0, shapes)):
+                if np.shape(v) != shape:
+                    raise ValueError(
+                        "v0 of field %d has the shape %r, but u0 %r."
+                        % (i, np.shape(v), shape)
+                    )
+            self.v0 = _join(v0, shapes, "v0")
+        self.bcs = self._boundary_conditions(bcs)
+        self.source = self._source(source)
+        self.damping = None
+        if damping is not None:
+            if not isinstance(damping, (list, tuple)):
+                damping = [damping] * count
+            self.damping = _join(
+                _per_field(damping, count, "damping"), shapes, "damping"
+            )
+        self.mass = None
+        if mass is not None:
+            mass = _per_field(mass, count, "mass")
+            if any(m not in (0, 1) for m in mass):
+                raise ValueError(
+                    "`mass` has one entry per field: 1 for an equation with a "
+                    "time derivative, 0 for an algebraic one; got %r." % (mass,)
+                )
+            if 0 in mass:
+                self.mass = np.concatenate(
+                    [np.full(int(np.prod(s)), float(m)) for m, s in zip(mass, shapes)]
+                )
+        self.sparsity = (
+            sparsity.matrix(shapes) if isinstance(sparsity, BlockOperator) else sparsity
+        )
+        self.jacobian = None
+        if jacobian is not None:
+            takes_time = _takes_time(jacobian)
+
+            def flat_jacobian(u, t=None):
+                fields = self.split(u)
+                J = jacobian(fields, t) if takes_time else jacobian(fields)
+                return J.matrix(shapes) if isinstance(J, BlockOperator) else J
+
+            self.jacobian = flat_jacobian
+        self._takes_time = _takes_time
+
+    def split(self, u):
+        return _split(u, self.shapes, self.offsets)
+
+    def split_series(self, u):
+        """The fields of stored states, each with the time as first axis."""
+        u = np.asarray(u)
+        n = u.shape[0]
+        return tuple(
+            u[:, start:stop].reshape((n,) + shape)
+            for shape, start, stop in zip(
+                self.shapes, self.offsets[:-1], self.offsets[1:]
+            )
+        )
+
+    def _operator(self, op, name):
+        from findiff.nonlinear import _takes_time
+
+        if isinstance(op, BlockOperator):
+            return _Stacked(op, self.shapes)
+        if isinstance(op, Expression) or not callable(op):
+            raise TypeError(
+                "For a system, `%s` must be a BlockOperator or a function of the "
+                "tuple of fields, got %r." % (name, type(op).__name__)
+            )
+        shapes, offsets = self.shapes, self.offsets
+        label = "`%s`" % name
+        if _takes_time(op):
+
+            def flat(u, t):
+                return _join(op(_split(u, shapes, offsets), t), shapes, label)
+
+        else:
+
+            def flat(u):
+                return _join(op(_split(u, shapes, offsets)), shapes, label)
+
+        return flat
+
+    def _source(self, source):
+        if source is None:
+            return None
+        shapes = self.shapes
+        if callable(source):
+            return lambda t: _join(source(t), shapes, "The source")
+        return _join(_per_field(source, self.count, "source"), shapes, "The source")
+
+    def _boundary_conditions(self, bcs):
+        """One BoundaryConditions object for the flat state vector."""
+        from findiff.pde import BoundaryConditions
+
+        flat = BoundaryConditions((self.size,))
+        lhs_blocks, rhs_blocks, has = [], [], []
+        for bc, shape, start in zip(bcs, self.shapes, self.offsets):
+            n = int(np.prod(shape))
+            if bc is None:
+                lhs_blocks.append(sparse.csr_matrix((n, n)))
+                rhs_blocks.append(sparse.csr_matrix((n, 1)))
+                has.append(np.zeros(n, dtype=bool))
+                continue
+            lhs_blocks.append(sparse.csr_matrix(bc.lhs))
+            rhs_blocks.append(sparse.csr_matrix(bc.rhs))
+            has.append(np.asarray(bc._has_condition))
+            for rows, func in bc._time_dependent:
+                flat._time_dependent.append(
+                    (np.asarray(rows) + start, _field_values(func, rows, shape))
+                )
+        flat.lhs = sparse.block_diag(lhs_blocks, format="lil")
+        flat.rhs = sparse.vstack(rhs_blocks, format="lil")
+        flat._has_condition = np.concatenate(has)
+        return flat
+
+
+def _field_values(func, rows, shape):
+    """A boundary value g(t) of one field as the values of its rows."""
+    rows = np.asarray(rows)
+
+    def values(t):
+        g = np.asarray(func(t))
+        if g.size != 1 and g.size != len(rows) and g.shape == tuple(shape):
+            return g.reshape(-1)[rows]
+        return g
+
+    return values
