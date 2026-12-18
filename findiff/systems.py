@@ -449,4 +449,4 @@ def _system_parts(lhs, rhs, bcs):
         all_rows.append(start + rows)
     rows = np.concatenate(all_rows) if all_rows else np.zeros(0, dtype=int)
     bc_lhs = sparse.block_diag(blocks, format="csr")
-    return _with_boundary_rows(L, bc_lhs, rows), f_flat, shapes, offsets
+    return _with_boundary_rows(L, bc_lhs, rows), f_flat, shapes, offsets, rows

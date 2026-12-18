@@ -129,6 +129,110 @@ where each Laplacian needs one boundary condition:
     np.abs(w - exact).max()  # 1.6e-03
 
 
+Fields on Staggered Grids
+-------------------------
+
+The fields of a system may live on different points. Each block then maps
+the points of its field to those of its equation, and all blocks of a row
+must give the same points. On a staggered grid, this is what the
+derivatives with ``to="midpoints"`` and ``to="nodes"`` do (see
+:doc:`staggered-grids`). The incompressible Stokes equations
+
+.. math::
+
+    -\nabla^2 u + \partial_x p = f_x, \qquad
+    -\nabla^2 v + \partial_y p = f_y, \qquad
+    \partial_x u + \partial_y v = 0
+
+are solved on the marker-and-cell (MAC) grid: the pressure lives at the
+centers of the cells, :math:`u` at the midpoints of their vertical faces and
+:math:`v` at those of their horizontal faces. A derivative to the nodes gives
+one value more than it receives, so each field gets one layer of ghost points
+around the unit square:
+
+.. code:: python
+
+    from findiff import Identity
+
+    n = 16
+    h = 1 / n
+    nodes = np.arange(-1, n + 2) * h  # the walls are nodes 1 and n + 1
+    centers = (np.arange(-1, n + 1) + 0.5) * h
+    U = np.meshgrid(nodes, centers, indexing="ij")  # (n + 3, n + 2) points
+    V = np.meshgrid(centers, nodes, indexing="ij")  # (n + 2, n + 3)
+    P = np.meshgrid(centers, centers, indexing="ij")  # (n + 2, n + 2)
+
+    lap = Diff(0, h) ** 2 + Diff(1, h) ** 2
+    stokes = BlockOperator(
+        [
+            [-lap, None, Diff(0, h, to="nodes")],
+            [None, -lap, Diff(1, h, to="nodes")],
+            [Diff(0, h, to="midpoints"), Diff(1, h, to="midpoints"), None],
+        ]
+    )
+
+The ghost points get boundary conditions. :math:`u` vanishes on the walls
+:math:`x = 0, 1`, which are points of its grid, and the walls
+:math:`y = 0, 1` lie halfway between a ghost point and its neighbor, where
+:math:`u + \tfrac{h}{2} \partial_y u` gives the value at the wall. In this
+cavity, the top wall moves at unit speed:
+
+.. code:: python
+
+    bc_u = BoundaryConditions(U[0].shape)
+    bc_u[:, 0] = Identity() + h / 2 * Diff(1, h), 0
+    bc_u[:, -1] = Identity() - h / 2 * Diff(1, h), 1  # the moving lid
+    bc_u[[0, 1, -2, -1], :] = 0
+    bc_v = BoundaryConditions(V[0].shape)
+    bc_v[0, :] = Identity() + h / 2 * Diff(0, h), 0
+    bc_v[-1, :] = Identity() - h / 2 * Diff(0, h), 0
+    bc_v[:, [0, 1, -2, -1]] = 0
+    bc_p = BoundaryConditions(P[0].shape)
+    bc_p[[0, -1], :] = 0
+    bc_p[:, [0, -1]] = 0
+
+    cavity = PDE(stokes, (0, 0, 0), (bc_u, bc_v, bc_p))
+    u, v, p = cavity.solve(pin=(2, (1, 1), 0.0))
+
+    divergence = Diff(0, h, to="midpoints")(u) + Diff(1, h, to="midpoints")(v)
+    np.abs(divergence[1:-1, 1:-1]).max()  # 3.6e-14: free of divergence
+
+The right-hand sides are numbers here; a field's shape comes from its
+boundary conditions. The discrete divergence of the velocity vanishes in
+every cell, and the velocity converges with order 2, see
+:doc:`../gallery/stokes`.
+
+
+Fixing a Constant
+-----------------
+
+Only the gradient of the pressure enters the Stokes equations, so the
+pressure is determined up to a constant, and the linear system is singular:
+``solve()`` warns about it. The same holds for the Poisson equation with
+Neumann conditions on the whole boundary. ``pin`` fixes the value at one
+point: ``(field, index, value)`` for a system, as above for the pressure,
+which is field 2, in its first cell inside, and ``(index, value)`` for a
+single equation:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 41)
+    h = x[1] - x[0]
+    bc = BoundaryConditions(x.shape)
+    bc[0] = Diff(0, h), 0
+    bc[-1] = Diff(0, h), 0
+
+    f = -np.pi**2 * np.cos(np.pi * x)
+    u = PDE(Diff(0, h) ** 2, f, bc).solve(pin=(20, 0.0))
+    u[20], np.abs(u - np.cos(np.pi * x)).max()  # 0.0, 3.4e-04
+
+The condition replaces the equation of that point, like a Dirichlet
+condition at a point inside (``bc_p[1, 1] = 0`` does the same as the
+``pin`` above). That equation follows from all the others when the problem
+has a solution, so nothing is lost; the point must not carry a boundary
+condition already. A list of tuples pins several points.
+
+
 Eigenvalues
 -----------
 
@@ -154,6 +258,7 @@ eigenvectors per field:
 ``u[:, k]`` and ``v[:, k]`` are the two fields of the *k*-th eigenvector. A
 generalized problem takes a block operator ``M`` of the same layout.
 
-The theory is on the page :doc:`../theory/boundary-value-problems`, and the
+The theory is on the page :doc:`../theory/boundary-value-problems`. The
 gallery example :doc:`../gallery/timoshenko_beam` solves a system of two
-equations for a thick beam.
+equations for a thick beam, and :doc:`../gallery/stokes` the Stokes equations
+on a staggered grid.

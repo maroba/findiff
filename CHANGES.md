@@ -219,6 +219,12 @@
   without derivatives takes `None` as its boundary conditions), with the direct or the
   iterative solvers; `eigs` and `eigsh` work for block operators. New guide "Systems of PDEs",
   gallery example "A thick beam" (Timoshenko).
+- Systems on staggered grids: the blocks of a `BlockOperator` may map between grids of different
+  shapes, such as the derivatives with `to="midpoints"` and `to="nodes"`, so that the Stokes
+  equations can be solved on the marker-and-cell grid. `PDE.solve(pin=(field, index, value))`
+  (or `pin=(index, value)` for a single equation) fixes a field that is only determined up to a
+  constant, such as the pressure or the solution of a pure Neumann problem. Gallery example
+  "Slow viscous flow" (lid-driven cavity).
 - `PDE` is generic in its result for type checkers: `np.ndarray` for an operator, a tuple of
   arrays for a block operator. A wrong call is now reported as `call-overload`.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".

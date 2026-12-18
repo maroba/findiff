@@ -284,6 +284,7 @@ Differential Equations
     gallery/ground_temperature
     gallery/layered_wall
     gallery/timoshenko_beam
+    gallery/stokes
     gallery/hydrogen
     gallery/capacitor
     gallery/plucked_string
@@ -425,6 +426,13 @@ Differential Equations
 
         :doc:`A thick beam <gallery/timoshenko_beam>`:
         a system of two equations for two fields.
+
+    .. figure:: images/gallery/stokes_preview.png
+        :target: gallery/stokes.html
+        :alt: Streamlines and pressure of Stokes flow in a lid-driven cavity
+
+        :doc:`Slow viscous flow <gallery/stokes>`:
+        the Stokes equations on a staggered grid.
 
     .. figure:: images/gallery/hydrogen_preview.png
         :target: gallery/hydrogen.html

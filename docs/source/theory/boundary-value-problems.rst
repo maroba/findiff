@@ -102,6 +102,48 @@ Laplacians that need only one boundary condition each.
 :doc:`../gallery/timoshenko_beam` solves a system of two equations for a
 thick beam.
 
+**Fields on different grids.** The fields need not share their points. On a
+staggered grid, block :math:`A_{ij}` maps the :math:`N_j` points of field
+:math:`j` to the :math:`M_i` points of equation :math:`i`, and is a
+rectangular :math:`M_i \times N_j` matrix; all blocks of a row must give the
+same points. A derivative to the midpoints gives one value fewer than it
+receives, one to the nodes one value more. The incompressible Stokes
+equations on the marker-and-cell grid of Harlow and Welch (1965) are the
+standard example:
+
+.. math::
+
+    \begin{pmatrix} -\nu \Delta_h & 0 & G_x \\ 0 & -\nu \Delta_h & G_y \\
+    D_x & D_y & 0 \end{pmatrix}
+    \begin{pmatrix} u \\ v \\ p \end{pmatrix} =
+    \begin{pmatrix} f_x \\ f_y \\ 0 \end{pmatrix},
+
+where the gradient :math:`G` maps the cell centers of :math:`p` to the faces
+of :math:`u` and :math:`v`, and the divergence :math:`D` maps them back. With
+the differences of order 2, :math:`G_x = -D_x^T` up to the boundary rows: the
+system is a saddle-point problem, and the pressure is the Lagrange
+multiplier of the constraint :math:`D_x u + D_y v = 0`. Unlike on a grid
+where all fields share their points, :math:`D G` is the compact five-point
+Laplacian of the pressure, so a pressure that alternates from cell to cell
+is not invisible to the velocity, and the scheme is free of checkerboard
+modes. One layer of ghost points around the domain lets every block map
+between grids of matching shapes; the equations of the ghost points are
+replaced by boundary conditions.
+
+**Fixing a constant.** If only derivatives of a field appear, as for the
+pressure, or for :math:`u` in :math:`\nabla^2 u = f` with Neumann conditions
+on the whole boundary, the constant functions of that field form the null
+space of the matrix, and the system is singular. A solution exists only if
+:math:`f` is orthogonal to the null space of the transpose: for the Stokes
+equations, if the flow through the boundary is zero; then the equations are
+linearly dependent, and one of them follows from the others. Replacing such
+an equation by the condition :math:`u_k = c` at one point :math:`k`
+(``PDE.solve(pin=...)``) removes the dependent row and fixes the constant,
+without changing the solution otherwise. With differences of order 2, the
+divergences of all cells add up to the flow through the walls, so the
+divergence of the pinned cell vanishes as well. :doc:`../gallery/stokes`
+solves the lid-driven cavity this way.
+
 Solving the System
 ------------------
 

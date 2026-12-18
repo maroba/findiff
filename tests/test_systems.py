@@ -1,5 +1,7 @@
 """Systems of PDEs with block operators."""
 
+import warnings
+
 import numpy as np
 import pytest
 
@@ -297,3 +299,130 @@ def test_single_equation_checks_after_refactoring():
     tdbc[0] = lambda t: t
     with pytest.raises(ValueError, match="Time-dependent"):
         PDE(d2, 0, tdbc).solve()
+
+
+def _stokes(n, lid=None):
+    """Stokes flow on a MAC grid with one layer of ghost points around the
+    unit square, for the manufactured solution or the lid-driven cavity."""
+    pi = np.pi
+    h = 1 / n
+    nodes = np.arange(-1, n + 2) * h
+    cells = (np.arange(-1, n + 1) + 0.5) * h
+    U = np.meshgrid(nodes, cells, indexing="ij")
+    V = np.meshgrid(cells, nodes, indexing="ij")
+    P = np.meshgrid(cells, cells, indexing="ij")
+    exact = (
+        pi * np.sin(pi * U[0]) ** 2 * np.sin(2 * pi * U[1]),
+        -pi * np.sin(2 * pi * V[0]) * np.sin(pi * V[1]) ** 2,
+        np.cos(pi * P[0]) * np.cos(pi * P[1]),
+    )
+    x, y = U
+    lap_u = 2 * pi**3 * np.cos(2 * pi * x) * np.sin(2 * pi * y) - 4 * pi**3 * np.sin(
+        pi * x
+    ) ** 2 * np.sin(2 * pi * y)
+    x, y = V
+    lap_v = 4 * pi**3 * np.sin(2 * pi * x) * np.sin(pi * y) ** 2 - 2 * pi**3 * np.sin(
+        2 * pi * x
+    ) * np.cos(2 * pi * y)
+    fx = -lap_u - pi * np.sin(pi * U[0]) * np.cos(pi * U[1])
+    fy = -lap_v - pi * np.cos(pi * V[0]) * np.sin(pi * V[1])
+    if lid is not None:
+        fx, fy = 0 * fx, 0 * fy
+
+    lap = Diff(0, h) ** 2 + Diff(1, h) ** 2
+    stokes = BlockOperator(
+        [
+            [-lap, None, Diff(0, h, to="nodes")],
+            [None, -lap, Diff(1, h, to="nodes")],
+            [Diff(0, h, to="midpoints"), Diff(1, h, to="midpoints"), None],
+        ]
+    )
+    bu = BoundaryConditions(U[0].shape)
+    bu[:, 0] = Identity() + h / 2 * Diff(1, h), 0
+    bu[:, -1] = Identity() - h / 2 * Diff(1, h), 0 if lid is None else lid
+    bu[[0, 1, -2, -1], :] = 0
+    bv = BoundaryConditions(V[0].shape)
+    bv[0, :] = Identity() + h / 2 * Diff(0, h), 0
+    bv[-1, :] = Identity() - h / 2 * Diff(0, h), 0
+    bv[:, [0, 1, -2, -1]] = 0
+    bp = BoundaryConditions(P[0].shape)
+    bp[[0, -1], :] = 0
+    bp[:, [0, -1]] = 0
+    pde = PDE(stokes, (fx, fy, 0), (bu, bv, bp))
+    return pde, exact, h
+
+
+def test_stokes_on_a_mac_grid():
+    errors = []
+    for n in (16, 32):
+        pde, exact, h = _stokes(n)
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            u, v, p = pde.solve(pin=(2, (1, 1), exact[2][1, 1]))
+        inner = (slice(1, -1), slice(1, -1))
+        divergence = Diff(0, h, to="midpoints")(u) + Diff(1, h, to="midpoints")(v)
+        assert np.abs(divergence[inner]).max() < 1e-11
+        errors.append([np.abs(a - b)[inner].max() for a, b in zip((u, v, p), exact)])
+    orders = np.log2(np.array(errors[0]) / np.array(errors[1]))
+    assert np.all(orders > 1.8), orders
+
+
+def test_stokes_without_pin_is_singular():
+    pde, exact, h = _stokes(8)
+    with pytest.warns(RuntimeWarning, match="singular"):
+        pde.solve()
+
+
+def test_pin_fixes_the_constant_of_a_neumann_problem():
+    n = 41
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    d2 = Diff(0, h) ** 2
+    bc = BoundaryConditions((n,))
+    bc[0] = Diff(0, h), 0
+    bc[-1] = Diff(0, h), 0
+    f = -(np.pi**2) * np.cos(np.pi * x)
+    u = PDE(d2, f, bc).solve(pin=(20, 5.0))
+    assert u[20] == pytest.approx(5.0)
+    assert np.abs(u - (np.cos(np.pi * x) + 5.0)).max() < 1e-2
+
+    # several points of a 2D grid, and an iterative solver
+    shape = (21, 21)
+    bc2 = BoundaryConditions(shape)
+    bc2[0, :] = Diff(0, 0.05), 0
+    bc2[-1, :] = Diff(0, 0.05), 0
+    bc2[:, 0] = Diff(1, 0.05), 0
+    bc2[:, -1] = Diff(1, 0.05), 0
+    u2 = PDE(Laplacian(h=[0.05, 0.05]), 0.0, bc2).solve(pin=[((10, 10), 1.0)])
+    np.testing.assert_allclose(u2, 1.0, atol=1e-10)
+    u3 = PDE(Laplacian(h=[0.05, 0.05]), 0.0, bc2).solve(
+        "gmres", pin=((10, 10), 1.0), preconditioner="ilu", rtol=1e-10
+    )
+    np.testing.assert_allclose(u3, 1.0, atol=1e-8)
+
+
+def test_pin_input_validation():
+    pde, exact, h = _stokes(4)
+    with pytest.raises(ValueError, match=r"\(field, index, value\)"):
+        pde.solve(pin=((1, 1), 0.0))
+    with pytest.raises(ValueError, match="fields 0 to 2"):
+        pde.solve(pin=(3, (1, 1), 0.0))
+    with pytest.raises(ValueError, match="not a point of the grid"):
+        pde.solve(pin=(2, (10, 1), 0.0))
+    with pytest.raises(ValueError, match="not a point of the grid"):
+        pde.solve(pin=(2, (1,), 0.0))
+    with pytest.raises(ValueError, match="has a boundary condition"):
+        pde.solve(pin=(2, (0, 1), 0.0))
+
+    bc = BoundaryConditions((11,))
+    bc[0] = 0
+    bc[-1] = 0
+    scalar = PDE(Diff(0, 0.1) ** 2, 1.0, bc)
+    with pytest.raises(ValueError, match=r"\(index, value\)"):
+        scalar.solve(pin=(0, 5, 1.0))
+    with pytest.raises(ValueError, match=r"\(index, value\)"):
+        scalar.solve(pin=[5, 1.0])
+    with pytest.raises(ValueError, match="has a boundary condition"):
+        scalar.solve(pin=(-1, 1.0))
+    u = scalar.solve(pin=(5, 2.0j))
+    assert u[5] == 2.0j
