@@ -23,6 +23,7 @@ from scipy import sparse
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
+    from scipy.sparse.linalg import LinearOperator
 
 __all__ = ["FastPoisson"]
 
@@ -543,6 +544,25 @@ class FastPoisson:
             )
         u[interior] = self._spectral.solve(rhs)
         return u
+
+    def aslinearoperator(self) -> LinearOperator:
+        """The solver as a ``scipy.sparse.linalg.LinearOperator``, which maps
+        a right hand side to the solution, with the values of the right hand
+        side on the faces with Dirichlet conditions as the boundary values.
+
+        This is the inverse of the matrix of :class:`~findiff.PDE` for the
+        Laplacian with Dirichlet conditions, and a preconditioner for similar
+        problems, also in matrix-free solves (``PDE.solve(...,
+        matrix_free=True, preconditioner=...)``).
+        """
+        from scipy.sparse.linalg import LinearOperator
+
+        def apply(b):
+            b = np.reshape(b, self.shape)
+            return self.solve(b, boundary=b).reshape(-1)
+
+        size = int(np.prod(self.shape))
+        return LinearOperator((size, size), matvec=apply, dtype=float)
 
     def _apply_to_boundary(self, values):
         """The stencil applied to the boundary values, at the interior points."""

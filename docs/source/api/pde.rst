@@ -38,4 +38,4 @@ Fast Poisson Solver
 -------------------
 
 .. autoclass:: findiff.FastPoisson
-    :members: solve, eigenvalues
+    :members: solve, eigenvalues, aslinearoperator

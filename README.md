@@ -87,7 +87,7 @@ result = L(f, acc=4)  # fourth order accurate
   that are stable for any order, nonlinear problems with Newton's method, multistep
   (Adams-Bashforth, BDF, leapfrog), strong-stability-preserving and low-storage Runge-Kutta,
   IMEX, ADI and adaptive (SciPy) time integrators, perfectly
-  matched layers for waves, and multigrid and FFT solvers for large elliptic problems
+  matched layers for waves, and multigrid, FFT and matrix-free solvers for large elliptic problems
 
 Is *findiff* the right tool for your problem?
 [When to use findiff](https://maroba.github.io/findiff/comparison.html) compares it with

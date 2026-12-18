@@ -120,6 +120,18 @@ References
   Numerical Solution of Nonseparable Elliptic Equations", *SIAM Journal on
   Numerical Analysis* **10**, 1103–1120 (1973).
 
+**Krylov methods and adjoints**
+
+- J. F. Claerbout, *Earth Soundings Analysis: Processing versus Inversion*,
+  Blackwell (1992).
+- M. B. Giles and N. A. Pierce, "An Introduction to the Adjoint Approach to
+  Design", *Flow, Turbulence and Combustion* **65**, 393–415 (2000).
+- Y. Saad, *Iterative Methods for Sparse Linear Systems*, 2nd ed., SIAM
+  (2003).
+- D. A. Knoll and D. E. Keyes, "Jacobian-Free Newton-Krylov Methods: A
+  Survey of Approaches and Applications", *Journal of Computational
+  Physics* **193**, 357–397 (2004).
+
 **Multigrid**
 
 - A. Brandt, "Multi-Level Adaptive Solutions to Boundary-Value Problems",

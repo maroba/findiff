@@ -365,6 +365,84 @@ wider than 3 next to Dirichlet conditions are narrowed for :math:`B` to width
 first two moments of the stencil, so that :math:`B` approximates the same
 derivative.
 
+Krylov Methods Without Matrices
+-------------------------------
+
+.. versionadded:: 0.17.0
+
+**Products instead of matrices.** Krylov methods such as GMRES, BiCGSTAB
+and CG build the solution from the vectors :math:`f, A f, A^2 f, \ldots`;
+they need the products :math:`A v`, and LSQR and BiCG also
+:math:`A^H v`, but never the entries of :math:`A` (Saad, 2003). A
+difference operator computes :math:`A v` from the grid values directly, with
+its stencils, so the matrix need not be stored: for an operator with
+several derivatives and variable coefficients in three dimensions, that
+saves tens of numbers per grid point. The price is that the stencils are
+applied anew in every product, and that preconditioners which are computed
+from the entries, like incomplete LU or algebraic multigrid, are not
+available. ``PDE.solve(matrix_free=True)`` keeps the rows of the boundary
+conditions, which concern only the boundary points, as a sparse matrix
+:math:`B` and applies
+
+.. math::
+
+    A v = (I - P)\, L v + B v,
+
+where :math:`P` selects the points with a condition. Without a
+preconditioner, the rows of :math:`B` are scaled to the size of the
+diagonal of :math:`L`, as for the direct solver.
+
+**The adjoint.** For the Euclidean inner product of the grid values,
+:math:`\langle u, v \rangle = \sum_j \overline{u_j} v_j`, the adjoint
+:math:`L^*` with :math:`\langle L u, v \rangle = \langle u, L^* v \rangle`
+has the conjugate transpose of the matrix of :math:`L`. It follows the
+rules of the transpose,
+
+.. math::
+
+    (L_1 + L_2)^* = L_1^* + L_2^*, \qquad (L_1 L_2)^* = L_2^* L_1^*,
+    \qquad (a\, L)^* = L^*\, \overline{a},
+
+where :math:`a` is the multiplication by a coefficient at each point, a
+diagonal matrix. A derivative along one axis of a grid of shape
+:math:`(n_1, \ldots, n_d)` is :math:`I \otimes \cdots \otimes D \otimes
+\cdots \otimes I` with the :math:`n_k \times n_k` matrix :math:`D` of the
+derivative along that axis; its adjoint applies :math:`D^H` along the axis.
+So ``L.adjoint()`` takes the expression apart and needs only matrices of the
+size of one axis, with the one-sided stencils at the boundary in their
+transposed place. Operators that are no sum or product of these parts, like
+compact schemes, fall back to the transpose of their own matrix.
+
+This is the adjoint of the *discrete* operator. The adjoint of the
+differential operator, which one gets by integration by parts, is a
+different thing: the transpose of the centered first derivative is its
+negative in the interior, as for :math:`\partial_x^* = -\partial_x`, but not
+in the rows next to the boundary, and the discrete adjoint of a consistent
+scheme need not be consistent itself (Giles and Pierce, 2000).
+Summation-by-parts operators (:doc:`summation-by-parts`) are built so that
+both agree in a suitable inner product.
+
+**The dot-product test.** An implementation of :math:`A^H` is checked with
+random vectors :math:`u` and :math:`v`: :math:`\langle A u, v \rangle` and
+:math:`\langle u, A^H v \rangle` must agree to rounding errors, relative to
+:math:`\|A u\|\,\|v\|` (Claerbout, 1992). Errors in the boundary rows or in
+the conjugation show up as differences of order one. *findiff*'s tests run
+it for sums, products, variable and complex coefficients, staggered and
+compact operators and all boundary closures.
+
+**Preconditioning.** The number of Krylov iterations for an elliptic
+problem grows with its condition number, :math:`O(h^{-2})` for the
+Laplacian, unless a preconditioner :math:`M \approx A^{-1}` removes it.
+Without the matrix, :math:`M` must be a solver that does not need its
+entries either; the fast Poisson solver of the previous section, the exact
+inverse of the Laplacian with Dirichlet conditions, is one. For
+:math:`a(x)\nabla^2` with :math:`a` between :math:`a_{\min}` and
+:math:`a_{\max}`, the eigenvalues of :math:`M A` lie in
+:math:`[a_{\min}, a_{\max}]`, together with 1 for the boundary points,
+independent of the grid. Matrix-free Newton
+methods for nonlinear problems use the same products, with directional
+derivatives in place of :math:`A v` (Knoll and Keyes, 2004).
+
 Eigenvalue Problems
 -------------------
 

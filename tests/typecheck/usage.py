@@ -147,6 +147,15 @@ FastPoisson((21, 21), 0.05, bc=0)  # type: ignore[arg-type]
 PDE(d2, f, bc).solve(solver="fft")
 PDE(d2, f, bc).solve(solver="gmres", preconditioner="fft")
 
+# matrix-free operators
+assert_type(d2.adjoint(), Expression)
+assert_type(d2.adjoint()(np.zeros(21)), np.ndarray)
+operator = d2.aslinearoperator((21,))
+assert_type(operator.matvec(np.zeros(21)), Any)
+assert_type(fast.aslinearoperator().matvec(np.zeros(21 * 21)), Any)
+PDE(d2, f, bc).solve(solver="gmres", matrix_free=True)
+d2.aslinearoperator()  # type: ignore[call-arg]
+
 # further Runge-Kutta methods and Butcher tableaux
 heun = ButcherTableau([[0, 0], [1, 0]], [0.5, 0.5])
 assert_type(heun.order, int)

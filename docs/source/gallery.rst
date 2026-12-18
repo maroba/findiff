@@ -171,6 +171,7 @@ Under the Hood
     gallery/stability_regions
     gallery/fill_in
     gallery/multigrid
+    gallery/matrix_free
     gallery/difference_calculus
 
 .. container:: gallery-grid
@@ -251,6 +252,13 @@ Under the Hood
 
         :doc:`Multigrid <gallery/multigrid>`:
         a solver whose cost grows like the grid.
+
+    .. figure:: images/gallery/matrix_free_preview.png
+        :target: gallery/matrix_free.html
+        :alt: Residuals of GMRES with and without preconditioner, time and memory without the matrix
+
+        :doc:`Matrix-free solves <gallery/matrix_free>`:
+        Krylov solvers without the matrix.
 
     .. figure:: images/gallery/difference_calculus_preview.png
         :target: gallery/difference_calculus.html

@@ -91,6 +91,7 @@ class PDE(Generic[_Solution]):
         solver: str | Callable | None = None,
         *,
         pin: tuple[Any, ...] | list[tuple[Any, ...]] | None = None,
+        matrix_free: bool = False,
         **solver_options: Any,
     ) -> _Solution:
         """
@@ -146,6 +147,17 @@ class PDE(Generic[_Solution]):
             point, which is redundant in such problems; the point must not
             carry a boundary condition. A list of such tuples pins several
             points.
+        matrix_free : bool
+            If True, the iterative solver applies the operator directly
+            instead of its matrix, which is never assembled (see
+            :meth:`~findiff.operators.Expression.aslinearoperator`); the
+            rows of the boundary conditions are kept as a sparse matrix.
+            Needs an iterative solver (``'gmres'``, ``'bicgstab'``, ...) and
+            no preconditioner other than a ``LinearOperator``. Saves the
+            memory of the matrix on very large grids; each iteration costs
+            about as much as an application of the operator.
+
+            .. versionadded:: 0.17.0
 
         \\*\\*solver_options
             Additional keyword arguments passed to the iterative solver.
@@ -192,6 +204,11 @@ class PDE(Generic[_Solution]):
         from findiff.systems import BlockOperator
 
         if isinstance(self.lhs, BlockOperator):
+            if matrix_free:
+                raise ValueError(
+                    "matrix_free is not available for systems of PDEs; the "
+                    "matrix of a BlockOperator is assembled block by block."
+                )
             return self._solve_system(solver, pin, solver_options)  # type: ignore[return-value]
 
         shape = tuple(self.bcs.shape)
@@ -208,6 +225,10 @@ class PDE(Generic[_Solution]):
             raise ValueError(
                 f"The right hand side has shape {rhs.shape}, but the grid of "
                 f"the boundary conditions has shape {shape}."
+            )
+        if matrix_free:
+            return _solve_matrix_free(  # type: ignore[return-value]
+                self.lhs, rhs, self.bcs, shape, solver, pin, solver_options
             )
         if self._L is None:
             self._L = self.lhs._square_matrix(
@@ -419,6 +440,100 @@ def _solve_linear_system(
     )
 
 
+def _solve_matrix_free(lhs, rhs, bcs, shape, solver, pin, solver_options):
+    """PDE.solve(matrix_free=True): a Krylov solver with the operator
+    applied directly."""
+    from scipy.sparse.linalg import LinearOperator
+
+    from findiff.matrix_free import _Adjoint
+
+    if solver is None or solver in ("direct", "multigrid", "fft"):
+        raise ValueError(
+            "matrix_free=True needs an iterative solver such as 'gmres', "
+            "'bicgstab' or 'cg' (or a callable), got %r." % (solver,)
+        )
+    preconditioner = solver_options.get("preconditioner")
+    if isinstance(preconditioner, str):
+        raise ValueError(
+            "The preconditioner %r is built from the matrix, which "
+            "matrix_free=True does not assemble; pass a "
+            "scipy.sparse.linalg.LinearOperator instead." % (preconditioner,)
+        )
+    out = lhs.output_shape(shape)
+    if out != shape:
+        raise ValueError(
+            "A PDE needs an operator that returns an array of the same shape as "
+            "its input, but this operator maps arrays of shape %r to shape %r."
+            % (shape, out)
+        )
+    size = int(np.prod(shape))
+    rows = np.asarray(bcs.row_inds(), dtype=int)
+    constraints = sparse.csr_matrix(bcs.lhs)[rows]
+    values = list(np.asarray(bcs.rhs.tocsr()[rows].toarray()).reshape(-1))
+    if pin is not None:
+        pinned, pin_values = _pin_rows(pin, [shape], [0], rows, False)
+        constraints = sparse.vstack(
+            [
+                constraints,
+                sparse.csr_matrix(
+                    (np.ones(len(pinned)), (np.arange(len(pinned)), pinned)),
+                    shape=(len(pinned), size),
+                ),
+            ],
+            format="csr",
+        )
+        rows = np.concatenate([rows, pinned])
+        values += list(pin_values)
+    adjoint = _Adjoint(lhs)
+    # Without a preconditioner, the rows of the boundary conditions are
+    # scaled to the size of the diagonal of the operator, here at the middle
+    # of the grid, as an unscaled condition next to a second derivative of
+    # order 1/h^2 slows down the Krylov solvers a lot. The solution is the
+    # same. A preconditioner gets the rows as they are.
+    delta = np.zeros(shape)
+    middle = tuple(n // 2 for n in shape)
+    delta[middle] = 1
+    scale = np.ones(len(rows))
+    if preconditioner is None and len(rows):
+        diagonal = abs(np.asarray(lhs(delta))[middle]) or 1.0
+        row_max = np.asarray(abs(constraints).max(axis=1).todense()).reshape(-1)
+        scale = diagonal / np.where(row_max > 0, row_max, 1.0)
+        constraints = sparse.csr_matrix(sparse.diags(scale) @ constraints)
+    dtype = np.result_type(np.asarray(lhs(delta)).dtype, rhs.dtype, *values, float)
+    f_flat = np.array(rhs, dtype=dtype, copy=True).reshape(-1)
+    f_flat[rows] = scale * np.asarray(values, dtype=dtype)
+    dtype = np.result_type(f_flat.dtype, constraints.dtype)
+    constraints_h = sparse.csr_matrix(constraints.conj().T)
+
+    def matvec(v):
+        v = np.reshape(v, -1)
+        result = np.asarray(lhs(v.reshape(shape)), dtype=dtype).reshape(-1)
+        result[rows] = constraints @ v
+        return result
+
+    def rmatvec(w):
+        w = np.asarray(np.reshape(w, -1), dtype=dtype)
+        interior = w.copy()
+        interior[rows] = 0
+        return (
+            np.asarray(adjoint(interior.reshape(shape))).reshape(-1)
+            + constraints_h @ (w[rows])
+        )
+
+    A = LinearOperator((size, size), matvec=matvec, rmatvec=rmatvec, dtype=dtype)
+    options = dict(solver_options)
+    if options.get("x0") is not None:
+        x0 = np.asarray(options["x0"])
+        if x0.shape not in (shape, (size,)):
+            raise ValueError(
+                f"The initial guess x0 has shape {x0.shape}, but the grid "
+                f"has shape {shape}."
+            )
+        options["x0"] = x0.reshape(-1)
+    x = _solve_linear_system(A, f_flat, solver, options, singular_message=None)
+    return x.reshape(shape)
+
+
 def _solve_with_fft(L, f_flat, shape, rows, pin, solver_options):
     """PDE.solve(solver='fft')."""
     from findiff.fast_poisson import _fft_solve
@@ -467,6 +582,18 @@ def _solve_with_fft(L, f_flat, shape, rows, pin, solver_options):
 def _apply_pins(L, f_flat, pin, shapes, offsets, bc_rows, system):
     """Replaces the equations of the pinned points by the conditions that
     fix their values."""
+    rows_arr, values = _pin_rows(pin, shapes, offsets, bc_rows, system)
+    pinned = sparse.csr_matrix(
+        (np.ones(len(rows_arr)), (rows_arr, rows_arr)), shape=L.shape
+    )
+    L = _with_boundary_rows(L, pinned, rows_arr)
+    f_flat = f_flat.astype(np.result_type(f_flat.dtype, *values), copy=True)
+    f_flat[rows_arr] = values
+    return L, f_flat
+
+
+def _pin_rows(pin, shapes, offsets, bc_rows, system):
+    """The rows of the pinned points and their values."""
     pins = pin if isinstance(pin, list) else [pin]
     size = 3 if system else 2
     example = "(field, index, value)" if system else "(index, value)"
@@ -510,14 +637,7 @@ def _apply_pins(L, f_flat, pin, shapes, offsets, bc_rows, system):
             )
         rows.append(row)
         values.append(value)
-    rows_arr = np.array(rows, dtype=int)
-    pinned = sparse.csr_matrix(
-        (np.ones(len(rows)), (rows_arr, rows_arr)), shape=L.shape
-    )
-    L = _with_boundary_rows(L, pinned, rows_arr)
-    f_flat = f_flat.astype(np.result_type(f_flat.dtype, *values), copy=True)
-    f_flat[rows_arr] = values
-    return L, f_flat
+    return np.array(rows, dtype=int), values
 
 
 def _check_linear(lhs):
@@ -753,6 +873,16 @@ _SYMMETRIC_SOLVERS = ("cg", "minres")
 
 
 def _is_hermitian(A, rtol=1.0e-10):
+    from scipy.sparse.linalg import LinearOperator
+
+    if isinstance(A, LinearOperator):
+        # without a matrix: compare A v with its adjoint applied to v
+        v = np.random.default_rng(0).standard_normal(A.shape[1])
+        forward = A.matvec(v)
+        return bool(
+            np.linalg.norm(forward - A.rmatvec(v))
+            <= 1e3 * rtol * max(np.linalg.norm(forward), 1e-300)
+        )
     A = sparse.csr_matrix(A)
     asymmetry = abs(A - A.getH())
     return asymmetry.nnz == 0 or asymmetry.max() <= rtol * abs(A).max()
