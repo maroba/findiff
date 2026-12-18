@@ -225,6 +225,11 @@
   (or `pin=(index, value)` for a single equation) fixes a field that is only determined up to a
   constant, such as the pressure or the solution of a pure Neumann problem. Gallery example
   "Slow viscous flow" (lid-driven cavity).
+- Multistep methods for `TimeDependentPDE.solve`: Adams-Bashforth `"ab2"`, `"ab3"`, `"ab4"`,
+  the backward differentiation formulas `"bdf2"` to `"bdf6"` for stiff problems (also with
+  algebraic equations and nonlinear operators) and `"leapfrog"` with the Robert-Asselin filter
+  (`asselin=`). They start with RK4 or extrapolated backward Euler and keep their order; the
+  check of the time step and `findiff.analysis` know their stability regions (root condition).
 - Time-dependent systems: `TimeDependentPDE(block_operator, (u0, v0), (bc_u, bc_v), t)`, or
   with a function `L(fields)` / `L(fields, t)` that returns one array per equation, works with
   all methods but ADI, returns one array per field (or a `MOLSolution` whose `u` is a tuple), and

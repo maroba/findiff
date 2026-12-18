@@ -125,8 +125,10 @@ More methods are described below: the IMEX methods ``'imex-euler'``,
 ``'imex-rk2'`` and ``'imex-rk3'`` for a stiff linear and a nonstiff
 nonlinear part (`Implicit-Explicit Methods`_), the integrators of SciPy
 ``'RK45'``, ``'RK23'``, ``'DOP853'``, ``'Radau'``, ``'BDF'`` and
-``'LSODA'`` with adaptive time steps (`Adaptive Time Steps`_), and
-``'adi'`` for diffusion in several dimensions (`ADI`_).
+``'LSODA'`` with adaptive time steps (`Adaptive Time Steps`_), the
+multistep methods ``'ab2'`` to ``'ab4'``, ``'bdf2'`` to ``'bdf6'`` and
+``'leapfrog'`` (`Multistep Methods`_), and ``'adi'`` for diffusion in several
+dimensions (`ADI`_).
 
 
 2D Heat Equation
@@ -287,6 +289,104 @@ boundary values, Neumann and Robin conditions and sources work as for
 the implicit methods. The operator must be linear. ``explicit`` also works
 with all other methods, which then simply add it to the operator. See the
 gallery example :doc:`../gallery/allen_cahn`.
+
+.. versionadded:: 0.17.0
+
+
+Multistep Methods
+-----------------
+
+Multistep methods use the solutions of several earlier time steps, so they
+reach a high order with one evaluation of the operator (explicit) or one
+linear system (implicit) per step. They need equally spaced times ``t``.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 15 20 40
+
+   * - Method
+     - Order
+     - Type
+     - Notes
+   * - ``'ab2'``, ``'ab3'``, ``'ab4'``
+     - 2, 3, 4
+     - Explicit
+     - Adams-Bashforth; one evaluation per step, but smaller stability
+       regions than Runge-Kutta methods of the same order.
+   * - ``'bdf2'`` ... ``'bdf6'``
+     - 2 ... 6
+     - Implicit
+     - Backward differentiation formulas for stiff problems; they damp
+       the stiff modes, like backward Euler, at a higher order. ``'bdf2'``
+       is stable for every decaying mode, the higher orders for all but
+       those that oscillate much faster than they decay. They also solve algebraic equations
+       (``mass``).
+   * - ``'leapfrog'``
+     - 2
+     - Explicit
+     - :math:`u^{n+1} = u^{n-1} + 2 \Delta t\, L(u^n)` for waves and
+       advection; neither damps nor amplifies, but is unstable for diffusion.
+
+The first steps, for which there are not enough earlier solutions yet,
+are taken with RK4 (explicit methods) or with backward Euler extrapolated
+to the order of the method (BDF), so the whole solution has the order of
+the method.
+
+BDF methods are the method of choice for stiff problems with rough data.
+Crank-Nicolson is of order 2 as well, but it does not damp the stiff
+modes: they flip their sign from step to step and decay slowly. For heat
+diffusing from a block with sharp edges, with time steps 400 times the
+limit of the explicit methods:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import BoundaryConditions, Diff, TimeDependentPDE
+
+    x = np.linspace(0, 1, 201)
+    h = x[1] - x[0]
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 0
+    bc[-1] = 0
+    u0 = np.where(np.abs(x - 0.5) < 0.25, 1.0, 0.0)
+
+    t_fine = np.linspace(0, 0.01, 2001)
+    reference = TimeDependentPDE(Diff(0, h) ** 2, u0, bc, t_fine).solve("bdf4")
+
+    t = np.linspace(0, 0.01, 11)
+    for method in ("backward-euler", "crank-nicolson", "bdf2", "bdf4"):
+        u = TimeDependentPDE(Diff(0, h) ** 2, u0, bc, t).solve(method)
+        print(method, np.abs(u - reference).max())
+
+.. code:: text
+
+    backward-euler 0.0081
+    crank-nicolson 0.24
+    bdf2 0.00086
+    bdf4 0.00032
+
+The leapfrog method keeps the amplitude of waves: for advection with
+central differences on a periodic grid, the quantity
+:math:`\langle u^{n+1}, u^n \rangle` is conserved exactly. Its second,
+parasitic solution, which flips its sign from step to step, can be damped
+with the filter of Robert and Asselin, ``asselin`` (typically 0.01 to 0.1),
+at the cost of some damping of the waves and of the order:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 100, endpoint=False)
+    h = x[1] - x[0]
+    advection = -1 * Diff(0, h, periodic=True)
+    t = np.linspace(0, 10, 2001)
+
+    pde = TimeDependentPDE(advection, np.sin(2 * np.pi * x), None, t)
+    np.abs(pde.solve("leapfrog")).max()  # 0.9995
+    np.abs(pde.solve("leapfrog", asselin=0.05)).max()  # 0.949
+
+The stability regions of all methods are drawn by
+:func:`~findiff.analysis.stability_function` (see :doc:`analysis`); for a
+multistep method, it gives the largest modulus of the roots of the
+characteristic polynomial.
 
 .. versionadded:: 0.17.0
 

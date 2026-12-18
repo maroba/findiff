@@ -148,7 +148,7 @@ def test_stability_functions():
     assert abs(stability_function("rk4")(z) - np.exp(z)) < abs(z) ** 5 / 100
     assert abs(stability_function("ssprk3")(z) - np.exp(z)) < abs(z) ** 4 / 20
     with pytest.raises(ValueError, match="Unknown method"):
-        stability_function("leapfrog")
+        stability_function("verlet")
 
 
 @pytest.fixture

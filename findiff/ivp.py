@@ -565,6 +565,173 @@ class _NonlinearThetaStepper:
 
 
 # ---------------------------------------------------------------------------
+# Multistep methods: steppers with a memory of earlier steps
+# ---------------------------------------------------------------------------
+
+# u^{n+1} = u^n + dt sum_j b_j f^{n-j}
+_ADAMS_BASHFORTH = {
+    2: (3 / 2, -1 / 2),
+    3: (23 / 12, -16 / 12, 5 / 12),
+    4: (55 / 24, -59 / 24, 37 / 24, -9 / 24),
+}
+
+MULTISTEP_METHODS = (
+    "ab2",
+    "ab3",
+    "ab4",
+    "bdf2",
+    "bdf3",
+    "bdf4",
+    "bdf5",
+    "bdf6",
+    "leapfrog",
+)
+
+
+def _bdf_coefficients(order):
+    """The coefficients a_0, ..., a_k of the BDF method of order k,
+    sum_j a_j u^{n+1-j} = dt f(u^{n+1}), from sum_m (1 - E^{-1})^m / m."""
+    from numpy.polynomial import polynomial
+
+    coefficients = np.zeros(order + 1)
+    for m in range(1, order + 1):
+        coefficients[: m + 1] += polynomial.polypow([1.0, -1.0], m) / m
+    return coefficients
+
+
+class _AdamsBashforthStepper(_ExplicitStepper):
+    """Adams-Bashforth of order k; the first k - 1 steps are taken with RK4,
+    which is accurate enough for the order of the method."""
+
+    def __init__(self, operator, shape, bcs, source=None, order=2):
+        super().__init__(operator, shape, bcs, source=source)
+        self.coefficients = _ADAMS_BASHFORTH[order]
+        self._rates = []  # the rates of the latest steps, newest first
+        self._starter = _RK4Stepper(operator, shape, bcs, source=source)
+
+    def step(self, u, t, dt):
+        self._rates.insert(0, self._rate(u, t))
+        del self._rates[len(self.coefficients) :]
+        if len(self._rates) < len(self.coefficients):
+            return self._starter.step(u, t, dt)
+        increment = sum(b * f for b, f in zip(self.coefficients, self._rates))
+        return self._enforce_bc(u + dt * increment, t + dt)
+
+
+class _LeapfrogStepper(_ExplicitStepper):
+    r"""The leapfrog method :math:`u^{n+1} = u^{n-1} + 2 \Delta t\, f(u^n)`,
+    started with RK4, with the optional filter of Robert and Asselin,
+    :math:`\bar u^n = u^n + \nu (u^{n+1} - 2 u^n + \bar u^{n-1})`."""
+
+    def __init__(self, operator, shape, bcs, source=None, asselin=0.0):
+        super().__init__(operator, shape, bcs, source=source)
+        self.asselin = asselin
+        self._previous = None
+        self._starter = _RK4Stepper(operator, shape, bcs, source=source)
+
+    def step(self, u, t, dt):
+        if self._previous is None:
+            new = self._starter.step(u, t, dt)
+        else:
+            new = self._enforce_bc(self._previous + 2 * dt * self._rate(u, t), t + dt)
+            if self.asselin:
+                u = u + self.asselin * (new - 2 * u + self._previous)
+        self._previous = u
+        return new
+
+
+class _BDFStepper:
+    r"""The backward differentiation formula of order k,
+    :math:`\sum_j a_j u^{n+1-j} = \Delta t\, f(u^{n+1})`.
+
+    Each step is a backward Euler step of length :math:`\Delta t / a_0` from
+    :math:`-\sum_{j \ge 1} a_j u^{n+1-j} / a_0`, so that the factorization,
+    Newton's method and a mass matrix carry over. The first k - 1 steps are
+    taken with backward Euler extrapolated to order k - 1 (with 1, ..., k - 1
+    substeps), which keeps the order of the method and its stability for
+    stiff problems.
+    """
+
+    def __init__(self, make_euler, order):
+        self._make_euler = make_euler
+        self.order = order
+        self.coefficients = _bdf_coefficients(order)
+        self._euler = make_euler()
+        self._substeppers = {}
+        self._history = []  # the latest solutions, newest first
+
+    def step(self, u, t, dt):
+        self._history.insert(0, u)
+        del self._history[self.order :]
+        if len(self._history) < self.order:
+            return self._extrapolated(u, t, dt, self.order - 1)
+        a = self.coefficients
+        start = -sum(a[j] * self._history[j - 1] for j in range(1, len(a))) / a[0]
+        h = dt / a[0]
+        return self._euler.step(start, t + dt - h, h)
+
+    def _extrapolated(self, u, t, dt, levels):
+        """Backward Euler with 1, ..., levels substeps, extrapolated to the
+        order `levels` (Aitken-Neville for the harmonic sequence)."""
+        table = []
+        for n in range(1, levels + 1):
+            if n not in self._substeppers:
+                self._substeppers[n] = self._make_euler()
+            stepper, x = self._substeppers[n], u
+            for i in range(n):
+                x = stepper.step(x, t + i * dt / n, dt / n)
+            table.append(x)
+        for i in range(1, levels):
+            for j in range(levels - 1, i - 1, -1):
+                factor = (j + 1) / (j + 1 - i) - 1
+                table[j] = table[j] + (table[j] - table[j - 1]) / factor
+        return table[-1]
+
+
+class _MultistepStability:
+    """The stability "function" of a linear multistep method: the largest
+    modulus of the roots of its characteristic polynomial rho(x) - z sigma(x),
+    which must not exceed 1 (the root condition). The coefficients are given
+    from the highest power down."""
+
+    def __init__(self, rho, sigma):
+        self.rho = np.asarray(rho, dtype=float)
+        self.sigma = np.asarray(sigma, dtype=float)
+
+    def __call__(self, z):
+        z = np.asarray(z, dtype=complex)
+        flat = z.reshape(-1)
+        coefficients = self.rho[None, :] - flat[:, None] * self.sigma[None, :]
+        lead = coefficients[:, 0]
+        degree = len(self.rho) - 1
+        result = np.full(len(flat), np.inf)
+        regular = np.abs(lead) > 1e-14 * np.abs(coefficients).max(axis=1)
+        monic = coefficients[regular, 1:] / lead[regular, None]
+        companion = np.zeros((len(monic), degree, degree), dtype=complex)
+        companion[:, 0, :] = -monic  # all methods have two steps or more
+        companion[:, np.arange(1, degree), np.arange(degree - 1)] = 1
+        if len(monic):
+            result[regular] = np.abs(np.linalg.eigvals(companion)).max(axis=1)
+        if z.ndim == 0:
+            return float(result[0])
+        return result.reshape(z.shape)
+
+
+def _multistep_stability(method):
+    if method == "leapfrog":
+        return _MultistepStability([1.0, 0.0, -1.0], [0.0, 2.0, 0.0])
+    order = int(method[-1])
+    if method.startswith("ab"):
+        rho = np.zeros(order + 1)
+        rho[:2] = 1.0, -1.0
+        sigma = np.concatenate([[0.0], _ADAMS_BASHFORTH[order]])
+        return _MultistepStability(rho, sigma)
+    sigma = np.zeros(order + 1)
+    sigma[0] = 1.0
+    return _MultistepStability(_bdf_coefficients(order), sigma)
+
+
+# ---------------------------------------------------------------------------
 # Time steppers for problems of second order in time: u_tt = L(u) + s(t)
 # The state is the pair (u, v) with v = u_t.
 # ---------------------------------------------------------------------------
@@ -828,6 +995,9 @@ _STABILITY_FUNCTIONS = {
     "backward-euler": lambda z: 1 / (1 - z),
     "crank-nicolson": lambda z: (1 + z / 2) / (1 - z / 2),
 }
+_STABILITY_FUNCTIONS.update(
+    {method: _multistep_stability(method) for method in MULTISTEP_METHODS}
+)
 
 
 def _extreme_eigenvalues(operator, shape, fixed):
@@ -1275,6 +1445,7 @@ class TimeDependentPDE(Generic[_Solution]):
         filter: Callable | None = None,
         newton_tol: float = 1.0e-10,
         newton_maxiter: int = 20,
+        asselin: float | None = None,
         **solver_options: Any,
     ) -> _Solution | MOLSolution[_Solution]:
         """Advance the solution in time.
@@ -1300,6 +1471,13 @@ class TimeDependentPDE(Generic[_Solution]):
             - ``'adi'``: the alternating direction implicit method of
               Douglas, second order, for operators that are sums of terms
               along single axes and Dirichlet conditions.
+            - ``'ab2'``, ``'ab3'``, ``'ab4'``: explicit Adams-Bashforth
+              methods of order 2, 3 and 4.
+            - ``'bdf2'`` to ``'bdf6'``: implicit backward differentiation
+              formulas of order 2 to 6, for stiff problems; also for
+              algebraic equations (``mass``).
+            - ``'leapfrog'``: the explicit, second-order leapfrog method for
+              waves and advection, with the filter ``asselin``.
             - ``'RK45'``, ``'RK23'``, ``'DOP853'``, ``'Radau'``, ``'BDF'``,
               ``'LSODA'``: the integrators of
               ``scipy.integrate.solve_ivp``, with adaptive time steps;
@@ -1308,9 +1486,12 @@ class TimeDependentPDE(Generic[_Solution]):
               ``rtol`` and ``atol`` (default ``1e-6`` and ``1e-9``) are
               passed to ``solve_ivp``.
 
-            For problems of second order in time, ``'forward-euler'``, the
-            IMEX methods and ``'adi'`` are not available; the other methods
-            are applied to the equivalent first-order system.
+            The multistep methods (``'ab*'``, ``'bdf*'``, ``'leapfrog'``)
+            need equally spaced times ``t`` and take their first steps with
+            RK4 or extrapolated backward Euler. For problems of second order
+            in time, ``'forward-euler'``, the IMEX, multistep and ADI methods
+            are not available; the other methods are applied to the
+            equivalent first-order system.
 
         solver : str, callable, or None
             Linear solver for implicit methods.  Same interface as
@@ -1336,6 +1517,11 @@ class TimeDependentPDE(Generic[_Solution]):
             `newton_tol` (relative to the largest value of the solution),
             and raises a ``RuntimeError`` if that takes more than
             `newton_maxiter` steps.
+        asselin : float or None
+            For ``'leapfrog'``: the coefficient :math:`\\nu` of the filter
+            of Robert and Asselin, :math:`0 \\le \\nu < 0.5`, which damps
+            the computational mode that flips its sign from step to step
+            (typically 0.01 to 0.1). None or 0 for no filter.
         \\*\\*solver_options
             Passed to the linear solver (``rtol``, ``maxiter``,
             ``preconditioner``, etc.), or to
@@ -1371,6 +1557,7 @@ class TimeDependentPDE(Generic[_Solution]):
                 filter,
                 newton_tol,
                 newton_maxiter,
+                asselin,
                 solver_options,
             )
         if method == "adi":
@@ -1380,10 +1567,13 @@ class TimeDependentPDE(Generic[_Solution]):
                 "Multigrid is not available for systems of equations; use the "
                 "direct solver, or 'gmres' with preconditioner='ilu'."
             )
-        if self._mass is not None and method != "backward-euler":
+        if self._mass is not None and not (
+            method == "backward-euler" or method.startswith("bdf")
+        ):
             raise ValueError(
                 "Algebraic equations (a mass of 0) need the method "
-                "'backward-euler', got '%s'." % method
+                "'backward-euler' or a BDF method ('bdf2' to 'bdf6'), got "
+                "'%s'." % method
             )
         flat_filter = flat_callback = None
         if filter is not None:
@@ -1407,6 +1597,7 @@ class TimeDependentPDE(Generic[_Solution]):
             flat_filter,
             newton_tol,
             newton_maxiter,
+            asselin,
             solver_options,
         )
         if isinstance(result, MOLSolution):
@@ -1417,6 +1608,36 @@ class TimeDependentPDE(Generic[_Solution]):
             )
         return system.split(result)  # type: ignore[return-value]
 
+    def _backward_euler_factory(
+        self, lhs, shape, solver, solver_options, newton_tol, newton_maxiter
+    ):
+        """A function that makes backward Euler steppers, for BDF methods."""
+        from findiff.nonlinear import _is_linear_operator
+
+        def make():
+            if _is_linear_operator(lhs):
+                stepper = _BackwardEulerStepper(
+                    lhs, shape, self.bcs, solver, solver_options, source=self.source
+                )
+            else:
+                stepper = _NonlinearThetaStepper(
+                    lhs,
+                    shape,
+                    self.bcs,
+                    1.0,
+                    solver,
+                    solver_options,
+                    source=self.source,
+                    jacobian=self.jacobian,
+                    sparsity=self.sparsity,
+                    newton_tol=newton_tol,
+                    newton_maxiter=newton_maxiter,
+                )
+            stepper.mass = self._mass
+            return stepper
+
+        return make
+
     def _solve(
         self,
         method,
@@ -1426,6 +1647,7 @@ class TimeDependentPDE(Generic[_Solution]):
         filter,
         newton_tol,
         newton_maxiter,
+        asselin,
         solver_options,
     ):
         """solve() for the state vector, a single array."""
@@ -1442,8 +1664,14 @@ class TimeDependentPDE(Generic[_Solution]):
         methods = self._second_order_methods if second_order else self._methods
         further = list(SCIPY_METHODS)
         if not second_order:
-            further += list(IMEX_METHODS) + ["adi"]
+            further += list(IMEX_METHODS) + ["adi"] + list(MULTISTEP_METHODS)
         if method not in methods and method not in further:
+            if second_order and method in MULTISTEP_METHODS:
+                raise ValueError(
+                    "The multistep method '%s' is made for problems of first "
+                    "order in time; for problems of second order use 'verlet', "
+                    "'rk4' or 'crank-nicolson'." % method
+                )
             if second_order and (method in IMEX_METHODS or method == "adi"):
                 raise ValueError(
                     "'%s' is made for problems of first order in time; for "
@@ -1479,6 +1707,22 @@ class TimeDependentPDE(Generic[_Solution]):
             raise ValueError(
                 f"store_every must be None or a positive integer, got {store_every!r}"
             )
+
+        if asselin is not None:
+            if method != "leapfrog":
+                raise ValueError("`asselin` is a parameter of the method 'leapfrog'.")
+            if not 0 <= asselin < 0.5:
+                raise ValueError(
+                    "The Asselin filter needs 0 <= asselin < 0.5, got %r." % (asselin,)
+                )
+        if method in MULTISTEP_METHODS and len(self.t) > 2:
+            steps = np.diff(self.t)
+            if not np.allclose(steps, steps[0], rtol=1e-9, atol=0):
+                raise ValueError(
+                    "The multistep method '%s' needs equally spaced times `t`; "
+                    "use a one-step method such as 'rk4' or 'crank-nicolson' "
+                    "for varying time steps." % method
+                )
 
         shape = self.bcs.shape
         if filter is not None and not callable(filter):
@@ -1519,14 +1763,24 @@ class TimeDependentPDE(Generic[_Solution]):
                     "neither `explicit` terms nor a `solver`."
                 )
             stepper = _ADIStepper(self.lhs, shape, self.bcs, self.source)
-        elif method in ("forward-euler", "ssprk3", "rk4", "verlet"):
-            stepper_cls = methods[method]
+        elif method in ("forward-euler", "ssprk3", "rk4", "verlet") or (
+            method in MULTISTEP_METHODS and not method.startswith("bdf")
+        ):
             if solver is not None or solver_options:
                 raise ValueError(
                     f"solver and solver_options are not used with "
                     f"explicit method '{method}'"
                 )
-            stepper = stepper_cls(lhs, shape, self.bcs, source=self.source)
+            if method == "leapfrog":
+                stepper = _LeapfrogStepper(
+                    lhs, shape, self.bcs, source=self.source, asselin=asselin or 0.0
+                )
+            elif method.startswith("ab"):
+                stepper = _AdamsBashforthStepper(
+                    lhs, shape, self.bcs, source=self.source, order=int(method[-1])
+                )
+            else:
+                stepper = methods[method](lhs, shape, self.bcs, source=self.source)
             if len(self.t) > 1 and _is_linear(lhs):
                 _warn_if_time_step_unstable(
                     method,
@@ -1536,6 +1790,13 @@ class TimeDependentPDE(Generic[_Solution]):
                     float(np.max(np.abs(np.diff(self.t)))),
                     second_order,
                 )
+        elif method.startswith("bdf"):
+            stepper = _BDFStepper(
+                self._backward_euler_factory(
+                    lhs, shape, solver, solver_options, newton_tol, newton_maxiter
+                ),
+                int(method[-1]),
+            )
         elif _is_linear_operator(lhs):
             stepper = methods[method](
                 lhs,

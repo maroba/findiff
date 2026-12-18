@@ -133,6 +133,9 @@ TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5), explicit=lambda u: u * (1 - u)
 )
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="adi")
 TimeDependentPDE(d2, f, bc, [0.0, 1.0]).solve(method="BDF", rtol=1e-8, atol=1e-10)
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="bdf4")
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="leapfrog", asselin=0.05)
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(asselin="strong")  # type: ignore[arg-type]
 
 # perfectly matched and absorbing layers
 layer = PML([x, x], width=0.2)
