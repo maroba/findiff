@@ -2,7 +2,7 @@
 Calculus of Finite Differences
 ==============================
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 Long before computers, finite differences were a calculus of their own, used
 to interpolate tables of logarithms, to integrate tabulated data and to sum

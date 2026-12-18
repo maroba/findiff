@@ -1,5 +1,166 @@
 # Change Log
 
+## Version 0.17.0
+
+- The minimum versions of the dependencies are declared and tested: NumPy 1.19.3,
+  SciPy 1.5.4 and SymPy 1.6, the oldest releases for Python 3.9.
+- Iterative solvers: the tolerance keyword `tol` no longer causes a
+  `DeprecationWarning` with SciPy 1.12 and 1.13, which accept it next to `rtol`.
+- `coefficients(..., symbolic=True)` reports the correct accuracy order for
+  one-sided and irregular stencils again. Since version 0.13 it was too low, for example 1 instead
+  of 4 for the forward scheme of `coefficients(deriv=2, acc=4, symbolic=True)`. The
+  coefficients themselves were correct.
+- `PDE.solve` accepts an initial guess `x0` with the shape of the grid, e.g. an earlier
+  result of `solve`. Before, only a flattened array worked, and an array of the grid's shape
+  raised an obscure error of the solver. An `x0` of the wrong shape raises a clear `ValueError`.
+- `eigs` and `eigsh` with a shift `sigma` (shift-invert mode) find the eigenvalues closest
+  to `sigma` by default. Before, the default `which` ("SR" or "SM") referred to the transformed
+  problem: `eigs` returned the eigenvalues below `sigma` instead of the closest ones, and `eigsh`
+  did not converge. Without `sigma`, nothing changes.
+- Documentation: a new theory section with nine pages, from the derivation and the error
+  of finite difference formulas over boundaries, non-uniform grids, Fourier analysis and compact
+  schemes to boundary value, eigenvalue and time-dependent problems, error estimation and
+  references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
+  five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
+  Richardson extrapolation.
+- Documentation: a gallery of 56 examples with pictures and complete programs, from
+  accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
+  fields to boundary value, eigenvalue and time-dependent problems compared with their exact
+  solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
+  automatic differentiation and other PDE packages. The site has a new home page, a Getting
+  Started page that is read in ten minutes and a user guide in three parts: derivatives,
+  building blocks and differential equations. Uniform, non-uniform and periodic grids are
+  explained on one page, and so are boundary value problems with all kinds of boundary
+  conditions. New guides on coefficients and stencils and on symbolic schemes replace the
+  Jupyter notebooks, and the recipes of the cookbook are gallery examples now; the old
+  addresses redirect to the new pages. The README is shorter, and its
+  examples are complete programs.
+- Staggered grids: `Diff(..., to="midpoints")` takes values on the grid points and
+  returns the derivative at the midpoints between them, `to="nodes"` the other way around, on
+  uniform, non-uniform and periodic grids and with any accuracy order. The new `Interpolation`
+  moves values between the two sets of points. Operators on staggered grids change the shape of
+  arrays; the new method `output_shape` tells the shape of the result, and their matrices are
+  rectangular. A new guide, a theory page and two gallery examples (a projection on a MAC grid
+  and Maxwell's equations on a Yee grid) explain them.
+- Upwind and WENO schemes for advection: `Diff(..., upwind=velocity)` uses stencils that
+  take one point more from upstream, of any (also odd) accuracy order, chosen point by point for a
+  velocity array. The velocity is a number, a NumPy scalar or an array; velocities that are not
+  finite or not real numbers raise an error, instead of silently taking the downwind stencils
+  where the velocity is NaN, and the matrices accept an integer shape for 1D grids (#139). The
+  new `WENO` operator is the fifth order WENO scheme of Jiang and Shu, which does not oscillate
+  at jumps; with a flux and its derivative it differentiates the flux of a
+  conservation law with Lax-Friedrichs splitting. WENO operators are nonlinear and work with the
+  explicit methods of `TimeDependentPDE`, which also accept other nonlinear functions now. With a
+  guide, a theory page and two gallery examples (advection schemes compared, and a shock wave of
+  the Burgers equation).
+- The check of explicit time steps also looks at the eigenvalue with the largest
+  imaginary part, and at all eigenvalues on small grids. Before, it missed that forward Euler is
+  unstable for upwind stencils of third order. On large grids the eigenvalue estimate gives up
+  sooner if it does not converge, instead of taking up to half a minute.
+- Compact filters: the new `Filter` is the low-pass filter of Lele and of Gaitonde and
+  Visbal, of any even order and with the parameter `alpha`, which removes the short waves that
+  central and compact schemes do not damp. `TimeDependentPDE.solve(..., filter=...)` applies a
+  filter (or any function) after each time step and restores Dirichlet values afterwards.
+- The new `MehrstellenLaplacian` is the Mehrstellen scheme of Collatz (Numerov's method
+  in 1D): a Laplacian of fourth order with the 9-point stencil in 2D (19 points in 3D), for the
+  Poisson and Helmholtz equations and eigenvalue problems, with the weighted right-hand side
+  `rhs(f)`. Both come with a guide, a section of a new theory page and a gallery example.
+- Periodic non-uniform grids: `Diff(0, x, period=L)` differentiates on a periodic axis
+  with arbitrary coordinates `x` (increasing, without the end point of the period), with any
+  accuracy order; also for upwind stencils, staggered grids, `Interpolation`, the vector
+  operators and in `set_grid` (`{0: {"coords": x, "period": L}}`). Before, periodic non-uniform
+  axes raised `NotImplementedError`; compact schemes still do not support them.
+- Curvilinear grids: the new `CurvilinearGrid` takes the physical coordinates of a grid
+  that is the image of a uniform grid (polar grids, grids that fit curved boundaries) and gives
+  the derivatives `diff(i)`, the Laplacian `laplacian()` in conservation form, and `gradient`
+  and `divergence`. The metric terms are computed from the coordinates with the same accuracy
+  order. With a guide, a theory page and two gallery examples (a periodic peak on a clustered
+  grid, the flow around a cylinder).
+- Embedded boundaries: the new `EmbeddedDomain` cuts a domain with a curved boundary,
+  given by a level set function, out of a rectangular grid. Its `laplacian()` and `diff(axis,
+  order)` use the points where the grid lines cross the boundary (the method of Shortley and
+  Weller) and are of second order up to the boundary; `solve` solves boundary value problems with
+  Dirichlet values on the boundary, and `boundary_conditions()` and `boundary_terms()` connect it
+  to eigenvalue and time-dependent problems. With a guide, a theory page and a gallery example (a
+  curved boundary: steps against Shortley-Weller). The gallery example of the vibrating drum uses
+  it now: its lowest frequency is off by 0.007 % instead of 0.6 %.
+- Summation-by-parts operators: the new `SBP` gives first and second derivatives of
+  order 2, 4 and 6 along an axis whose boundary stencils mimic integration by parts, and the
+  boundary conditions as penalty terms (SAT): `inflow` for advection, `dirichlet` and `neumann`
+  for diffusion and waves. With them, time-dependent problems are stable for any order, also
+  where one-sided stencils with boundary values set at the boundary points make the solution
+  explode, for example advection with an inflow boundary from order 4 on. `TimeDependentPDE`
+  accepts `bcs=None` for problems without boundary conditions of the usual kind. With a guide, a
+  theory page and a gallery example (advection with an inflow boundary).
+- TVD and ENO schemes: the new `TVD` operator reconstructs linearly from the upwind side
+  with a flux limiter (`"minmod"`, `"van Leer"`, `"MC"`, `"superbee"` or a function `phi(r)`),
+  so that the total variation of the solution does not grow; it is of second order where the
+  solution is smooth and monotone. The new `ENO` operator chooses the smoothest of the candidate
+  stencils point by point and is of order 2 or 3, also at extrema. Both take the same arguments
+  as `WENO`, including a flux for conservation laws. The new method `ssprk3` of
+  `TimeDependentPDE` is the strong-stability-preserving Runge-Kutta method of third order of
+  Shu and Osher, which keeps the total variation bounded wherever forward Euler does. With
+  new sections in the guide and the theory page on upwind schemes and a gallery example (flux
+  limiters compared on a square wave and a smooth wave).
+- Nonlinear problems: the new `NonlinearPDE(lhs, rhs, bcs)` solves boundary value
+  problems with a nonlinear operator, a function of the solution such as
+  `lambda u: d2(u) + np.exp(u)`, with Newton's method and the boundary conditions of `PDE`.
+  The Jacobian is a findiff operator returned by `jacobian=` (e.g.
+  `d2 + np.exp(u) * Identity()`), or it is approximated by finite differences with the columns
+  grouped by a sparsity pattern, which is given as an operator (`sparsity=`) or found
+  automatically. Steps are damped by a line search. The implicit methods of `TimeDependentPDE`
+  (`backward-euler`, `crank-nicolson`) now accept nonlinear operators and solve each step with
+  Newton's method; operators may depend on the time, `L(u, t)`, with all methods. `PDE.solve`
+  explains that nonlinear operators need `NonlinearPDE`. With a guide, a theory page and two
+  gallery examples (the two solutions of the Bratu problem, a travelling front of the
+  Fisher-KPP equation).
+- More time integrators for `TimeDependentPDE`: the integrators of
+  `scipy.integrate.solve_ivp` (`RK45`, `RK23`, `DOP853`, `Radau`, `BDF`, `LSODA`) with adaptive
+  time steps, for which the boundary conditions of all kinds are eliminated and the implicit
+  ones get the sparse Jacobian; the implicit-explicit Runge-Kutta methods `imex-euler`,
+  `imex-rk2` and `imex-rk3` (Ascher, Ruuth and Spiteri) for a stiff linear operator and a
+  nonstiff term given as `explicit=`; and the ADI method of Douglas (`adi`) for diffusion in
+  two and three dimensions, whose cost grows linearly with the number of grid points. With
+  guide and theory sections and three gallery examples (phase separation, slow fronts, ADI).
+  The page "When to Use findiff" no longer lists nonlinear problems, shocks of single
+  conservation laws and adaptive time steps as limitations.
+- Absorbing boundaries for waves: the new `PML(coords, width, reflection=1e-6)` gives
+  perfectly matched layers by complex coordinate stretching. `pml.laplacian(k)` is the stretched
+  Laplacian for the Helmholtz equation (with a compact stencil and the exact derivative of the
+  stretching), `pml.diff(axis, k)` a stretched first derivative, and `pml.damping(speed)` the
+  damping of an absorbing layer for the wave equation in time. `TimeDependentPDE` takes
+  `damping=` for problems of second order in time, `u_tt = L(u) - damping * u_t + s(t)`, with
+  all methods (`verlet` integrates it exactly). With guide and theory sections and a gallery
+  example.
+- Multigrid: `PDE.solve(solver="multigrid")` solves elliptic problems such as the
+  Poisson equation with geometric multigrid cycles (Galerkin coarse grid operators, weighted
+  Jacobi or Gauss-Seidel smoothing, V- or W-cycles), at a cost that grows linearly with the
+  number of grid points. `preconditioner="multigrid"` uses one cycle as a preconditioner of
+  GMRES and the other Krylov solvers, which also works for convection and the Helmholtz
+  equation. Implicit time steps and Newton's method take both. Boundary conditions are
+  eliminated from the system when the other points form a box; the coarsening stops on grids
+  that no longer resolve convection or waves. The new class `Multigrid` gives access to the
+  cycles for any matrix of a grid. With guide and theory sections and a gallery example.
+- The classical calculus of finite differences, in the new module `findiff.calculus`:
+  `operator_series` expresses any of the operators D, E, Delta, Nabla, delta and mu by a power
+  series in another one (e.g. hD = ln(1 + Delta)), and `stencil` turns the result into the
+  weights of a finite difference formula. `DifferenceInterpolation` interpolates tables with the
+  formulas of Newton (forward and backward), Stirling and Bessel, `gregory` integrates them with
+  Gregory's formula, and `indefinite_sum`, `euler_maclaurin` and `solve_recurrence` do the
+  calculus of sums and linear difference equations with SymPy. With a guide, a theory page and
+  a gallery example.
+- Fractional derivatives: the new operator `FractionalDiff(axis, alpha, h)` is the
+  Grünwald-Letnikov derivative of any real order (negative orders are Riemann-Liouville
+  integrals), of accuracy order 1 to 6 with Lubich's formulas and starting weights that keep the
+  order up to the terminal, also for powers such as the square root (`exponents`). It is
+  left-sided, right-sided or the Riesz derivative (the fractional Laplacian), of
+  Riemann-Liouville or Caputo kind, and with `shifted=True` it uses the shifted formulas of
+  Meerschaert and Tadjeran and of Tian, Zhou and Deng, which keep space-fractional diffusion
+  stable. Like any operator, it has a matrix and works in `PDE` and `TimeDependentPDE`.
+  `findiff.fractional.fractional_weights` gives the weights. With a guide, a theory page and a
+  gallery example.
+- New file `CITATION.cff`, so that GitHub offers "Cite this repository".
+
 ## Version 0.16.x
 
 - `TimeDependentPDE`: problems of second order in time such as the wave equation,
@@ -156,164 +317,6 @@
   are used.
 - 0.16.3: Tested on Python 3.9 to 3.15. The deprecation warning of `FinDiff` links to the
   current documentation.
-- 0.16.4: The minimum versions of the dependencies are declared and tested: NumPy 1.19.3,
-  SciPy 1.5.4 and SymPy 1.6, the oldest releases for Python 3.9.
-- 0.16.4: Iterative solvers: the tolerance keyword `tol` no longer causes a
-  `DeprecationWarning` with SciPy 1.12 and 1.13, which accept it next to `rtol`.
-- 0.16.4: `coefficients(..., symbolic=True)` reports the correct accuracy order for
-  one-sided and irregular stencils again. Since version 0.13 it was too low, for example 1 instead
-  of 4 for the forward scheme of `coefficients(deriv=2, acc=4, symbolic=True)`. The
-  coefficients themselves were correct.
-- 0.16.4: `PDE.solve` accepts an initial guess `x0` with the shape of the grid, e.g. an earlier
-  result of `solve`. Before, only a flattened array worked, and an array of the grid's shape
-  raised an obscure error of the solver. An `x0` of the wrong shape raises a clear `ValueError`.
-- 0.16.4: `eigs` and `eigsh` with a shift `sigma` (shift-invert mode) find the eigenvalues closest
-  to `sigma` by default. Before, the default `which` ("SR" or "SM") referred to the transformed
-  problem: `eigs` returned the eigenvalues below `sigma` instead of the closest ones, and `eigsh`
-  did not converge. Without `sigma`, nothing changes.
-- 0.16.4: Documentation: a new theory section with nine pages, from the derivation and the error
-  of finite difference formulas over boundaries, non-uniform grids, Fourier analysis and compact
-  schemes to boundary value, eigenvalue and time-dependent problems, error estimation and
-  references. It also corrects two statements of the old page: Lele's tridiagonal scheme has a
-  five-point right-hand side, and the error estimate compares two orders on the same grid, unlike
-  Richardson extrapolation.
-- 0.16.4: Documentation: a gallery of 56 examples with pictures and complete programs, from
-  accuracy orders, non-uniform grids and compact schemes over gradient, curl and curvature of
-  fields to boundary value, eigenvalue and time-dependent problems compared with their exact
-  solutions, and a page "When to Use findiff" that compares *findiff* with `numpy.gradient`,
-  automatic differentiation and other PDE packages. The site has a new home page, a Getting
-  Started page that is read in ten minutes and a user guide in three parts: derivatives,
-  building blocks and differential equations. Uniform, non-uniform and periodic grids are
-  explained on one page, and so are boundary value problems with all kinds of boundary
-  conditions. New guides on coefficients and stencils and on symbolic schemes replace the
-  Jupyter notebooks, and the recipes of the cookbook are gallery examples now; the old
-  addresses redirect to the new pages. The README is shorter, and its
-  examples are complete programs.
-- 0.16.4: Staggered grids: `Diff(..., to="midpoints")` takes values on the grid points and
-  returns the derivative at the midpoints between them, `to="nodes"` the other way around, on
-  uniform, non-uniform and periodic grids and with any accuracy order. The new `Interpolation`
-  moves values between the two sets of points. Operators on staggered grids change the shape of
-  arrays; the new method `output_shape` tells the shape of the result, and their matrices are
-  rectangular. A new guide, a theory page and two gallery examples (a projection on a MAC grid
-  and Maxwell's equations on a Yee grid) explain them.
-- 0.16.4: Upwind and WENO schemes for advection: `Diff(..., upwind=velocity)` uses stencils that
-  take one point more from upstream, of any (also odd) accuracy order, chosen point by point for a
-  velocity array. The velocity is a number, a NumPy scalar or an array; velocities that are not
-  finite or not real numbers raise an error, instead of silently taking the downwind stencils
-  where the velocity is NaN, and the matrices accept an integer shape for 1D grids (#139). The
-  new `WENO` operator is the fifth order WENO scheme of Jiang and Shu, which does not oscillate
-  at jumps; with a flux and its derivative it differentiates the flux of a
-  conservation law with Lax-Friedrichs splitting. WENO operators are nonlinear and work with the
-  explicit methods of `TimeDependentPDE`, which also accept other nonlinear functions now. With a
-  guide, a theory page and two gallery examples (advection schemes compared, and a shock wave of
-  the Burgers equation).
-- 0.16.4: The check of explicit time steps also looks at the eigenvalue with the largest
-  imaginary part, and at all eigenvalues on small grids. Before, it missed that forward Euler is
-  unstable for upwind stencils of third order. On large grids the eigenvalue estimate gives up
-  sooner if it does not converge, instead of taking up to half a minute.
-- 0.16.4: Compact filters: the new `Filter` is the low-pass filter of Lele and of Gaitonde and
-  Visbal, of any even order and with the parameter `alpha`, which removes the short waves that
-  central and compact schemes do not damp. `TimeDependentPDE.solve(..., filter=...)` applies a
-  filter (or any function) after each time step and restores Dirichlet values afterwards.
-- 0.16.4: The new `MehrstellenLaplacian` is the Mehrstellen scheme of Collatz (Numerov's method
-  in 1D): a Laplacian of fourth order with the 9-point stencil in 2D (19 points in 3D), for the
-  Poisson and Helmholtz equations and eigenvalue problems, with the weighted right-hand side
-  `rhs(f)`. Both come with a guide, a section of a new theory page and a gallery example.
-- 0.16.4: Periodic non-uniform grids: `Diff(0, x, period=L)` differentiates on a periodic axis
-  with arbitrary coordinates `x` (increasing, without the end point of the period), with any
-  accuracy order; also for upwind stencils, staggered grids, `Interpolation`, the vector
-  operators and in `set_grid` (`{0: {"coords": x, "period": L}}`). Before, periodic non-uniform
-  axes raised `NotImplementedError`; compact schemes still do not support them.
-- 0.16.4: Curvilinear grids: the new `CurvilinearGrid` takes the physical coordinates of a grid
-  that is the image of a uniform grid (polar grids, grids that fit curved boundaries) and gives
-  the derivatives `diff(i)`, the Laplacian `laplacian()` in conservation form, and `gradient`
-  and `divergence`. The metric terms are computed from the coordinates with the same accuracy
-  order. With a guide, a theory page and two gallery examples (a periodic peak on a clustered
-  grid, the flow around a cylinder).
-- 0.16.4: Embedded boundaries: the new `EmbeddedDomain` cuts a domain with a curved boundary,
-  given by a level set function, out of a rectangular grid. Its `laplacian()` and `diff(axis,
-  order)` use the points where the grid lines cross the boundary (the method of Shortley and
-  Weller) and are of second order up to the boundary; `solve` solves boundary value problems with
-  Dirichlet values on the boundary, and `boundary_conditions()` and `boundary_terms()` connect it
-  to eigenvalue and time-dependent problems. With a guide, a theory page and a gallery example (a
-  curved boundary: steps against Shortley-Weller). The gallery example of the vibrating drum uses
-  it now: its lowest frequency is off by 0.007 % instead of 0.6 %.
-- 0.16.4: Summation-by-parts operators: the new `SBP` gives first and second derivatives of
-  order 2, 4 and 6 along an axis whose boundary stencils mimic integration by parts, and the
-  boundary conditions as penalty terms (SAT): `inflow` for advection, `dirichlet` and `neumann`
-  for diffusion and waves. With them, time-dependent problems are stable for any order, also
-  where one-sided stencils with boundary values set at the boundary points make the solution
-  explode, for example advection with an inflow boundary from order 4 on. `TimeDependentPDE`
-  accepts `bcs=None` for problems without boundary conditions of the usual kind. With a guide, a
-  theory page and a gallery example (advection with an inflow boundary).
-- 0.16.4: TVD and ENO schemes: the new `TVD` operator reconstructs linearly from the upwind side
-  with a flux limiter (`"minmod"`, `"van Leer"`, `"MC"`, `"superbee"` or a function `phi(r)`),
-  so that the total variation of the solution does not grow; it is of second order where the
-  solution is smooth and monotone. The new `ENO` operator chooses the smoothest of the candidate
-  stencils point by point and is of order 2 or 3, also at extrema. Both take the same arguments
-  as `WENO`, including a flux for conservation laws. The new method `ssprk3` of
-  `TimeDependentPDE` is the strong-stability-preserving Runge-Kutta method of third order of
-  Shu and Osher, which keeps the total variation bounded wherever forward Euler does. With
-  new sections in the guide and the theory page on upwind schemes and a gallery example (flux
-  limiters compared on a square wave and a smooth wave).
-- 0.16.4: Nonlinear problems: the new `NonlinearPDE(lhs, rhs, bcs)` solves boundary value
-  problems with a nonlinear operator, a function of the solution such as
-  `lambda u: d2(u) + np.exp(u)`, with Newton's method and the boundary conditions of `PDE`.
-  The Jacobian is a findiff operator returned by `jacobian=` (e.g.
-  `d2 + np.exp(u) * Identity()`), or it is approximated by finite differences with the columns
-  grouped by a sparsity pattern, which is given as an operator (`sparsity=`) or found
-  automatically. Steps are damped by a line search. The implicit methods of `TimeDependentPDE`
-  (`backward-euler`, `crank-nicolson`) now accept nonlinear operators and solve each step with
-  Newton's method; operators may depend on the time, `L(u, t)`, with all methods. `PDE.solve`
-  explains that nonlinear operators need `NonlinearPDE`. With a guide, a theory page and two
-  gallery examples (the two solutions of the Bratu problem, a travelling front of the
-  Fisher-KPP equation).
-- 0.16.4: More time integrators for `TimeDependentPDE`: the integrators of
-  `scipy.integrate.solve_ivp` (`RK45`, `RK23`, `DOP853`, `Radau`, `BDF`, `LSODA`) with adaptive
-  time steps, for which the boundary conditions of all kinds are eliminated and the implicit
-  ones get the sparse Jacobian; the implicit-explicit Runge-Kutta methods `imex-euler`,
-  `imex-rk2` and `imex-rk3` (Ascher, Ruuth and Spiteri) for a stiff linear operator and a
-  nonstiff term given as `explicit=`; and the ADI method of Douglas (`adi`) for diffusion in
-  two and three dimensions, whose cost grows linearly with the number of grid points. With
-  guide and theory sections and three gallery examples (phase separation, slow fronts, ADI).
-  The page "When to Use findiff" no longer lists nonlinear problems, shocks of single
-  conservation laws and adaptive time steps as limitations.
-- 0.16.4: Absorbing boundaries for waves: the new `PML(coords, width, reflection=1e-6)` gives
-  perfectly matched layers by complex coordinate stretching. `pml.laplacian(k)` is the stretched
-  Laplacian for the Helmholtz equation (with a compact stencil and the exact derivative of the
-  stretching), `pml.diff(axis, k)` a stretched first derivative, and `pml.damping(speed)` the
-  damping of an absorbing layer for the wave equation in time. `TimeDependentPDE` takes
-  `damping=` for problems of second order in time, `u_tt = L(u) - damping * u_t + s(t)`, with
-  all methods (`verlet` integrates it exactly). With guide and theory sections and a gallery
-  example.
-- 0.16.4: Multigrid: `PDE.solve(solver="multigrid")` solves elliptic problems such as the
-  Poisson equation with geometric multigrid cycles (Galerkin coarse grid operators, weighted
-  Jacobi or Gauss-Seidel smoothing, V- or W-cycles), at a cost that grows linearly with the
-  number of grid points. `preconditioner="multigrid"` uses one cycle as a preconditioner of
-  GMRES and the other Krylov solvers, which also works for convection and the Helmholtz
-  equation. Implicit time steps and Newton's method take both. Boundary conditions are
-  eliminated from the system when the other points form a box; the coarsening stops on grids
-  that no longer resolve convection or waves. The new class `Multigrid` gives access to the
-  cycles for any matrix of a grid. With guide and theory sections and a gallery example.
-- 0.16.4: The classical calculus of finite differences, in the new module `findiff.calculus`:
-  `operator_series` expresses any of the operators D, E, Delta, Nabla, delta and mu by a power
-  series in another one (e.g. hD = ln(1 + Delta)), and `stencil` turns the result into the
-  weights of a finite difference formula. `DifferenceInterpolation` interpolates tables with the
-  formulas of Newton (forward and backward), Stirling and Bessel, `gregory` integrates them with
-  Gregory's formula, and `indefinite_sum`, `euler_maclaurin` and `solve_recurrence` do the
-  calculus of sums and linear difference equations with SymPy. With a guide, a theory page and
-  a gallery example.
-- 0.16.4: Fractional derivatives: the new operator `FractionalDiff(axis, alpha, h)` is the
-  Grünwald-Letnikov derivative of any real order (negative orders are Riemann-Liouville
-  integrals), of accuracy order 1 to 6 with Lubich's formulas and starting weights that keep the
-  order up to the terminal, also for powers such as the square root (`exponents`). It is
-  left-sided, right-sided or the Riesz derivative (the fractional Laplacian), of
-  Riemann-Liouville or Caputo kind, and with `shifted=True` it uses the shifted formulas of
-  Meerschaert and Tadjeran and of Tian, Zhou and Deng, which keep space-fractional diffusion
-  stable. Like any operator, it has a matrix and works in `PDE` and `TimeDependentPDE`.
-  `findiff.fractional.fractional_weights` gives the weights. With a guide, a theory page and a
-  gallery example.
-- 0.16.4: New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.15.x
 

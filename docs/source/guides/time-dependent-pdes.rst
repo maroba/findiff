@@ -288,7 +288,7 @@ the implicit methods. The operator must be linear. ``explicit`` also works
 with all other methods, which then simply add it to the operator. See the
 gallery example :doc:`../gallery/allen_cahn`.
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 
 Adaptive Time Steps
@@ -336,7 +336,7 @@ boundary points follow from those at the other points
 too. If the integrator fails, ``solve`` raises a ``RuntimeError`` with the
 message of SciPy. See the gallery example :doc:`../gallery/stiff_integrators`.
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 
 ADI
@@ -370,7 +370,7 @@ derivatives cannot be split. Only Dirichlet conditions are supported, also
 with time-dependent values, and sources. For other problems use
 ``'crank-nicolson'``. See the gallery example :doc:`../gallery/adi`.
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 
 Second Order in Time: the Wave Equation
@@ -458,7 +458,7 @@ mean, such as a Gaussian, leaves a displacement in the layer that decays
 only slowly; here it would leave 6 % behind instead of 0.14 %. See the
 gallery example :doc:`../gallery/absorbing_layers`.
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 Stability of high-order operators
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

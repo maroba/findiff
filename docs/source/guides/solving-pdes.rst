@@ -323,7 +323,7 @@ per side, for example ``width=[(0, 1), 0]`` for a single layer at the right
 end of the first axis. The solution in the layer itself has no physical
 meaning. See the gallery example :doc:`../gallery/absorbing_layers`.
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 
 Eigenvalue Problems
@@ -452,7 +452,7 @@ below). Any ``scipy.sparse.linalg.LinearOperator`` works as well:
 Multigrid
 ^^^^^^^^^
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 For elliptic problems such as the Poisson equation, ``solver="multigrid"``
 is the fastest choice on large grids: its cost grows only linearly with the
