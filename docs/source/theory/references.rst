@@ -120,6 +120,18 @@ References
   Numerical Solution of Nonseparable Elliptic Equations", *SIAM Journal on
   Numerical Analysis* **10**, 1103–1120 (1973).
 
+**Extrapolation and defect correction**
+
+- L. F. Richardson, "The Approximate Arithmetical Solution by Finite
+  Differences of Physical Problems Involving Differential Equations, with an
+  Application to the Stresses in a Masonry Dam", *Philosophical
+  Transactions of the Royal Society A* **210**, 307–357 (1911).
+- H. J. Stetter, "The Defect Correction Principle and Discretization
+  Methods", *Numerische Mathematik* **29**, 425–443 (1978).
+- K. Böhmer, P. W. Hemker and H. J. Stetter, "The Defect Correction
+  Approach", in *Defect Correction Methods*, Computing Supplementum 5,
+  Springer, 1–32 (1984).
+
 **Krylov methods and adjoints**
 
 - J. F. Claerbout, *Earth Soundings Analysis: Processing versus Inversion*,

@@ -77,6 +77,8 @@ result = L(f, acc=4)  # fourth order accurate
   (operator series, Newton and Stirling interpolation, Gregory's formula, Euler-Maclaurin)
 * **Analysis of schemes**: symbol and modified wavenumber (dispersion and dissipation), stable
   time steps and Courant numbers, leading truncation error terms and modified equations
+* **Error control**: error estimates from two accuracy orders, Richardson extrapolation from two
+  grids, and defect correction to a higher order
 * **Fractional derivatives** of Grünwald-Letnikov, Riemann-Liouville, Caputo and Riesz type, of
   accuracy order up to 6
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`

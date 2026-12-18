@@ -243,6 +243,12 @@
   least-squares solvers. `PDE.solve(..., matrix_free=True)` solves with iterative solvers
   without assembling the matrix; `FastPoisson(...).aslinearoperator()` is a preconditioner for
   it. Gallery example "Matrix-free solvers".
+- Richardson extrapolation and defect correction: `richardson(coarse, fine, order, ratio=2)`
+  combines results on two grids to one of higher order (order p + 2 for centered differences,
+  also for scalars and for solutions of boundary value problems). `PDE.solve(..., correct=q)`
+  corrects the solution of the operator of order p once with the residual of order q, which
+  raises its order to min(q, 2p); this also lifts the FFT solver to order 4 on Dirichlet
+  problems.
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability
   preserving methods `"ssprk2"`, `"ssprk43"` (order 3, SSP coefficient 2) and `"ssprk104"`
   (order 4, SSP coefficient 6, low storage), the low-storage method `"lsrk45"` of Carpenter and

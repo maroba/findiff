@@ -684,6 +684,46 @@ the conditions are of Dirichlet type; for other conditions or strong
 convection, the number of iterations grows. Systems of PDEs have no
 matrix-free solve.
 
+Defect Correction
+^^^^^^^^^^^^^^^^^
+
+.. versionadded:: 0.17.0
+
+``correct=q`` solves the system with the operator as given, of accuracy order
+:math:`p`, and corrects the solution once with the residual of the operator
+whose derivatives have the order :math:`q`:
+
+.. math::
+
+    u_1 = u_0 + A_p^{-1}\,(f - A_q u_0), \qquad A_p u_0 = f.
+
+The solution then has the order :math:`\min(q, 2p)`, usually ``correct=p +
+2``. Only the matrix of order :math:`p` is solved, which is sparser and
+easier: the direct solver factorizes it once and uses the factorization
+twice, and the FFT solver, which takes only stencils of width 3 next to
+Dirichlet conditions, reaches order 4 this way:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 65)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    exact = np.exp(X) * np.sin(2 * Y) + X**5
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(exact)
+    pde = PDE(Laplacian(h=[h, h]), -3 * np.exp(X) * np.sin(2 * Y) + 20 * X**3, bc)
+
+    np.abs(pde.solve() - exact).max()                        # 1.3e-04
+    np.abs(pde.solve(correct=4) - exact).max()               # 3.2e-08
+    np.abs(pde.solve(solver="fft", correct=4) - exact).max() # 3.2e-08
+
+The error falls with :math:`h^4` under refinement. Boundary conditions keep
+their own order: a Neumann condition needs a derivative of order :math:`q`
+(``Diff(0, h, acc=4)``) for the corrected solution to have that order.
+Compact schemes, whose order is set by the scheme, and systems of PDEs take
+no correction. :func:`~findiff.richardson` does the same with two grids
+instead of two orders (see :doc:`error-estimation`).
+
 **Custom solvers:** any function with the signature ``f(A, b, **kw) -> x`` or
 ``f(A, b, **kw) -> (x, info)`` can be used:
 
