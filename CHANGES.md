@@ -280,6 +280,14 @@
   `tv_derivative(f, h, alpha)` find the derivative whose integral fits the data, with a penalty
   on its slope or on its total variation (Chartrand); the latter keeps jumps of the derivative
   sharp. The gallery example "Noisy data" shows all of them.
+- xarray and dask: operators accept `xarray.DataArray`s and return DataArrays with the same
+  dimensions and coordinates. `Diff("x")` refers to the dimension `"x"` by name and takes its
+  grid from the coordinate (the spacing if it is uniform, else the coordinates), unless a grid
+  is given. Dask arrays, also inside DataArrays, are differentiated chunk by chunk with
+  `dask.array.map_overlap`: each chunk is extended by the reach of the stencils, so the result
+  equals the one for the whole array, also at the borders between chunks, and nothing is
+  computed before `.compute()`. Neither package is a dependency; `pip install
+  findiff[xarray,dask]` installs both. Gallery example "Fronts in the ocean".
 - Corrected the docstring examples of `DivGrad`, `Filter`, `richardson` and `CurvilinearGrid`,
   which claimed wrong results; all docstring examples are tested now.
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability

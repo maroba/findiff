@@ -39,6 +39,14 @@ References
   Method of Multipliers", *Foundations and Trends in Machine Learning*
   **3**, 1–122 (2011).
 
+**Labeled and chunked arrays**
+
+- S. Hoyer and J. Hamman, "xarray: N-D Labeled Arrays and Datasets in
+  Python", *Journal of Open Research Software* **5**, 10 (2017).
+- M. Rocklin, "Dask: Parallel Computation with Blocked Algorithms and Task
+  Scheduling", *Proceedings of the 14th Python in Science Conference*,
+  126–132 (2015).
+
 **Compact schemes**
 
 - S. K. Lele, "Compact Finite Difference Schemes with Spectral-like

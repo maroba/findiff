@@ -19,6 +19,8 @@ Features:
   also systems of equations for several fields
 - Generate differential operators for generic stencils
 - Analyze schemes: symbol, modified wavenumber, stable time steps, truncation error and modified equation
+- Works with xarray DataArrays (dimensions by name, grids from coordinates) and, chunk by chunk,
+  with dask arrays
 - Derivatives of noisy data: Savitzky-Golay operators, Tikhonov and total variation regularization
 - Derivatives, gradients, Jacobians and Hessians of Python functions, with a step chosen to
   balance truncation and round-off, error estimates, Ridders' extrapolation and the complex step
@@ -37,7 +39,7 @@ Features:
   Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT),
   matrix-free operators and adjoints, Richardson extrapolation and defect correction, the
   calculus of finite differences, fractional derivatives, derivatives of functions and of
-  noisy data
+  noisy data, xarray and dask arrays
 """
 
 __version__ = "0.16.3"

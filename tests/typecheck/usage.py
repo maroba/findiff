@@ -270,7 +270,6 @@ coefficients(1, offsets=np.array([-1, 0, 1]))
 # wrong calls
 coefficients(0, offsets=0.5)  # type: ignore[arg-type]
 FractionalDiff(0, 0.5, h=dx, shifted="yes")  # type: ignore[arg-type]
-Diff("x", dx)  # type: ignore[arg-type]
 Diff(0, dx, acc="high")  # type: ignore[arg-type]
 PDE(d_dx, np.zeros(21))  # type: ignore[call-overload]
 bc.set_boundary()  # type: ignore[call-arg]
@@ -416,3 +415,8 @@ assert_type(least_squares_coefficients(1, [-2, -1, 0, 1, 2], degree=2), dict[Any
 assert_type(tikhonov_derivative(np.ones(10), 0.1, alpha=1e-3), np.ndarray)
 assert_type(tv_derivative(np.ones(10), 0.1, 1e-3, iterations=50, tol=1e-8), np.ndarray)
 tv_derivative(np.ones(10), 0.1, 1e-3, iterations="many")  # type: ignore[arg-type]
+
+# dimensions by name, for xarray DataArrays
+assert_type(Diff("x"), Diff)
+assert_type(Diff("lat", 0.25, acc=4) ** 2 + Diff("lon"), Expression)
+Diff(1.5)  # type: ignore[arg-type]

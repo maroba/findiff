@@ -19,7 +19,7 @@ For the practical use of each feature, see the :doc:`user guide
 
 :doc:`operators`
     Partial and mixed derivatives, linear combinations, variable coefficients,
-    and the sparse matrices of operators.
+    the sparse matrices of operators, and derivatives of arrays in chunks.
 
 :doc:`boundaries`
     One-sided stencils at the boundary of a grid, their accuracy and their

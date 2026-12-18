@@ -149,6 +149,31 @@ jobs:
       - name: Test with pytest
         run: pytest --showlocals
 
+  xarray-dask:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest pytest-cov matplotlib
+      - name: Install package
+        run: pip install -e ".[xarray,dask]"
+      - name: Show installed packages
+        run: pip freeze
+      - name: Test with pytest
+        run: pytest --cov --showlocals
+      - name: Submit code coverage
+        uses: codecov/codecov-action@v7
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
   # What users get from PyPI: the tests run against the installed wheel
   # instead of the source directory.
   package:

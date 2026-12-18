@@ -90,6 +90,9 @@ result = L(f, acc=4)  # fourth order accurate
   grids, and defect correction to a higher order
 * **Fractional derivatives** of Grünwald-Letnikov, Riemann-Liouville, Caputo and Riesz type, of
   accuracy order up to 6
+* **xarray and dask**: `Diff("x")` differentiates a DataArray along the dimension `"x"` with the
+  grid from its coordinate; dask arrays are differentiated chunk by chunk, lazily, with the same
+  result as for the whole array
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`
 * Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
 * On top of that, a solver for differential equations: linear boundary value, eigenvalue and

@@ -28,6 +28,7 @@ FIGURES = [
     "field_lines",
     "vortices",
     "polar",
+    "ocean_fronts",
     "stencils",
     "matrices",
     "oscillator",

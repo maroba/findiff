@@ -40,6 +40,12 @@ classifiers = [
     "Operating System :: OS Independent",
 ]
 
+[project.optional-dependencies]
+# Operators accept xarray DataArrays (dimensions by name) and dask arrays
+# (chunk by chunk); neither is needed otherwise.
+xarray = ["xarray"]
+dask = ["dask[array]"]
+
 [project.urls]
 Homepage = "https://github.com/maroba/findiff"
 Documentation = "https://maroba.github.io/findiff/"

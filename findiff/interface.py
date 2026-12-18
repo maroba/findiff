@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 class Diff(_Diff):
     def __init__(
         self,
-        axis: int = 0,
+        axis: int | str = 0,
         grid: float | ArrayLike | GridAxis | None = None,
         periodic: bool = False,
         acc: int = _Diff.DEFAULT_ACC,
@@ -37,10 +37,16 @@ class Diff(_Diff):
 
         Parameters
         ----------
-        axis : int
+        axis : int or str
             The 0-based index of the axis along which to differentiate.
             Negative values count from the last axis of the array the
-            operator is applied to.
+            operator is applied to. A string is the name of a dimension of
+            an ``xarray.DataArray``; the operator then applies to
+            DataArrays, and takes the grid from the coordinate of that
+            dimension unless `grid` is given.
+
+            .. versionchanged:: 0.17.0
+                Names of dimensions.
         grid : float, array or GridAxis, optional
             The grid along `axis`: a number is the (constant) grid spacing, a 1D
             array the coordinates of a non-uniform grid. Can also be set later
@@ -167,7 +173,26 @@ class Diff(_Diff):
             raise ValueError(
                 "Unknown location %r; use 'nodes' or 'cells'." % (location,)
             )
-        if location == "cells":
+        named = None
+        if isinstance(axis, str):
+            if not axis:
+                raise ValueError("The name of a dimension must not be empty.")
+            if to is not None:
+                raise NotImplementedError(
+                    "Derivatives on staggered grids (`to`) change the shape of "
+                    "the array and are not available for named dimensions."
+                )
+            named = {
+                "grid": grid,
+                "periodic": periodic,
+                "period": period,
+                "location": location,
+            }
+            if grid is not None:
+                # check the grid now, for the error messages
+                make_axis(0, grid, periodic, period)
+            grid_axis = None
+        elif location == "cells":
             if to is not None:
                 raise ValueError(
                     "location='cells' cannot be combined with `to`; for a "
@@ -187,6 +212,8 @@ class Diff(_Diff):
             upwind=upwind,
             optimized=optimized,
         )
+        if named is not None:
+            self._named = named
 
 
 def _cell_axis(dim, grid, periodic, period):
