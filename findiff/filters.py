@@ -182,10 +182,10 @@ class Filter(Expression):
     --------
         >>> import numpy as np
         >>> from findiff import Filter
-        >>> x = np.linspace(0, 1, 41)
-        >>> noisy = np.sin(2 * np.pi * x) + 0.1 * (-1.0) ** np.arange(41)
-        >>> smooth = Filter(0, acc=8, alpha=0.45)(noisy)
-        >>> bool(np.abs(smooth - np.sin(2 * np.pi * x))[1:-1].max() < 1e-3)
+        >>> x = np.linspace(0, 1, 40, endpoint=False)
+        >>> noisy = np.sin(2 * np.pi * x) + 0.1 * (-1.0) ** np.arange(40)
+        >>> smooth = Filter(0, acc=8, alpha=0.45, periodic=True)(noisy)
+        >>> bool(np.abs(smooth - np.sin(2 * np.pi * x)).max() < 1e-9)
         True
     """
 

@@ -33,6 +33,11 @@ For the practical use of each feature, see the :doc:`user guide
     Grids that follow curved boundaries: metric terms, the conservation form
     of the operators, and free-stream preservation.
 
+:doc:`coordinate-systems`
+    Polar, cylindrical and spherical coordinates through the origin and the
+    poles, and why the order survives there; stretched grids and transfinite
+    interpolation.
+
 :doc:`embedded-boundaries`
     Domains with curved boundaries on rectangular grids: the method of
     Shortley and Weller, and why it is of second order.
@@ -103,6 +108,7 @@ For the practical use of each feature, see the :doc:`user guide
     boundaries
     non-uniform-grids
     curvilinear-grids
+    coordinate-systems
     embedded-boundaries
     staggered-grids
     cell-centered-grids

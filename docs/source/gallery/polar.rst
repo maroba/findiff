@@ -30,4 +30,6 @@ two pictures differ only in the sign and the scale. The largest deviation is
     :end-before: def plot(
 
 The complete program, including the plot, is
-:download:`polar.py <polar.py>`. :doc:`../guides/polar-coordinates` explains curvilinear coordinates.
+:download:`polar.py <polar.py>`. :doc:`../guides/polar-coordinates` explains
+:class:`~findiff.PolarGrid`, which provides the operators, also on a grid
+through the origin.

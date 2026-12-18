@@ -138,7 +138,7 @@ class DivGrad(_Combination):
     >>> a = 1 + x
     >>> div_grad = DivGrad(a, h=x[1] - x[0])
     >>> u = x**2
-    >>> bool(np.allclose(div_grad(u)[1:-1], (2 + 6 * x)[1:-1]))  # (a u')'
+    >>> bool(np.allclose(div_grad(u)[1:-1], (2 + 4 * x)[1:-1]))  # (a u')'
     True
     """
 

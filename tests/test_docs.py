@@ -148,6 +148,7 @@ GALLERY = DOCS / "gallery"
 
 # examples with a figure: compute() and plot(result, path)
 FIGURES = [
+    "ball_modes",
     "absorbing_layers",
     "adi",
     "advection_diffusion",
@@ -1250,6 +1251,25 @@ def test_gallery_matrix_free():
     assert errors[1] < errors[0] < 0.1
 
 
+def test_gallery_ball_modes():
+    import numpy as np
+
+    example = _gallery_example("ball_modes")
+    grid, eigenvalues, shapes = example.modes(n=8, acc=2, count=9)
+    assert grid.shape == (8, 8, 16) and len(shapes) == 9
+    assert shapes[0].shape == grid.shape
+    # the multiplicities 1, 3, 5 of the degrees 0, 1, 2
+    exact = list(example.EXACT.values())
+    for group, value in zip(
+        (eigenvalues[:1], eigenvalues[1:4], eigenvalues[4:9]), exact
+    ):
+        assert np.all(np.abs(group - value) < 0.1 * value)
+    errors = example.convergence(disk=(10, 20), ball=(6, 8))
+    for acc in (2, 4):
+        assert errors["disk", acc][1][1] < errors["disk", acc][1][0] / 3
+        assert errors["ball", acc][1][1] < errors["ball", acc][1][0]
+
+
 def test_gallery_finite_volume():
     import numpy as np
 
@@ -1432,3 +1452,35 @@ def test_gallery_gray_scott():
     for frames in (spots, stripes):
         assert np.all(frames[-1] > -0.1) and np.all(frames[-1] < 1)
         assert (frames[-1] > 0.1).sum() > (frames[0] > 0.1).sum()
+
+
+def _modules():
+    import pkgutil
+
+    import findiff
+
+    return sorted(
+        "findiff." + module.name for module in pkgutil.iter_modules(findiff.__path__)
+    )
+
+
+@pytest.mark.parametrize("name", _modules())
+def test_docstring_examples(name):
+    """The examples in the docstrings, shown in the API reference, run and
+    give the results they claim."""
+    import doctest
+    import importlib
+
+    module = importlib.import_module(name)
+    finder = doctest.DocTestFinder(exclude_empty=True)
+    runner = doctest.DocTestRunner(optionflags=doctest.ELLIPSIS)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        for test in finder.find(module, name):
+            runner.run(test, out=lambda text: None)
+    failed, attempted = runner.summarize(verbose=False)
+    assert failed == 0, "%d of %d docstring examples of %s fail" % (
+        failed,
+        attempted,
+        name,
+    )

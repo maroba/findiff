@@ -27,6 +27,20 @@ References
 - J. F. Thompson, Z. U. A. Warsi and C. W. Mastin, *Numerical Grid
   Generation: Foundations and Applications*, North-Holland (1985).
 
+**Coordinate systems and grid generation**
+
+- W. J. Gordon and C. A. Hall, "Construction of Curvilinear Co-ordinate
+  Systems and Applications to Mesh Generation", *International Journal for
+  Numerical Methods in Engineering* **7**, 461–477 (1973).
+- M. Vinokur, "On One-Dimensional Stretching Functions for
+  Finite-Difference Calculations", *Journal of Computational Physics*
+  **50**, 215–234 (1983).
+- J. F. Thompson, Z. U. A. Warsi and C. W. Mastin, *Numerical Grid
+  Generation: Foundations and Applications*, North-Holland (1985).
+- K. Mohseni and T. Colonius, "Numerical Treatment of Polar Coordinate
+  Singularities", *Journal of Computational Physics* **157**, 787–795
+  (2000).
+
 **Embedded boundaries**
 
 - G. H. Shortley and R. Weller, "The Numerical Solution of Laplace's

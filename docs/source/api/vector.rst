@@ -56,7 +56,34 @@ Curvilinear Grids
 -----------------
 
 .. autoclass:: findiff.CurvilinearGrid
-    :members: diff, gradient, divergence, laplacian
+    :members: diff, gradient, divergence, curl, laplacian
+
+
+Polar, Cylindrical and Spherical Coordinates
+--------------------------------------------
+
+.. autoclass:: findiff.PolarGrid
+    :members: disk, diff, gradient, divergence, curl, laplacian
+
+.. autoclass:: findiff.CylindricalGrid
+    :members: cylinder, diff, gradient, divergence, curl, laplacian
+
+.. autoclass:: findiff.SphericalGrid
+    :members: ball, diff, gradient, divergence, curl, laplacian
+
+.. autoclass:: findiff.GridOperator
+
+
+Grid Generation
+---------------
+
+.. autofunction:: findiff.grids.tanh_stretched
+
+.. autofunction:: findiff.grids.geometric
+
+.. autofunction:: findiff.grids.chebyshev_nodes
+
+.. autofunction:: findiff.grids.transfinite
 
 
 Embedded Boundaries

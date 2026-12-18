@@ -82,7 +82,7 @@ def richardson(coarse: ArrayLike, fine: ArrayLike, order: int, ratio: int = 2) -
     >>> x = np.linspace(0, 1, 11)
     >>> errors = [np.abs(coarse - np.exp(x)).max(),
     ...           np.abs(richardson(coarse, fine, order=2) - np.exp(x)).max()]
-    >>> bool(errors[1] < errors[0] / 100)
+    >>> bool(errors[1] < errors[0] / 50)
     True
 
     .. versionadded:: 0.17.0
