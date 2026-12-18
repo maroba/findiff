@@ -19,6 +19,7 @@ Derivatives of Data
     gallery/short_waves
     gallery/kepler
     gallery/noisy_data
+    gallery/step_size
 
 .. container:: gallery-grid
 
@@ -70,6 +71,13 @@ Derivatives of Data
 
         :doc:`Noisy data <gallery/noisy_data>`:
         where noise beats accuracy, and how averaging helps.
+
+    .. figure:: images/gallery/step_size_preview.png
+        :target: gallery/step_size.html
+        :alt: The error of a finite difference against its step
+
+        :doc:`The step size <gallery/step_size>`:
+        derivatives of Python functions, truncation against round-off.
 
 
 Fields in Two Dimensions

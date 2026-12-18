@@ -87,6 +87,11 @@ For the practical use of each feature, see the :doc:`user guide
     How *findiff* estimates the error of a derivative without knowing the
     exact result.
 
+:doc:`derivatives-of-functions`
+    Derivatives of functions that can be evaluated anywhere: the step that
+    balances truncation and round-off, error estimates, Ridders'
+    extrapolation and the complex step.
+
 :doc:`difference-calculus`
     The classical calculus of finite differences: operators as power series,
     interpolation, Gregory's formula, Euler-Maclaurin and difference
@@ -120,6 +125,7 @@ For the practical use of each feature, see the :doc:`user guide
     time-dependent
     summation-by-parts
     error-estimation
+    derivatives-of-functions
     difference-calculus
     fractional-derivatives
     references

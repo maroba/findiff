@@ -148,6 +148,7 @@ GALLERY = DOCS / "gallery"
 
 # examples with a figure: compute() and plot(result, path)
 FIGURES = [
+    "step_size",
     "ball_modes",
     "absorbing_layers",
     "adi",
@@ -1268,6 +1269,27 @@ def test_gallery_ball_modes():
     for acc in (2, 4):
         assert errors["disk", acc][1][1] < errors["disk", acc][1][0] / 3
         assert errors["ball", acc][1][1] < errors["ball", acc][1][0]
+
+
+def test_gallery_step_size():
+    import numpy as np
+
+    example = _gallery_example("step_size")
+    steps, curves, ridders = example.errors_against_step(steps=np.logspace(-10, 0, 11))
+    assert set(curves) == set(example.METHODS)
+    for name, (errors, _step, error) in curves.items():
+        assert errors.shape == steps.shape
+        if name != "complex step":
+            # the default step beats the largest and the smallest step
+            assert error < errors[0] and error < errors[-1]
+    assert curves["complex step"][2] < 1e-15
+    assert curves["central, acc=6"][2] < curves["central, acc=2"][2] / 100
+    assert ridders < 1e-13
+    measured = example.estimates()
+    default = measured["default"]
+    # the default error estimates are not too small
+    assert np.all(default[:, 0] <= 1.5 * default[:, 1])
+    assert np.all(measured["richardson"][:, 0] < 1e-12)
 
 
 def test_gallery_finite_volume():
