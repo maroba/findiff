@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 import numbers
 from abc import ABC, abstractmethod
 from collections import namedtuple
@@ -13,6 +14,7 @@ from findiff.backend import get_namespace, is_array
 from findiff.compact import CompactScheme
 from findiff.findiff import build_differentiator
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis, make_grid
+from findiff.labeled import is_labeled
 from findiff.staggered import StaggeredDifferentiator, check_location
 from findiff.stencils import StencilSet
 from findiff.upwind import UpwindDifferentiator, check_velocity
@@ -29,6 +31,21 @@ if TYPE_CHECKING:
 ErrorEstimate = namedtuple("ErrorEstimate", ["derivative", "error", "extrapolated"])
 
 
+def _accept_labeled(call):
+    """Wraps the __call__ of an operator so that it also accepts xarray
+    DataArrays and dask arrays (see findiff.labeled)."""
+
+    @functools.wraps(call)
+    def wrapper(self, f, *args, **kwargs):
+        if is_labeled(f):
+            from findiff.labeled import apply
+
+            return apply(self, f, args, kwargs)
+        return call(self, f, *args, **kwargs)
+
+    return wrapper
+
+
 class Expression(ABC):
     """Represents a differential operator expression."""
 
@@ -36,6 +53,12 @@ class Expression(ABC):
 
     def __init__(self, *args, **kwargs):
         self.children = []
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        call = cls.__dict__.get("__call__")
+        if call is not None and not getattr(call, "__isabstractmethod__", False):
+            cls.__call__ = _accept_labeled(call)
 
     def __repr__(self):
         return str(self)
@@ -852,6 +875,8 @@ class Diff(Expression):
 
     @property
     def _axis_label(self):
+        if isinstance(self.dim, str):
+            return self.dim
         labels = "xyzwvuts"
         if 0 <= self.dim < len(labels):
             return labels[self.dim]
@@ -960,6 +985,11 @@ class Diff(Expression):
         Resolves a negative axis, which counts from the last axis of the
         array, and an accuracy order other than the one of the operator.
         """
+        if isinstance(self.dim, str):
+            raise TypeError(
+                "Diff(%r) refers to a dimension by its name; apply it to an "
+                "xarray.DataArray, or use the index of the axis." % (self.dim,)
+            )
         if self.dim >= 0 and acc == self.acc:
             return self.differentiator
         axis = self.axis
@@ -1087,6 +1117,8 @@ class Diff(Expression):
             optimized=self.optimized,
         )
         new_diff._order = order
+        if hasattr(self, "_named"):
+            new_diff._named = self._named
         return new_diff
 
     def _has_same_settings(self, other):

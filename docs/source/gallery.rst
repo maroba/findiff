@@ -92,6 +92,7 @@ Fields in Two Dimensions
     gallery/field_lines
     gallery/vortices
     gallery/polar
+    gallery/ocean_fronts
     gallery/helmholtz
     gallery/strain
     gallery/projection
@@ -139,6 +140,13 @@ Fields in Two Dimensions
 
         :doc:`The Laplacian in polar coordinates <gallery/polar>`:
         variable coefficients.
+
+    .. figure:: images/gallery/ocean_fronts_preview.png
+        :target: gallery/ocean_fronts.html
+        :alt: Sea surface temperature and the magnitude of its gradient from dask chunks
+
+        :doc:`Fronts in the ocean <gallery/ocean_fronts>`:
+        xarray dimensions by name, dask chunks.
 
     .. figure:: images/gallery/helmholtz_preview.png
         :target: gallery/helmholtz.html

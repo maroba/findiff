@@ -23,7 +23,7 @@ PLACEHOLDERS = ("LinearOperator(...)",)
 # pages whose blocks are complete programs, relative to the root
 SELF_CONTAINED = ("docs/source/index.rst", "docs/source/getting-started/index.rst")
 
-OPTIONAL_PACKAGES = ("jax", "cupy")
+OPTIONAL_PACKAGES = ("jax", "cupy", "xarray", "dask")
 
 
 def _pages():
@@ -196,6 +196,7 @@ FIGURES = [
     "oscillator",
     "periodic_peak",
     "polar",
+    "ocean_fronts",
     "projection",
     "sbp_advection",
     "short_waves",
@@ -219,8 +220,15 @@ ANIMATIONS = [
 ]
 
 
+# examples that need optional packages
+REQUIRES = {"ocean_fronts": ("xarray", "dask")}
+
+
 def _gallery_example(name):
     import importlib.util
+
+    for package in REQUIRES.get(name, ()):
+        pytest.importorskip(package)
 
     spec = importlib.util.spec_from_file_location(name, GALLERY / (name + ".py"))
     module = importlib.util.module_from_spec(spec)
@@ -1302,6 +1310,30 @@ def test_gallery_step_size():
     # the default error estimates are not too small
     assert np.all(default[:, 0] <= 1.5 * default[:, 1])
     assert np.all(measured["richardson"][:, 0] < 1e-12)
+
+
+def test_gallery_ocean_fronts():
+    import numpy as np
+
+    example = _gallery_example("ocean_fronts")
+    T, gradient, chunks, difference = example.compute(
+        n_lat=40, n_lon=60, chunks=(10, 15)
+    )
+    assert gradient.dims == ("lat", "lon")
+    assert len(chunks[0]) == 4 and len(chunks[1]) == 4
+    # the chunks leave no trace
+    assert difference < 1e-12
+    # the gradient is largest at the front, a few K per 100 km
+    assert 1 < float(gradient.max()) < 20
+    # it agrees with numpy.gradient on the sphere away from the boundary
+    per_degree = example.RADIUS * np.pi / 180 / 100
+    north, east = np.gradient(T.values, T.lat.values, T.lon.values)
+    cos = np.cos(np.radians(T.lat.values))[:, None]
+    reference = np.hypot(north / per_degree, east / (per_degree * cos))
+    inner = (slice(2, -2), slice(2, -2))
+    assert np.max(np.abs(gradient.values - reference)[inner]) < 0.1 * float(
+        gradient.max()
+    )
 
 
 def test_gallery_finite_volume():

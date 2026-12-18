@@ -7,8 +7,8 @@ from __future__ import annotations
 
 import numbers
 import warnings
-from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar, Union, overload
+from collections.abc import Callable, Sequence
+from typing import TYPE_CHECKING, Any, Generic, TypeVar, Union, overload
 
 import numpy as np
 import scipy.sparse as sparse

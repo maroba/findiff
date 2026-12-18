@@ -124,3 +124,37 @@ decide about stability (:doc:`boundaries`, :doc:`time-dependent`), and their
 sparsity pattern decides about the cost of solving
 (:doc:`../gallery/fill_in`). :doc:`../gallery/matrices` shows the patterns
 of a few operators.
+
+
+Arrays in Chunks
+----------------
+
+An array that does not fit into memory, or that is processed in parallel,
+is split into chunks, for example by *dask*. A derivative couples each
+point only with its neighbors within the reach of the stencil, so it can be
+computed chunk by chunk, if each chunk is first extended by a *halo*: the
+points of the neighboring chunks that the stencils of its own points reach.
+*findiff* differentiates each extended chunk as an array of its own and
+cuts the halo off again. A point inside the chunk then gets exactly the
+centered stencil it gets in the whole array, with the same values: the
+result is the same, also at the borders between chunks. The points near
+the edge of an extended chunk get one-sided stencils, but they lie in the
+halo and are cut off. At the real boundary of the array, a chunk gets no
+halo, and the one-sided stencils there are those of the whole array.
+Along a periodic axis, the halos at the two ends wrap around.
+
+The halo along an axis is the reach of the interior stencil: for the
+derivative of order :math:`n` with accuracy order :math:`p` on
+:math:`\lfloor (n+1)/2 \rfloor \cdot 2 - 1 + p` points, half of them, e.g.
+1 point for the first and second derivatives of order 2, 2 for order 4. A
+product of operators along the same axis applies one stencil to the result
+of the other, so their reaches add; a sum needs the larger of the two. On a
+non-uniform grid, each chunk gets the coordinates of its extended points,
+so that its weights are those of the whole grid. Compact schemes, in
+contrast, couple all points of an axis through a linear system and cannot
+be computed in chunks.
+
+This is the method of *dask*'s ``map_overlap`` (Rocklin, 2015), which
+*findiff* uses: nothing is computed until the result is requested, and the
+chunks can be processed in parallel. :doc:`../guides/xarray-and-dask` shows
+how to use it.
