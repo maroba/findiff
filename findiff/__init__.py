@@ -20,11 +20,12 @@ Features:
 - Version 0.13.*: Compact finite difference schemes for interior and boundary points
 - Version 0.14.*: Time-dependent PDEs, eigenvalue problems, iterative solvers, error estimation, GPU / JAX / CuPy backends
 - Version 0.15.*: Compact schemes on non-uniform grids, optimal and spectral-like compact schemes
-- Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators,
-  staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
+- Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators
+- Version 0.17.*: Staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
-  operators with SAT boundary conditions, nonlinear problems with Newton's method,
-  fractional derivatives
+  operators with SAT boundary conditions, nonlinear problems with Newton's method, more time
+  integrators, absorbing layers, multigrid, the calculus of finite differences and fractional
+  derivatives
 """
 
 __version__ = "0.16.3"

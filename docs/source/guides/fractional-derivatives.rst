@@ -2,7 +2,7 @@
 Fractional Derivatives
 ======================
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 A fractional derivative :math:`D^\alpha` has an order :math:`\alpha` that
 need not be an integer: the half derivative applied twice is the first

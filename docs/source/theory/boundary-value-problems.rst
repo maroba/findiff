@@ -98,7 +98,7 @@ for right-hand sides that vanish except in the boundary rows.
 Multigrid
 ---------
 
-.. versionadded:: 0.16.4
+.. versionadded:: 0.17.0
 
 **Why simple iterations stall.** Weighted Jacobi updates every unknown from
 its residual, :math:`u \leftarrow u + \omega D^{-1}(f - A u)`, with the
