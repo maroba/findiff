@@ -66,18 +66,28 @@ all you need, ``numpy.gradient`` is enough. The gallery example
 Derivatives of Functions and Formulas
 =====================================
 
-*findiff* needs the values on a grid that you provide. If you have a
-function that can be evaluated at any point, tools that choose their own
-evaluation points are a better fit:
+Most of *findiff* works on values on a grid that you provide. For a
+function that can be evaluated at any point, :func:`findiff.derivative` and
+its relatives :func:`~findiff.functions.gradient`,
+:func:`~findiff.functions.jacobian` and :func:`~findiff.functions.hessian`
+choose the step themselves, estimate the error, and offer Ridders'
+extrapolation and the complex step (see
+:doc:`guides/derivatives-of-functions`). They are meant for the occasional
+derivative of a black-box function, such as a check of an analytic
+derivative or a Hessian at an optimum. Other tools cover more of this
+ground:
 
 - ``scipy.differentiate`` and *numdifftools* differentiate a callable
-  numerically and control the step size themselves.
+  numerically as well, with more options for the steps and the
+  extrapolation.
 - Automatic differentiation (*JAX*, *PyTorch*) gives derivatives of code
-  that are exact up to round-off, without any step size.
+  that are exact up to round-off, without any step size, and is the better
+  choice when the code can be traced and many derivatives are needed.
 - *SymPy* differentiates formulas symbolically.
 
-The two worlds meet in two places. :func:`~findiff.coefs.coefficients` and
-:class:`findiff.SymbolicDiff` give you finite difference formulas, e.g. for
+Grids and formulas also meet in two other places.
+:func:`~findiff.coefs.coefficients` and :class:`findiff.SymbolicDiff` give
+you finite difference formulas, e.g. for
 your own solver or for a derivation on paper. And *findiff* operators accept
 *JAX* arrays and can be compiled with ``jax.jit``
 (see :doc:`guides/gpu-backends`).

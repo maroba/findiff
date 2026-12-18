@@ -19,6 +19,8 @@ Features:
   also systems of equations for several fields
 - Generate differential operators for generic stencils
 - Analyze schemes: symbol, modified wavenumber, stable time steps, truncation error and modified equation
+- Derivatives, gradients, Jacobians and Hessians of Python functions, with a step chosen to
+  balance truncation and round-off, error estimates, Ridders' extrapolation and the complex step
 - Create symbolic representations of finite difference schemes
 - Version 0.11.*: Completely remodeled API (backward compatibility is maintained, though)
 - Version 0.12.*: Periodic boundary conditions for differential operators and PDEs
@@ -33,7 +35,7 @@ Features:
   integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
   Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT),
   matrix-free operators and adjoints, Richardson extrapolation and defect correction, the
-  calculus of finite differences and fractional derivatives
+  calculus of finite differences, fractional derivatives and derivatives of functions
 """
 
 __version__ = "0.16.3"
@@ -52,6 +54,7 @@ from .fast_poisson import FastPoisson
 from .filters import Dissipation, Filter
 from .findiff import GridSizeError
 from .fractional import FractionalDiff
+from .functions import derivative
 from .interface import Diff, Interpolation
 from .ivp import MOLSolution, TimeDependentPDE
 from .mehrstellen import MehrstellenLaplacian
@@ -96,6 +99,7 @@ __all__ = [
     "ErrorEstimate",
     "FastPoisson",
     "richardson",
+    "derivative",
     "FinDiff",
     "Filter",
     "FractionalDiff",

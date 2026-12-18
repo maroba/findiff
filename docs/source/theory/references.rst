@@ -9,6 +9,18 @@ References
 - Å. Björck and V. Pereyra, "Solution of Vandermonde Systems of Equations",
   *Mathematics of Computation* **24**, 893–903 (1970).
 
+**Derivatives of functions**
+
+- J. N. Lyness and C. B. Moler, "Numerical Differentiation of Analytic
+  Functions", *SIAM Journal on Numerical Analysis* **4**, 202–210 (1967).
+- C. J. F. Ridders, "Accurate Computation of F'(x) and F'(x) F''(x)",
+  *Advances in Engineering Software* **4**, 75–76 (1982).
+- W. Squire and G. Trefethen, "Using Complex Variables to Estimate
+  Derivatives of Real Functions", *SIAM Review* **40**, 110–112 (1998).
+- W. H. Press, S. A. Teukolsky, W. T. Vetterling and B. P. Flannery,
+  *Numerical Recipes*, 3rd ed., Cambridge University Press (2007),
+  Section 5.7.
+
 **Compact schemes**
 
 - S. K. Lele, "Compact Finite Difference Schemes with Spectral-like

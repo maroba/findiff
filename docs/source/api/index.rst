@@ -17,4 +17,5 @@ Complete reference for all public modules in *findiff*.
     symbolic
     calculus
     analysis
+    functions
     legacy

@@ -12,7 +12,7 @@ Derivatives
 
 Differentiate arrays: on uniform, non-uniform, periodic, staggered, cell-centered and curvilinear grids, in
 conservative form, in polar, cylindrical and spherical coordinates, with upwind, TVD, ENO, WENO and compact schemes, with filters, of fractional
-order and on the GPU.
+order, of Python functions and on the GPU.
 
 .. toctree::
     :maxdepth: 1
@@ -30,6 +30,7 @@ order and on the GPU.
     filters
     fractional-derivatives
     error-estimation
+    derivatives-of-functions
     gpu-backends
 
 

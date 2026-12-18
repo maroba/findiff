@@ -382,3 +382,22 @@ assert_type(tanh_stretched(0, 1, 11, strength=2, cluster="start"), np.ndarray)
 assert_type(geometric(0, 1, 11, ratio=1.1), np.ndarray)
 assert_type(chebyshev_nodes(-1, 1, 11), np.ndarray)
 assert_type(transfinite([0, 1], [1, 2], [0, 1], [1, 2]), list[np.ndarray])
+
+# derivatives of functions
+from findiff import derivative  # noqa: E402
+from findiff.functions import (  # noqa: E402
+    DerivativeResult,
+    gradient,
+    hessian,
+    jacobian,
+)
+
+assert_type(derivative(np.sin, 1.0), DerivativeResult)
+assert_type(derivative(np.exp, np.linspace(0, 1, 5), n=2, acc=4).value, Any)
+assert_type(derivative(np.exp, 1.0, method="complex", step=1e-30), DerivativeResult)
+assert_type(
+    gradient(lambda v: v[0] * v[1], [1.0, 2.0], richardson=True), DerivativeResult
+)
+assert_type(jacobian(lambda v: v, [1.0, 2.0]).error, Any)
+assert_type(hessian(lambda v: v[0] ** 2, [1.0], acc=4), DerivativeResult)
+derivative(np.sin, 1.0, acc="high")  # type: ignore[arg-type]

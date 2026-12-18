@@ -264,6 +264,13 @@
   `findiff.grids`: `tanh_stretched`, `geometric`, `chebyshev_nodes` and `transfinite`
   (transfinite interpolation from four boundary curves). Gallery example "Vibrations of a
   ball".
+- Derivatives of functions: `derivative(f, x, n=1, acc=2)` differentiates a Python function at
+  a point or at many points at once, with a step that balances truncation and round-off, and
+  returns the value, an error estimate and the step. `method="forward"` and `"backward"` use
+  one-sided stencils, `method="complex"` the complex step (exact to round-off), and
+  `richardson=True` Ridders' extrapolation to the step zero. `findiff.functions.gradient`,
+  `jacobian` and `hessian` do the same for functions of several variables. Gallery example
+  "The step size of a finite difference".
 - Corrected the docstring examples of `DivGrad`, `Filter`, `richardson` and `CurvilinearGrid`,
   which claimed wrong results; all docstring examples are tested now.
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability

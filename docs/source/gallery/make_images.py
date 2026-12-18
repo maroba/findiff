@@ -75,6 +75,7 @@ FIGURES = [
     "stokes",
     "finite_volume",
     "ball_modes",
+    "step_size",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

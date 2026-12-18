@@ -80,6 +80,9 @@ result = L(f, acc=4)  # fourth order accurate
   (operator series, Newton and Stirling interpolation, Gregory's formula, Euler-Maclaurin)
 * **Analysis of schemes**: symbol and modified wavenumber (dispersion and dissipation), stable
   time steps and Courant numbers, leading truncation error terms and modified equations
+* **Derivatives of functions**: `derivative` of a Python function at any point, and its
+  gradient, Jacobian and Hessian, with a step chosen to balance truncation and round-off, an
+  error estimate, Ridders' extrapolation and the complex step
 * **Error control**: error estimates from two accuracy orders, Richardson extrapolation from two
   grids, and defect correction to a higher order
 * **Fractional derivatives** of Grünwald-Letnikov, Riemann-Liouville, Caputo and Riesz type, of
