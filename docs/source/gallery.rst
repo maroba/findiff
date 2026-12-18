@@ -165,6 +165,7 @@ Under the Hood
     gallery/coefficients
     gallery/error_along_grid
     gallery/modified_wavenumber
+    gallery/staggered_compact
     gallery/dispersion
     gallery/boundary_stability
     gallery/stability_regions
@@ -208,6 +209,13 @@ Under the Hood
 
         :doc:`The modified wavenumber <gallery/modified_wavenumber>`:
         how many points per wavelength a scheme needs.
+
+    .. figure:: images/gallery/staggered_compact_preview.png
+        :target: gallery/staggered_compact.html
+        :alt: Modified wavenumbers on a staggered grid
+
+        :doc:`Compact schemes on staggered grids <gallery/staggered_compact>`:
+        derivatives between the points.
 
     .. figure:: images/gallery/dispersion_preview.png
         :target: gallery/dispersion.html

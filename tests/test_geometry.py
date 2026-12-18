@@ -139,8 +139,8 @@ def test_periodic_nonuniform_errors():
         Diff(0, 0.1, period=TWO_PI)
     with pytest.raises(ValueError, match="only needed for the coordinates"):
         Interpolation(0, period=TWO_PI)
-    with pytest.raises(NotImplementedError, match="Compact schemes"):
-        Diff(0, x, period=TWO_PI, compact=3, acc=4)(periodic_function(x))
+    with pytest.raises(ValueError, match="needs 5"):
+        Diff(0, x[:4], period=TWO_PI, compact=3, acc=4)(np.zeros(4))
     with pytest.raises(GridSizeError, match="needs at least 6"):
         Diff(0, x[:5], period=TWO_PI, acc=4) ** 2
         (Diff(0, x[:5], period=TWO_PI, acc=4) ** 2)(np.zeros(5))

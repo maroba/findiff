@@ -146,6 +146,31 @@ proportional to the bandwidth.
 (Visbal and Gaitonde, 2002), so that the boundary does not spoil the
 interior.
 
+**On staggered grids** the right-hand side takes the values halfway
+between the points of the left-hand side. The Taylor conditions are the same,
+with half-integer offsets, and the tridiagonal scheme of sixth order has
+:math:`\alpha = 9/62` (Lele, 1992, section 4.1):
+
+.. math::
+
+    \alpha f'_{k-1} + f'_k + \alpha f'_{k+1}
+    = a\, \frac{f_{k+1/2} - f_{k-1/2}}{h} + b\, \frac{f_{k+3/2} - f_{k-3/2}}{3h},
+    \qquad a = \frac{63}{62},\ b = \frac{17}{62}.
+
+Its modified wavenumber,
+
+.. math::
+
+    k'h = \frac{2a \sin\frac{kh}{2} + \frac{2b}{3} \sin\frac{3kh}{2}}{1 + 2\alpha \cos kh},
+
+does not vanish at :math:`kh = \pi`, where it is
+:math:`(2a - \tfrac{2b}{3}) / (1 - 2\alpha) \approx 2.61`: the staggered
+schemes differentiate the shortest wave on the grid, which every centered
+scheme on the points themselves maps to zero (see
+:doc:`../gallery/staggered_compact`). The same conditions with
+``deriv=0`` give the compact interpolation to the midpoints, with
+:math:`\alpha = 3/10` at sixth order.
+
 **Spectral-like schemes** do not use all free weights for a high order.
 Following Lele, *findiff* imposes only the order ``acc`` and chooses the
 remaining weights such that the modified wavenumber stays close to the exact

@@ -7,6 +7,7 @@ from findiff.backend import add_at, get_namespace
 from findiff.coefs import calc_coefs, calc_coefs_non_uni_batched, coefficients
 from findiff.compact import (
     _CompactDiffNonUniform,
+    _CompactDiffRows,
     _CompactDiffUniformNonPeriodic,
     _CompactDiffUniformPeriodic,
 )
@@ -54,10 +55,7 @@ def build_differentiator(
                 )
         if isinstance(axis, NonEquidistantAxis):
             if axis.periodic:
-                raise NotImplementedError(
-                    "Compact schemes are not available on periodic non-uniform "
-                    "grids; use explicit finite differences (without `compact`)."
-                )
+                return _CompactDiffRows(axis.dim, order, axis, scheme.for_deriv(order))
             return _CompactDiffNonUniform(axis.dim, order, axis.coords, scheme)
         raise TypeError("Unknown axis type.")
 

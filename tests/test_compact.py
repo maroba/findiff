@@ -815,3 +815,165 @@ def test_nonperiodic_higher_derivatives_have_accurate_boundary_rows(
 
     expected = np.sin(x + deriv * np.pi / 2)
     np.testing.assert_allclose((d_dx**deriv)(np.sin(x)), expected, atol=atol)
+
+
+# --- staggered grids and periodic non-uniform grids ---
+
+
+def test_staggered_compact_schemes_of_lele():
+    from fractions import Fraction
+
+    def exact(value):
+        return Fraction(float(value)).limit_denominator(1000)
+
+    scheme = CompactScheme.from_accuracy(6, 1, 3, staggered=True)
+    assert scheme.right == [-1.5, -0.5, 0.5, 1.5]
+    assert exact(scheme.left[1]) == Fraction(9, 62)
+    assert scheme.left[1] == scheme.left[-1]
+    c = scheme.rhs_coefficients()
+    # alpha f'_{i-1} + f'_i + alpha f'_{i+1}
+    #     = a (f_{i+1/2} - f_{i-1/2}) / h + b (f_{i+3/2} - f_{i-3/2}) / (3h)
+    assert exact(c[2]) == Fraction(63, 62)
+    assert exact(3 * c[3]) == Fraction(17, 62)
+    np.testing.assert_allclose(c, [-c[3], -c[2], c[2], c[3]])
+    assert scheme.get_accuracy(1) == 6
+
+    scheme = CompactScheme.from_accuracy(4, 1, 3, staggered=True)
+    assert exact(scheme.left[1]) == Fraction(1, 22)
+    assert exact(scheme.rhs_coefficients()[1]) == Fraction(12, 11)
+
+    # the interpolation of order 6
+    scheme = CompactScheme.from_accuracy(6, 0, 3, staggered=True)
+    assert exact(scheme.left[1]) == Fraction(3, 10)
+    assert exact(2 * scheme.rhs_coefficients()[2]) == Fraction(3, 2)
+
+
+def test_staggered_scheme_family():
+    scheme = CompactScheme.from_accuracy(6, 1, 3)
+    staggered = scheme.staggered()
+    assert staggered._family() == ("max-order", 6, 3, "staggered")
+    assert staggered.staggered() is staggered
+    second = staggered.for_deriv(2)
+    assert second.right == [-2.5, -1.5, -0.5, 0.5, 1.5, 2.5]
+    assert second.get_accuracy(2) >= 6
+    assert staggered.staggered(2).right == second.right
+    with pytest.raises(ValueError, match="staggered"):
+        CompactScheme.spectral(1, 3, 5).staggered()
+
+
+def _staggered_error(n, to, power, periodic, nonuniform):
+    if periodic:
+        s = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        x = s + 0.3 * np.sin(s) if nonuniform else s
+        kwargs = {"period": 2 * np.pi} if nonuniform else {"periodic": True}
+        mids = 0.5 * (x + np.append(x[1:], x[0] + 2 * np.pi))
+        derivatives = [
+            lambda z: np.sin(3 * z),
+            lambda z: 3 * np.cos(3 * z),
+            lambda z: -9 * np.sin(3 * z),
+        ]
+    else:
+        s = np.linspace(0, 1, n)
+        x = 0.5 * s**1.2 + 0.5 * s if nonuniform else s
+        kwargs = {}
+        mids = 0.5 * (x[1:] + x[:-1])
+
+        def f(z):
+            return np.exp(np.sin(2 * z))
+
+        derivatives = [
+            f,
+            lambda z: 2 * np.cos(2 * z) * f(z),
+            lambda z: (4 * np.cos(2 * z) ** 2 - 4 * np.sin(2 * z)) * f(z),
+        ]
+    grid = x if nonuniform else x[1] - x[0]
+    d = Diff(0, grid, compact=3, acc=6, to=to, **kwargs) ** power
+    src, tgt = (x, mids) if to == "midpoints" else (mids, x)
+    values = derivatives[0](src)
+    result = d(values)
+    assert result.shape == tgt.shape
+    np.testing.assert_allclose(
+        d.matrix(src.shape) @ values, result, atol=1e-10 * np.abs(result).max()
+    )
+    return np.abs(result - derivatives[power](tgt)).max()
+
+
+@pytest.mark.parametrize("nonuniform", [False, True])
+@pytest.mark.parametrize("periodic", [False, True])
+@pytest.mark.parametrize("to", ["midpoints", "nodes"])
+@pytest.mark.parametrize("power", [0, 1, 2])
+def test_compact_schemes_on_staggered_grids_have_order_six(
+    power, to, periodic, nonuniform
+):
+    errors = [_staggered_error(n, to, power, periodic, nonuniform) for n in (48, 96)]
+    assert np.log2(errors[0] / errors[1]) > 5.7
+
+
+@pytest.mark.parametrize("acc", [4, 6])
+def test_compact_schemes_on_periodic_non_uniform_grids(acc):
+    def error(n):
+        s = np.linspace(0, 2 * np.pi, n, endpoint=False)
+        x = s + 0.3 * np.sin(s)
+        d = Diff(0, x, compact=3, acc=acc, period=2 * np.pi)
+        f = np.sin(2 * x)
+        np.testing.assert_allclose(d.matrix(x.shape) @ f, d(f), atol=1e-10)
+        return np.abs(d(f) - 2 * np.cos(2 * x)).max()
+
+    errors = [error(n) for n in (32, 64, 128)]
+    orders = np.log2(np.array(errors[:-1]) / errors[1:])
+    assert np.all(orders > acc - 0.2)
+
+
+def test_staggered_compact_scheme_is_more_accurate_than_explicit():
+    x = np.linspace(0, 2 * np.pi, 32, endpoint=False)
+    h = x[1] - x[0]
+    mids = x + h / 2
+    errors = []
+    for kwargs in ({"acc": 6}, {"acc": 6, "compact": 3}):
+        d = Diff(0, h, to="midpoints", periodic=True, **kwargs)
+        errors.append(np.abs(d(np.sin(4 * x)) - 4 * np.cos(4 * mids)).max())
+    assert errors[1] < errors[0] / 3
+
+
+def test_compact_rows_in_two_dimensions_and_complex_values():
+    x = np.linspace(0, 1, 30)
+    y = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    f = np.exp(X) * np.sin(Y)
+    d = Diff(1, y[1] - y[0], compact=3, acc=6, to="midpoints", periodic=True)
+    expected = np.exp(X) * np.cos(Y + (y[1] - y[0]) / 2)
+    np.testing.assert_allclose(d(f), expected, atol=1e-6)
+    np.testing.assert_allclose(d(1j * f), 1j * expected, atol=1e-6)
+    flat = d.matrix(f.shape) @ f.reshape(-1)
+    np.testing.assert_allclose(flat.reshape(d(f).shape), d(f), atol=1e-10)
+    assert d.output_shape(f.shape) == (30, 24)
+    with pytest.raises(ValueError, match="axis 1"):
+        d(np.ones(10))
+    with pytest.raises(ValueError, match="evaluated"):
+        d.differentiator(lambda z: z)
+
+
+def test_compact_rows_errors():
+    with pytest.raises(ValueError, match="needs"):
+        Diff(0, 0.1, compact=3, acc=6, to="midpoints")(np.ones(4))
+    with pytest.raises(ValueError, match="needs"):
+        Diff(0, 0.1, compact=3, acc=6, to="midpoints", periodic=True)(np.ones(3))
+    d = Diff(0, compact=3, to="midpoints")
+    with pytest.raises(TypeError, match="No grid"):
+        d(np.ones(10))
+
+
+def test_compact_rows_checks_and_cache():
+    x = np.linspace(0, 1, 20) ** 1.5
+    with pytest.raises(ValueError, match="increasing"):
+        Diff(0, x[::-1], compact=3, to="midpoints")(np.ones(20))
+    s = np.linspace(0, 2 * np.pi, 20, endpoint=False)
+    d = Diff(0, s + 0.2 * np.sin(s), compact=3, acc=4, period=2 * np.pi)
+    with pytest.raises(ValueError, match="coordinates of that axis have 20"):
+        d(np.zeros(19))
+    assert d.differentiator.output_shape((20, 3)) == (20, 3)
+    # the matrices of many grid sizes
+    d = Diff(0, 0.1, compact=3, to="midpoints")
+    for n in range(10, 20):
+        assert d(np.arange(n, dtype=float)).shape == (n - 1,)
+    np.testing.assert_allclose(d(np.arange(12.0)), 10.0, rtol=1e-12)

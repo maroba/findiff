@@ -173,7 +173,7 @@ def test_operator_algebra_and_errors():
     with pytest.raises(ValueError, match="`to`"):
         Diff(0, h, to="faces")
     with pytest.raises(ValueError, match="staggered"):
-        Diff(0, h, to="nodes", compact=3)
+        Diff(0, h, to="nodes", compact=3, spectral=True)(np.ones(10))
     with pytest.raises(ValueError, match="staggered"):
         Diff(0, h, to="nodes", boundary="centered")
     with pytest.raises(ValueError, match="`to`"):
