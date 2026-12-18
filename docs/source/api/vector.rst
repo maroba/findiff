@@ -25,6 +25,21 @@ Vector Calculus
 .. autoclass:: findiff.MehrstellenLaplacian
     :members: rhs, matrix
 
+.. autoclass:: findiff.Hessian
+    :members: __call__
+
+.. autoclass:: findiff.Jacobian
+    :members: __call__
+
+.. autoclass:: findiff.VectorLaplacian
+    :members: __call__, matrix
+
+.. autoclass:: findiff.DirectionalDerivative
+    :members: matrix
+
+.. autoclass:: findiff.Biharmonic
+    :members: matrix
+
 
 
 Conservative Form
