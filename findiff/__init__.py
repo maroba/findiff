@@ -6,7 +6,8 @@ Features:
 
 - Differentiate arrays of any number of dimensions along any axis with any desired accuracy order
 - Accurate treatment of grid boundary
-- Includes standard operators from vector calculus like gradient, divergence and curl
+- Includes standard operators from vector calculus like gradient, divergence, curl,
+  Hessian, Jacobian, directional derivative and biharmonic operator
 - Diffusion and convection operators in conservative form
 - Explicit filters (Shapiro, Bogey and Bailly) and artificial dissipation (Kreiss and Oliger)
 - Can handle uniform and non-uniform grids
@@ -53,7 +54,17 @@ from .pde import PDE, BoundaryConditions
 from .pml import PML
 from .sbp import SBP
 from .stencils import Stencil, StencilSet
-from .vector import Curl, Divergence, Gradient, Laplacian
+from .vector import (
+    Biharmonic,
+    Curl,
+    DirectionalDerivative,
+    Divergence,
+    Gradient,
+    Hessian,
+    Jacobian,
+    Laplacian,
+    VectorLaplacian,
+)
 from .weno import ENO, TVD, WENO
 
 __all__ = [
@@ -86,11 +97,16 @@ __all__ = [
     "StencilSet",
     "SymbolicDiff",
     "SymbolicMesh",
+    "Biharmonic",
     "Curl",
+    "DirectionalDerivative",
     "Divergence",
     "Gradient",
+    "Hessian",
+    "Jacobian",
     "Laplacian",
     "MehrstellenLaplacian",
+    "VectorLaplacian",
     "SBP",
     "ENO",
     "TVD",

@@ -13,8 +13,8 @@ are: if the determinant of the Hessian matrix is negative, the point is a
 pass (a saddle); otherwise it is a hollow or a summit, depending on the sign
 of the curvature.
 
-The example takes the gradient and the three second derivatives from the
-grid values. Candidates are the grid points where the slope is smaller than
+The example takes the gradient and the Hessian, the matrix of the second
+derivatives, from the grid values with ``Gradient`` and ``Hessian``. Candidates are the grid points where the slope is smaller than
 at all neighbors. One step of Newton's method with the Hessian moves each
 candidate from the grid point to the critical point between the grid points
 and discards the candidates that are no critical points.

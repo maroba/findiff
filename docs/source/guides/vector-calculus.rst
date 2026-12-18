@@ -9,7 +9,9 @@ Vector Calculus
    \nabla\;, \quad \nabla \cdot\;, \quad \nabla^2\;, \quad \nabla \times
 
 via the convenience classes ``Gradient``, ``Divergence``, ``Laplacian`` and
-``Curl``, respectively.
+``Curl``, respectively. For second derivatives and vector fields, there are
+also ``Hessian``, ``Jacobian``, ``VectorLaplacian``,
+``DirectionalDerivative`` and ``Biharmonic``.
 
 Setup
 -----
@@ -100,17 +102,143 @@ The curl of a vector field yields another vector field:
    curl. Any other number of dimensions raises a ``ValueError``.
 
 
+Hessian and Jacobian
+--------------------
+
+The Hessian of a scalar field is the matrix of its second derivatives,
+:math:`H_{ij} = \partial_i \partial_j f`, with the shape ``(N, N, ...)``:
+
+.. code:: python
+
+    from findiff import Hessian, Jacobian
+
+    x = y = np.linspace(0, 1, 81)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    f = np.sin(X) * np.exp(Y)
+
+    H = Hessian(h=[h, h], acc=4)(f)
+    H.shape  # (2, 2, 81, 81)
+    np.abs(H[0, 1] - np.cos(X) * np.exp(Y)).max()  # 2.6e-08
+
+The diagonal uses the second derivatives, the other entries two first
+derivatives one after the other, and ``H[0, 1]`` and ``H[1, 0]`` are the
+same array. At each grid point, the eigenvalues of the Hessian tell minima,
+maxima and saddle points apart; :doc:`../gallery/critical_points` uses them.
+
+The Jacobian of a vector field :math:`\mathbf{v}` with any number of
+components is :math:`J_{ij} = \partial_j v_i`, of shape ``(M, N, ...)``. Each
+row is the gradient of one component:
+
+.. code:: python
+
+    J = Jacobian(h=[h, h], acc=4)([X * Y, X**2 - Y**2, X])
+    J.shape  # (3, 2, 81, 81)
+
+
+Divergence of a Tensor Field
+----------------------------
+
+``Divergence`` also takes a tensor field :math:`T_{ij}` of shape
+``(M, N, ...)`` and returns the vector field :math:`\sum_j \partial_j T_{ij}`,
+the form in the equations of motion of continua, :math:`\nabla \cdot
+\sigma` for a stress tensor :math:`\sigma`:
+
+.. code:: python
+
+    sigma = np.array([[X**2, X * Y], [X * Y, Y**2]])
+    Divergence(h=[h, h])(sigma)  # [3 X, 3 Y], shape (2, 81, 81)
+
+So the divergence of the Jacobian of a vector field is its vector Laplacian.
+
+
+Vector Laplacian
+----------------
+
+``VectorLaplacian`` applies the Laplacian to each Cartesian component of a
+vector field, which is :math:`\nabla (\nabla \cdot \mathbf{v}) - \nabla
+\times \nabla \times \mathbf{v}`. Its ``matrix(shape)`` is block diagonal,
+one Laplacian per component, for the flattened field:
+
+.. code:: python
+
+    from findiff import VectorLaplacian
+
+    v = np.array([X**2 * Y, X * Y**3])
+    VectorLaplacian(h=[h, h])(v)  # [2 Y, 6 X Y]
+    VectorLaplacian(h=[h, h]).matrix(X.shape).shape  # (13122, 13122)
+
+
+Directional Derivative
+----------------------
+
+``DirectionalDerivative(direction, h=...)`` is :math:`\mathbf{n} \cdot
+\nabla`. The direction has one component per axis, a number or an array,
+and is scaled to unit length unless ``normalize=False``:
+
+.. code:: python
+
+    from findiff import DirectionalDerivative
+
+    d = DirectionalDerivative([1, 1], h=[h, h], acc=4)
+    d(f)  # (f_x + f_y) / sqrt(2)
+
+    radial = DirectionalDerivative([X, Y], h=[h, h], normalize=False)
+    radial(f)  # x f_x + y f_y
+
+Like the ``Laplacian``, it is an operator: it has a ``matrix``, combines
+with other operators and goes into a ``PDE``, for instance as a Neumann
+condition along an oblique direction.
+
+
+Biharmonic Operator
+-------------------
+
+``Biharmonic`` is :math:`\nabla^4 = \nabla^2 \nabla^2`, which appears in the
+bending of plates, :math:`\nabla^4 w = q / D`, and in the Stokes flow in
+terms of a stream function. It uses the fourth derivative along each axis
+and the mixed derivatives :math:`2 \partial_i^2 \partial_j^2`:
+
+.. code:: python
+
+    from findiff import Biharmonic, BoundaryConditions, PDE
+
+    B = Biharmonic(h=[h, h], acc=4)
+    B(X**2 * Y**2)  # 8 everywhere
+
+The plate equation needs two boundary conditions on each side. For a
+simply supported plate, :math:`w = 0` and :math:`\nabla^2 w = 0` on the
+boundary, it splits into two Poisson problems, :math:`\nabla^2 m = q / D`
+and :math:`\nabla^2 w = m`, both with zero boundary values. For a square
+plate of side 1 under a uniform load:
+
+.. code:: python
+
+    from findiff import Laplacian
+
+    bc = BoundaryConditions(X.shape)
+    bc[0, :] = bc[-1, :] = bc[:, 0] = bc[:, -1] = 0
+    laplace = Laplacian(h=[h, h], acc=4)
+
+    load = np.ones_like(X)  # q / D
+    m = PDE(laplace, load, bc).solve()
+    w = PDE(laplace, m, bc).solve()
+    w[40, 40]  # 0.0040624, the classical value is 0.00406 q a^4 / D
+
+``B(w)`` then gives back the load in the interior, to 3%.
+
+
 Accuracy Order and Periodic Grids
 ---------------------------------
 
-All four operators accept the accuracy order ``acc``:
+All these operators accept the accuracy order ``acc``:
 
 .. code:: python
 
     grad = Gradient(h=[dx, dy, dz], acc=4)
     laplace = Laplacian(h=[dx, dy, dz], acc=4)
 
-All four operators pass any further keyword argument on to the underlying
+All of them pass any further keyword argument on to the underlying
 ``Diff`` operators, for example ``periodic=True`` for periodic grids:
 
 .. code:: python

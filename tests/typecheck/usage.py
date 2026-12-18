@@ -18,10 +18,12 @@ from findiff import (
     SBP,
     TVD,
     WENO,
+    Biharmonic,
     BoundaryConditions,
     Convection,
     CurvilinearGrid,
     Diff,
+    DirectionalDerivative,
     Dissipation,
     DivGrad,
     EmbeddedDomain,
@@ -29,14 +31,17 @@ from findiff import (
     Filter,
     FractionalDiff,
     Gradient,
+    Hessian,
     Identity,
     Interpolation,
+    Jacobian,
     Laplacian,
     MehrstellenLaplacian,
     Multigrid,
     NonlinearPDE,
     StencilSet,
     TimeDependentPDE,
+    VectorLaplacian,
     calculus,
     coefficients,
 )
@@ -246,3 +251,13 @@ assert_type(convection.matrix((21, 21)), Any)
 TimeDependentPDE(
     -1 * Convection(1.0, h=dx, periodic=True), f, None, np.linspace(0, 1, 11)
 )
+
+# more vector calculus
+X2, Y2 = np.meshgrid(x, x, indexing="ij")
+assert_type(Hessian(h=[dx, dx], acc=4)(X2 * Y2), np.ndarray)
+assert_type(Jacobian(h=[dx, dx])([X2, Y2, X2 * Y2]), np.ndarray)
+assert_type(VectorLaplacian(h=[dx, dx])(np.array([X2, Y2])), np.ndarray)
+VectorLaplacian(h=[dx, dx]).matrix(X2.shape, components=3)
+assert_type(DirectionalDerivative([1.0, X2], h=[dx, dx])(X2), np.ndarray)
+assert_type(Biharmonic(h=[dx, dx], acc=4)(X2**2 * Y2**2), np.ndarray)
+Biharmonic(coords=[x]).matrix(x.shape)

@@ -7,7 +7,7 @@ the heights on a grid.
 
 import numpy as np
 
-from findiff import Diff, Gradient
+from findiff import Gradient, Hessian
 
 
 def landscape(x, y):
@@ -27,8 +27,7 @@ def compute(n=241):
     f = landscape(X, Y)
 
     fx, fy = Gradient(h=[h, h], acc=4)(f)
-    d_dx, d_dy = Diff(0, h, acc=4), Diff(1, h, acc=4)
-    fxx, fyy, fxy = (d_dx**2)(f), (d_dy**2)(f), (d_dx * d_dy)(f)
+    hessians = Hessian(h=[h, h], acc=4)(f)  # shape (2, 2, n, n)
 
     # candidates: grid points where the slope is smaller than at all neighbors
     steepness = np.hypot(fx, fy)
@@ -42,7 +41,7 @@ def compute(n=241):
 
     points = []
     for i, j in candidates:
-        hessian = np.array([[fxx[i, j], fxy[i, j]], [fxy[i, j], fyy[i, j]]])
+        hessian = hessians[:, :, i, j]
         # one Newton step from the grid point to the critical point
         step = np.linalg.solve(hessian, [fx[i, j], fy[i, j]])
         if np.abs(step).max() > h:
@@ -50,7 +49,7 @@ def compute(n=241):
         if np.linalg.det(hessian) < 0:
             kind = "pass"
         else:
-            kind = "hollow" if fxx[i, j] > 0 else "summit"
+            kind = "hollow" if hessian[0, 0] > 0 else "summit"
         points.append((x[i] - step[0], y[j] - step[1], kind))
     return x, y, f, points
 

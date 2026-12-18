@@ -207,6 +207,11 @@
   built as a symmetric negative semidefinite operator also at non-periodic boundaries; its
   symbol is -strength sin^order(theta/2) / h. It is an operator, so it can be added to the
   right-hand side of a `TimeDependentPDE`.
+- More vector calculus: `Hessian`, `Jacobian` (vector fields with any number of components),
+  `VectorLaplacian` (with a block diagonal matrix), `DirectionalDerivative(direction, h=...)`
+  (constant or field direction) and `Biharmonic(h=...)`, the last two operators with matrices
+  that can be used in a `PDE`. `Divergence` also takes tensor fields of shape (M, N, ...) and
+  returns sum_j d_j T_ij.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x
