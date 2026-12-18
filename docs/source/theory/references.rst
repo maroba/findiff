@@ -120,6 +120,16 @@ References
   Numerical Solution of Nonseparable Elliptic Equations", *SIAM Journal on
   Numerical Analysis* **10**, 1103–1120 (1973).
 
+**Cell-centered grids and finite volumes**
+
+- S. V. Patankar, *Numerical Heat Transfer and Fluid Flow*, Hemisphere
+  (1980).
+- T. A. Manteuffel and A. B. White, "The Numerical Solution of Second-Order
+  Boundary Value Problems on Nonuniform Meshes", *Mathematics of
+  Computation* **47**, 511–535 (1986).
+- R. J. LeVeque, *Finite Volume Methods for Hyperbolic Problems*, Cambridge
+  University Press (2002).
+
 **Extrapolation and defect correction**
 
 - L. F. Richardson, "The Approximate Arithmetical Solution by Finite

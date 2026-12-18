@@ -41,6 +41,11 @@ For the practical use of each feature, see the :doc:`user guide
     Derivatives halfway between grid points: their accuracy, odd-even
     decoupling, and the identities of vector calculus they keep.
 
+:doc:`cell-centered-grids`
+    Values in cells and conditions on their faces: ghost cells, why the
+    solution is more accurate than the truncation error at the boundary, and
+    the exact conservation of finite volumes.
+
 :doc:`upwind-schemes`
     Upwind stencils for advection, their damping and stable time steps,
     and the nonlinear TVD, ENO and WENO schemes for jumps and shocks.
@@ -100,6 +105,7 @@ For the practical use of each feature, see the :doc:`user guide
     curvilinear-grids
     embedded-boundaries
     staggered-grids
+    cell-centered-grids
     upwind-schemes
     fourier-analysis
     filters-and-mehrstellen

@@ -17,6 +17,7 @@ from scipy.sparse.linalg import MatrixRankWarning, spsolve
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
+    from findiff.cells import CellBoundaryConditions
     from findiff.operators import Expression
     from findiff.systems import BlockOperator
 
@@ -36,7 +37,7 @@ class PDE(Generic[_Solution]):
         self: PDE[np.ndarray],
         lhs: Expression,
         rhs: ArrayLike,
-        bcs: BoundaryConditions,
+        bcs: BoundaryConditions | CellBoundaryConditions,
     ) -> None: ...
 
     @overload
@@ -227,12 +228,22 @@ class PDE(Generic[_Solution]):
         if isinstance(self.lhs, BlockOperator):
             if correct is not None:
                 raise ValueError("correct is not available for systems of PDEs.")
+            from findiff.cells import _reject_cell_conditions
+
+            _reject_cell_conditions(self.bcs, "A system of PDEs (BlockOperator)")
             if matrix_free:
                 raise ValueError(
                     "matrix_free is not available for systems of PDEs; the "
                     "matrix of a BlockOperator is assembled block by block."
                 )
             return self._solve_system(solver, pin, solver_options)  # type: ignore[return-value]
+
+        from findiff.cells import CellBoundaryConditions
+
+        if isinstance(self.bcs, CellBoundaryConditions):
+            return self._solve_cells(  # type: ignore[return-value]
+                solver, pin, matrix_free, correct, solver_options
+            )
 
         shape = tuple(self.bcs.shape)
         if getattr(self.bcs, "is_time_dependent", False):
@@ -362,6 +373,70 @@ class PDE(Generic[_Solution]):
             approximation=approximation,
         )
         return x.reshape(shape)  # type: ignore[return-value]
+
+    def _solve_cells(self, solver, pin, matrix_free, correct, solver_options):
+        """Solves a PDE on a cell-centered grid with conditions on the faces
+        (CellBoundaryConditions): the ghost cells are eliminated, and the
+        equation holds in every cell."""
+        if matrix_free or correct is not None:
+            raise ValueError(
+                "matrix_free and correct are not available with CellBoundaryConditions."
+            )
+        if solver in ("fft", "multigrid") or solver_options.get("preconditioner") in (
+            "fft",
+            "multigrid",
+        ):
+            raise ValueError(
+                "The FFT and multigrid solvers are built for grids of nodes; with "
+                "CellBoundaryConditions, use the direct solver or an iterative "
+                "solver (with the 'ilu' preconditioner)."
+            )
+        bcs = self.bcs
+        shape = tuple(bcs.shape)
+        _check_linear(self.lhs)
+        rhs = np.asarray(self.rhs)
+        if rhs.ndim == 0:
+            rhs = np.full(shape, rhs)
+        elif rhs.shape != shape:
+            raise ValueError(
+                f"The right hand side has shape {rhs.shape}, but the grid of the "
+                f"boundary conditions has shape {shape}."
+            )
+        A, offset = bcs.matrix(self.lhs)
+        f_flat = np.array(
+            rhs, dtype=np.result_type(rhs.dtype, offset.dtype, float), copy=True
+        ).reshape(-1)
+        f_flat -= offset
+        rows = np.zeros(0, dtype=int)
+        if pin is not None:
+            A, f_flat = _apply_pins(A, f_flat, pin, [shape], [0], rows, False)
+        if solver_options.get("x0") is not None:
+            x0 = np.asarray(solver_options["x0"])
+            if x0.shape not in (shape, f_flat.shape):
+                raise ValueError(
+                    f"The initial guess x0 has shape {x0.shape}, but the grid "
+                    f"has shape {shape}."
+                )
+            solver_options["x0"] = x0.reshape(-1)
+
+        def singular_message(condition):
+            size = (
+                "nearly singular (estimated condition number %.0e)" % condition
+                if np.isfinite(condition)
+                else "singular"
+            )
+            return (
+                "The linear system of this PDE is %s, so its solution is not "
+                "unique and the result is not reliable. Each non-periodic axis "
+                "needs conditions on both faces. With Neumann conditions on all "
+                "faces, the solution is determined up to a constant only; fix "
+                "it with pin=(index, value)." % size
+            )
+
+        x = _solve_linear_system(
+            A, f_flat, solver, solver_options, singular_message, shape=shape, rows=rows
+        )
+        return x.reshape(shape)
 
     def _solve_system(self, solver, pin, solver_options):
         """Solves a system of PDEs with a BlockOperator on the left hand side;

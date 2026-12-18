@@ -173,6 +173,7 @@ FIGURES = [
     "field_lines",
     "fill_in",
     "filtering",
+    "finite_volume",
     "fisher_kpp",
     "flux_limiters",
     "fractional",
@@ -1247,6 +1248,24 @@ def test_gallery_matrix_free():
     # the same solution, with the error of the discretization
     np.testing.assert_allclose(errors, costs["with the matrix"][3], rtol=1e-6)
     assert errors[1] < errors[0] < 0.1
+
+
+def test_gallery_finite_volume():
+    import numpy as np
+
+    example = _gallery_example("finite_volume")
+    # what the source puts in leaves through the cooled edge
+    balance = example.balance(sizes=(8, 16))
+    assert [n for n, _, _ in balance] == [8, 16]
+    for _, source, outflow in balance:
+        assert source == 0.0625
+        assert abs(outflow - source) < 1e-13
+    sizes, errors = example.convergence(sizes=(8, 16, 32), reference=128)
+    harmonic = np.log2(errors["harmonic"][:-1] / errors["harmonic"][1:])
+    arithmetic = np.log2(errors["arithmetic"][:-1] / errors["arithmetic"][1:])
+    assert np.all(harmonic > 1.8)
+    assert np.all((arithmetic > 0.8) & (arithmetic < 1.2))
+    assert np.all(errors["harmonic"] < errors["arithmetic"])
 
 
 def test_gallery_difference_calculus():

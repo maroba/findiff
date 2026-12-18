@@ -372,19 +372,28 @@ class Expression(ABC):
             return True
         return any(child._has_compact_scheme() for child in self.children)
 
-    def _eliminate_boundary_dofs(self, mat, bc):
+    def _eliminate_boundary_dofs(self, mat, bc, operator=None):
         """Extract the interior submatrix by removing boundary DOFs.
 
         Parameters
         ----------
         mat : scipy.sparse matrix of shape (N, N)
-        bc : BoundaryConditions
+        bc : BoundaryConditions or CellBoundaryConditions
+        operator : Expression, optional
+            With CellBoundaryConditions, the operator whose ghost cells are
+            eliminated (with homogeneous conditions); all cells stay.
 
         Returns
         -------
         interior_mat : scipy.sparse.csr_matrix
         interior_inds : ndarray of int
         """
+        from findiff.cells import CellBoundaryConditions
+
+        if isinstance(bc, CellBoundaryConditions):
+            if operator is not None:
+                mat = bc.matrix(operator)[0]
+            return sparse.csr_matrix(mat), np.arange(mat.shape[0])
         N = mat.shape[0]
         boundary_inds = np.unique(list(bc.row_inds()))
         interior_mask = np.ones(N, dtype=bool)
@@ -429,8 +438,10 @@ class Expression(ABC):
         sigma : float or None
             Shift for shift-invert mode: finds the eigenvalues closest to
             *sigma*.
-        bc : BoundaryConditions or None
-            Boundary DOFs are eliminated (homogeneous Dirichlet).
+        bc : BoundaryConditions, CellBoundaryConditions or None
+            Boundary DOFs are eliminated (homogeneous Dirichlet). With
+            CellBoundaryConditions, the conditions on the faces are
+            homogeneous (their values are ignored) and every cell stays.
         M : Expression or None
             RHS operator for generalized problem.
         kwargs
@@ -450,7 +461,7 @@ class Expression(ABC):
         B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
         if bc is not None:
-            A, interior_inds = self._eliminate_boundary_dofs(A, bc)
+            A, interior_inds = self._eliminate_boundary_dofs(A, bc, self)
             if B is not None:
                 B = self._eliminate_boundary_dofs(B, bc)[0]
 
@@ -513,8 +524,10 @@ class Expression(ABC):
         sigma : float or None
             Shift for shift-invert mode: finds the eigenvalues closest to
             *sigma*.
-        bc : BoundaryConditions or None
-            Boundary DOFs are eliminated (homogeneous Dirichlet).
+        bc : BoundaryConditions, CellBoundaryConditions or None
+            Boundary DOFs are eliminated (homogeneous Dirichlet). With
+            CellBoundaryConditions, the conditions on the faces are
+            homogeneous (their values are ignored) and every cell stays.
         M : Expression or None
             RHS operator for generalized problem.
         kwargs
@@ -534,7 +547,7 @@ class Expression(ABC):
         B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
         if bc is not None:
-            A, interior_inds = self._eliminate_boundary_dofs(A, bc)
+            A, interior_inds = self._eliminate_boundary_dofs(A, bc, self)
             if B is not None:
                 B = self._eliminate_boundary_dofs(B, bc)[0]
 
@@ -887,6 +900,12 @@ class Diff(Expression):
     @property
     def axis(self):
         return self._axis
+
+    @property
+    def location(self) -> str:
+        """Where the values live: ``"nodes"`` or ``"cells"`` (the centers of
+        cells, see :class:`~findiff.CellBoundaryConditions`)."""
+        return getattr(self._axis, "location", "nodes")
 
     @property
     def order(self):
