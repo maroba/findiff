@@ -190,6 +190,7 @@ class _MatrixSolver:
                 )
             )
         self.size = size
+        self.dtype = A.dtype
         self.rows = rows
         self.diagonal = diagonal
         inner_mask = ~is_bc.reshape(-1)
@@ -208,7 +209,7 @@ class _MatrixSolver:
 
     def solve(self, b):
         b = np.asarray(b).reshape(-1)
-        dtype = np.result_type(b.dtype, self.coupling.dtype, float)
+        dtype = np.result_type(b.dtype, self.dtype, float)
         x = np.zeros(self.size, dtype=dtype)
         if len(self.rows):
             x[self.rows] = b[self.rows] / self.diagonal
@@ -228,13 +229,10 @@ class _MatrixSolver:
     def aslinearoperator(self):
         from scipy.sparse.linalg import LinearOperator
 
-        dtype = self.coupling.dtype if self.coupling.nnz else float
-        if np.iscomplexobj(self.spectral.eigenvalues):
-            dtype = complex
         return LinearOperator(
             (self.size, self.size),
             matvec=self.solve,
-            dtype=np.result_type(dtype, float),
+            dtype=np.result_type(self.dtype, float),
         )
 
 
