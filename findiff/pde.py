@@ -8,7 +8,7 @@ from __future__ import annotations
 import numbers
 import warnings
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any, Callable, Union
+from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar, Union, overload
 
 import numpy as np
 import scipy.sparse as sparse
@@ -18,18 +18,36 @@ if TYPE_CHECKING:
     from numpy.typing import ArrayLike
 
     from findiff.operators import Expression
+    from findiff.systems import BlockOperator
 
     Shape = Union[int, Sequence[int]]
 
 
-class PDE:
+_Solution = TypeVar("_Solution")
+
+
+class PDE(Generic[_Solution]):
     """
     Representation of a partial differential equation.
     """
 
+    @overload
     def __init__(
-        self, lhs: Expression, rhs: ArrayLike, bcs: BoundaryConditions
-    ) -> None:
+        self: PDE[np.ndarray],
+        lhs: Expression,
+        rhs: ArrayLike,
+        bcs: BoundaryConditions,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self: PDE[tuple[np.ndarray, ...]],
+        lhs: BlockOperator,
+        rhs: Sequence[ArrayLike],
+        bcs: Sequence[BoundaryConditions | None],
+    ) -> None: ...
+
+    def __init__(self, lhs: Any, rhs: Any, bcs: Any) -> None:
         """
         Initializes the PDE.
 
@@ -39,12 +57,23 @@ class PDE:
         Parameters
         ----------
         lhs: FinDiff object or combination of FinDiff objects
-            the left hand side of the PDE
+            the left hand side of the PDE, or a
+            :class:`~findiff.BlockOperator` for a system of equations in
+            several fields
         rhs: numpy.ndarray
-            the right hand side of the PDE
+            the right hand side of the PDE; for a system, one array (or
+            number) per equation
         bcs: BoundaryConditions
-            the boundary conditions for the PDE
+            the boundary conditions for the PDE; for a system, one
+            BoundaryConditions (or None) per field
 
+        For a system, :meth:`solve` returns a tuple with one array per
+        field. The boundary conditions of field *i* replace the rows of
+        equation *i* at their points, so equation *i* must live on the
+        points of field *i*.
+
+        .. versionchanged:: 0.17.0
+            Systems of equations with a :class:`~findiff.BlockOperator`.
         """
         self.lhs = lhs
         self.rhs = rhs
@@ -52,11 +81,14 @@ class PDE:
         self._L = None
 
     def __repr__(self):
+        if isinstance(self.bcs, (list, tuple)):
+            shapes = [None if bc is None else tuple(bc.shape) for bc in self.bcs]
+            return "PDE(%s, grid shapes %r)" % (self.lhs, shapes)
         return "PDE(%s, grid shape %r)" % (self.lhs, tuple(self.bcs.shape))
 
     def solve(
         self, solver: str | Callable | None = None, **solver_options: Any
-    ) -> np.ndarray:
+    ) -> _Solution:
         """
         Solves the PDE.
 
@@ -111,7 +143,8 @@ class PDE:
         Returns
         -------
         out : numpy.ndarray
-            Array with the solution of the PDE.
+            Array with the solution of the PDE; for a system, a tuple with
+            one array per field. Multigrid is not available for systems.
 
         Raises
         ------
@@ -128,6 +161,11 @@ class PDE:
             problem has no unique solution, typically because boundary
             conditions are missing (direct solver only).
         """
+
+        from findiff.systems import BlockOperator
+
+        if isinstance(self.lhs, BlockOperator):
+            return self._solve_system(solver, solver_options)  # type: ignore[return-value]
 
         shape = tuple(self.bcs.shape)
         if getattr(self.bcs, "is_time_dependent", False):
@@ -160,21 +198,6 @@ class PDE:
         if len(rows):
             f_flat[rows] = np.asarray(self.bcs.rhs.tocsr()[rows].toarray()).reshape(-1)
 
-        # Direct solver (default, backward compatible)
-        if solver is None or solver == "direct":
-            if solver_options:
-                raise ValueError(
-                    "solver_options are not supported with the direct solver"
-                )
-            x, condition = _solve_directly(L, f_flat)
-            if condition is not None:
-                warnings.warn(
-                    _singular_system_message(condition, L, self.lhs, self.bcs),
-                    RuntimeWarning,
-                    stacklevel=2,
-                )
-            return x.reshape(shape)
-
         if solver_options.get("x0") is not None:
             x0 = np.asarray(solver_options["x0"])
             if x0.shape not in (shape, f_flat.shape):
@@ -187,60 +210,60 @@ class PDE:
         def approximation(A):
             return _second_order_matrix(self.lhs, self.bcs, shape, rows, A)
 
-        if solver == "multigrid":
-            from findiff.multigrid import _build
+        x = _solve_linear_system(
+            L,
+            f_flat,
+            solver,
+            solver_options,
+            singular_message=lambda condition: _singular_system_message(
+                condition, L, self.lhs, self.bcs
+            ),
+            shape=shape,
+            rows=rows,
+            approximation=approximation,
+        )
+        return x.reshape(shape)  # type: ignore[return-value]
 
-            options = dict(solver_options)
-            if "tol" in options:
-                if "rtol" in options:
-                    raise ValueError("Pass only one of `rtol` and `tol`.")
-                options["rtol"] = options.pop("tol")
-            known = ("rtol", "maxiter", "x0")
-            multigrid = _build(
-                L,
-                shape,
-                rows,
-                {k: v for k, v in options.items() if k not in known},
-                approximation,
+    def _solve_system(self, solver, solver_options):
+        """Solves a system of PDEs with a BlockOperator on the left hand side;
+        returns one array per field."""
+        from findiff.systems import _system_parts
+
+        L, f_flat, shapes, offsets = _system_parts(self.lhs, self.rhs, self.bcs)
+        if solver == "multigrid" or solver_options.get("preconditioner") == "multigrid":
+            raise ValueError(
+                "Multigrid is not available for systems of PDEs; use the direct "
+                "solver, an iterative solver or the 'ilu' preconditioner."
             )
-            x = multigrid.solve(
-                f_flat,
-                x0=options.get("x0"),
-                rtol=options.get("rtol", 1e-8),
-                maxiter=options.get("maxiter"),
-            )
-            return x.reshape(shape)
-
-        # Handle preconditioner shorthand
-        preconditioner = solver_options.pop("preconditioner", None)
-        if isinstance(preconditioner, str):
-            solver_options["M"] = _make_preconditioner(
-                L, preconditioner, shape=shape, rows=rows, approximation=approximation
-            )
-            if isinstance(solver, str):
-                _set_initial_guess(solver_options, f_flat)
-        elif preconditioner is not None:
-            solver_options["M"] = preconditioner
-
-        if callable(solver):
-            result = solver(L, f_flat, **solver_options)
-            if isinstance(result, tuple):
-                x, info = result
-                if info != 0:
-                    raise RuntimeError(f"Custom solver did not converge (info={info})")
-            else:
-                x = result
-            return x.reshape(shape)
-
-        if isinstance(solver, str):
-            x = _solve_iteratively(
-                solver, self._get_iterative_solver(solver), L, f_flat, solver_options
-            )
-            return x.reshape(shape)
-
-        raise ValueError(
-            f"solver must be None, 'direct', a solver name string, "
-            f"or a callable, got {type(solver)}"
+        x0 = solver_options.get("x0")
+        if x0 is not None:
+            if isinstance(x0, (list, tuple)):
+                if len(x0) != len(shapes):
+                    raise ValueError(
+                        "The initial guess x0 has %d fields, but the system has %d."
+                        % (len(x0), len(shapes))
+                    )
+                x0 = np.concatenate([np.asarray(part).reshape(-1) for part in x0])
+            x0 = np.asarray(x0).reshape(-1)
+            if x0.shape != f_flat.shape:
+                raise ValueError(
+                    "The initial guess x0 has %d values, but the system has %d "
+                    "unknowns." % (x0.size, f_flat.size)
+                )
+            solver_options["x0"] = x0
+        x = _solve_linear_system(
+            L,
+            f_flat,
+            solver,
+            solver_options,
+            singular_message=lambda condition: _singular_system_message(
+                condition, L, None, None
+            ),
+            stacklevel=4,
+        )
+        return tuple(
+            x[start:stop].reshape(shape)
+            for shape, start, stop in zip(shapes, offsets[:-1], offsets[1:])
         )
 
     @staticmethod
@@ -275,6 +298,84 @@ class PDE:
                 f"Unknown solver '{name}'. Supported: {sorted(solvers.keys())}"
             )
         return solvers[name]
+
+
+def _solve_linear_system(
+    L,
+    f_flat,
+    solver,
+    solver_options,
+    singular_message,
+    shape=None,
+    rows=None,
+    approximation=None,
+    stacklevel=3,
+):
+    """Solves L x = f with the given solver (see PDE.solve)."""
+    # Direct solver (default, backward compatible)
+    if solver is None or solver == "direct":
+        if solver_options:
+            raise ValueError("solver_options are not supported with the direct solver")
+        x, condition = _solve_directly(L, f_flat)
+        if condition is not None:
+            warnings.warn(
+                singular_message(condition), RuntimeWarning, stacklevel=stacklevel
+            )
+        return x
+
+    if solver == "multigrid":
+        from findiff.multigrid import _build
+
+        options = dict(solver_options)
+        if "tol" in options:
+            if "rtol" in options:
+                raise ValueError("Pass only one of `rtol` and `tol`.")
+            options["rtol"] = options.pop("tol")
+        known = ("rtol", "maxiter", "x0")
+        multigrid = _build(
+            L,
+            shape,
+            rows,
+            {k: v for k, v in options.items() if k not in known},
+            approximation,
+        )
+        return multigrid.solve(
+            f_flat,
+            x0=options.get("x0"),
+            rtol=options.get("rtol", 1e-8),
+            maxiter=options.get("maxiter"),
+        )
+
+    # Handle preconditioner shorthand
+    preconditioner = solver_options.pop("preconditioner", None)
+    if isinstance(preconditioner, str):
+        solver_options["M"] = _make_preconditioner(
+            L, preconditioner, shape=shape, rows=rows, approximation=approximation
+        )
+        if isinstance(solver, str):
+            _set_initial_guess(solver_options, f_flat)
+    elif preconditioner is not None:
+        solver_options["M"] = preconditioner
+
+    if callable(solver):
+        result = solver(L, f_flat, **solver_options)
+        if isinstance(result, tuple):
+            x, info = result
+            if info != 0:
+                raise RuntimeError(f"Custom solver did not converge (info={info})")
+        else:
+            x = result
+        return np.asarray(x)
+
+    if isinstance(solver, str):
+        return _solve_iteratively(
+            solver, PDE._get_iterative_solver(solver), L, f_flat, solver_options
+        )
+
+    raise ValueError(
+        f"solver must be None, 'direct', a solver name string, "
+        f"or a callable, got {type(solver)}"
+    )
 
 
 def _check_linear(lhs):
@@ -352,6 +453,12 @@ def _singular_system_message(condition, A, operator, bcs):
         "The linear system of this PDE is %s, so its solution is not unique "
         "and the result is not reliable. " % size
     )
+    if operator is None:
+        return message + (
+            "Check the equations and the boundary conditions of each field; a "
+            "field that only appears with derivatives needs its value fixed at "
+            "one grid point."
+        )
     missing, total = _unconstrained_boundary_points(operator, bcs)
     if missing:
         return message + (

@@ -6,6 +6,13 @@ Partial Differential Equations
     :members:
 
 
+Systems of Equations
+--------------------
+
+.. autoclass:: findiff.BlockOperator
+    :members: shape, matrix, eigs, eigsh
+
+
 Nonlinear Problems
 ------------------
 

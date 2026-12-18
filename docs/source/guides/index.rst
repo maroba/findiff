@@ -60,6 +60,7 @@ domains with curved boundaries.
     :maxdepth: 1
 
     solving-pdes
+    systems-of-pdes
     nonlinear-problems
     mehrstellen
     embedded-boundaries

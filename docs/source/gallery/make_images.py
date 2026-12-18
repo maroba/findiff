@@ -70,6 +70,7 @@ FIGURES = [
     "fractional",
     "staggered_compact",
     "layered_wall",
+    "timoshenko_beam",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

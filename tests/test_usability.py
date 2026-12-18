@@ -646,7 +646,8 @@ class TestPackaging:
         assert (Path(findiff.__file__).parent / "py.typed").exists()
         annotations = Diff.__init__.__annotations__
         assert {"axis", "grid", "periodic", "acc", "return"} <= set(annotations)
-        assert PDE.solve.__annotations__["return"] == "np.ndarray"
+        # an array for an operator, a tuple of arrays for a block operator
+        assert PDE.solve.__annotations__["return"] == "_Solution"
 
     def test_deprecation_warning_points_to_the_current_documentation(self):
         with pytest.warns(

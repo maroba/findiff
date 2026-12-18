@@ -61,6 +61,47 @@ same order. For :math:`u'' = -\sin x` on :math:`[0, 2]` with
     solve(41, acc=4), solve(81, acc=4)     # 3.1e-06, 6.7e-08: order 4 or better
 
 
+Systems of Equations
+--------------------
+
+Several fields :math:`u_1, \ldots, u_m` that are coupled by linear
+equations, :math:`\sum_j L_{ij} u_j = f_i`, give a block matrix
+
+.. math::
+
+    \begin{pmatrix} A_{11} & \cdots & A_{1m} \\ \vdots & & \vdots \\
+    A_{m1} & \cdots & A_{mm} \end{pmatrix}
+    \begin{pmatrix} u_1 \\ \vdots \\ u_m \end{pmatrix} =
+    \begin{pmatrix} f_1 \\ \vdots \\ f_m \end{pmatrix},
+
+where :math:`A_{ij}` is the matrix of :math:`L_{ij}`: a differential operator,
+a multiple of the identity, or zero. The unknowns are the fields one after
+the other, so field :math:`j` takes the indices from :math:`o_j` to
+:math:`o_{j+1} - 1`, with :math:`o_{j+1} = o_j + N_j` for its :math:`N_j`
+points. Boundary conditions replace rows as before: a condition of field
+:math:`i` at its point :math:`k` replaces row :math:`o_i + k`, the equation
+:math:`i` at that point, by the condition, which acts on field :math:`i`
+only. This needs equation :math:`i` to live on the points of field
+:math:`i`.
+
+Each field needs the conditions that its highest derivatives require. A
+field that appears without derivatives, as :math:`v` in :math:`u'' - v = f`,
+:math:`v - u = 0`, needs none, and one that appears only with derivatives
+in all equations is fixed only up to a constant. The accuracy is that of the
+blocks, as for a single equation: the system
+
+.. math::
+
+    u'' - v = f, \qquad v'' + u = g
+
+converges with order 2 for ``acc=2`` and order 4 for ``acc=4``. A higher
+derivative can also be written as a system of lower ones: the biharmonic
+equation :math:`\nabla^4 u = f` with :math:`u = 0` and :math:`\nabla^2 u = 0`
+on the boundary is :math:`\nabla^2 u - v = 0`, :math:`\nabla^2 v = f`, two
+Laplacians that need only one boundary condition each.
+:doc:`../gallery/timoshenko_beam` solves a system of two equations for a
+thick beam.
+
 Solving the System
 ------------------
 

@@ -15,7 +15,8 @@ Features:
 - Fully vectorized for speed
 - Calculate raw finite difference coefficients for any order and accuracy for uniform and non-uniform grids, and interpolation weights
 - Generate matrix representations of arbitrary linear differential operators
-- Solve partial differential equations with Dirichlet, Neumann or Robin boundary conditions
+- Solve partial differential equations with Dirichlet, Neumann or Robin boundary conditions,
+  also systems of equations for several fields
 - Generate differential operators for generic stencils
 - Analyze schemes: symbol, modified wavenumber, stable time steps, truncation error and modified equation
 - Create symbolic representations of finite difference schemes
@@ -54,6 +55,7 @@ from .pde import PDE, BoundaryConditions
 from .pml import PML
 from .sbp import SBP
 from .stencils import Stencil, StencilSet
+from .systems import BlockOperator
 from .vector import (
     Biharmonic,
     Curl,
@@ -68,6 +70,7 @@ from .vector import (
 from .weno import ENO, TVD, WENO
 
 __all__ = [
+    "BlockOperator",
     "coefficients",
     "CompactScheme",
     "CurvilinearGrid",

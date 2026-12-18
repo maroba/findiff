@@ -56,7 +56,8 @@ For the practical use of each feature, see the :doc:`user guide
 
 :doc:`boundary-value-problems`
     How a differential equation with boundary conditions becomes a linear
-    system, how it is solved, and eigenvalue problems.
+    system, systems of equations for several fields, how they are solved,
+    and eigenvalue problems.
 
 :doc:`nonlinear-problems`
     Newton's method for nonlinear equations, Jacobians from stencils and

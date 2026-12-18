@@ -200,6 +200,7 @@ FIGURES = [
     "stencils",
     "stiff_integrators",
     "strain",
+    "timoshenko_beam",
     "vortices",
 ]
 # examples with an animation: simulate() and animate(*result, path)
@@ -1345,3 +1346,21 @@ def test_gallery_layered_wall():
         x, u = profiles[average]
         assert -0.8 * (u[1] - u[0]) / (x[1] - x[0]) == pytest.approx(flux, abs=0.01)
     np.testing.assert_allclose(profiles["cell"][1], example.exact(profiles["cell"][0]))
+
+
+def test_gallery_timoshenko_beam():
+    import numpy as np
+
+    example = _gallery_example("timoshenko_beam")
+    deep, (x, w, theta), ratios = example.compute()
+    # the solution is a polynomial of degree 4, exact with acc=4
+    w_exact, theta_exact = example.exact(x, deep)
+    np.testing.assert_allclose(w, w_exact, rtol=1e-10, atol=1e-14)
+    np.testing.assert_allclose(theta, theta_exact, rtol=1e-10, atol=1e-14)
+    # 28 % more deflection than Euler-Bernoulli for a beam three times as long as high
+    assert ratios[1] == pytest.approx(1.2765, abs=1e-4)
+    area, inertia = example.section(1.0)
+    formula = 1 + 48 * example.E * inertia / (
+        5 * example.KAPPA * example.G * area * example.SLENDERNESS**2
+    )
+    np.testing.assert_allclose(ratios, formula, rtol=1e-8)

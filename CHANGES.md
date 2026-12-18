@@ -212,6 +212,15 @@
   (constant or field direction) and `Biharmonic(h=...)`, the last two operators with matrices
   that can be used in a `PDE`. `Divergence` also takes tensor fields of shape (M, N, ...) and
   returns sum_j d_j T_ij.
+- Systems of linear equations for several fields: `BlockOperator([[A, B], [C, D]])` with
+  blocks that are operators, numbers or `None`. It applies to a tuple of fields, has the sparse
+  matrix of the whole system, and can be added, subtracted and multiplied by numbers.
+  `PDE(block_operator, (f, g), (bc_u, bc_v)).solve()` returns one array per field (a field
+  without derivatives takes `None` as its boundary conditions), with the direct or the
+  iterative solvers; `eigs` and `eigsh` work for block operators. New guide "Systems of PDEs",
+  gallery example "A thick beam" (Timoshenko).
+- `PDE` is generic in its result for type checkers: `np.ndarray` for an operator, a tuple of
+  arrays for a block operator. A wrong call is now reported as `call-overload`.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x
