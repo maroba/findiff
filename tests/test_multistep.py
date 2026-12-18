@@ -68,11 +68,12 @@ def test_bdf_is_stable_for_stiff_problems():
             u = TimeDependentPDE(Diff(0, h) ** 2, mode, bc, t).solve(method)
             # stable despite the large time step, and roughly right
             assert np.abs(u - np.exp(lam * 0.5) * mode).max() < 3e-3
-        # the same with an iterative solver
-        u = TimeDependentPDE(Diff(0, h) ** 2, mode, bc, t).solve(
-            "bdf3", solver="gmres", preconditioner="ilu", rtol=1e-12
-        )
-        assert np.abs(u).max() < 0.01
+    # the same with an iterative solver (outside the block above: old SciPy
+    # versions warn about the default of `atol`)
+    u = TimeDependentPDE(Diff(0, h) ** 2, mode, bc, t).solve(
+        "bdf3", solver="gmres", preconditioner="ilu", rtol=1e-12
+    )
+    assert np.abs(u).max() < 0.01
 
 
 def test_bdf_for_algebraic_and_nonlinear_equations():
