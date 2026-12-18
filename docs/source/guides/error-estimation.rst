@@ -100,11 +100,43 @@ mixed. Pass ``acc`` to ``estimate_error`` to use one accuracy order for all
 of them.
 
 
+Compact Schemes and Staggered Grids
+-----------------------------------
+
+.. versionadded:: 0.17.0
+
+``estimate_error`` also works for compact schemes and on staggered grids. A
+compact derivative is compared with the compact scheme of the next higher
+accuracy order with the same number of points on the left-hand side; its
+accuracy order is the one of its scheme, so the ``acc`` parameter does not
+change it:
+
+.. code:: python
+
+    x = np.linspace(0, 2 * np.pi, 100)
+    dx = x[1] - x[0]
+
+    d_dx = Diff(0, dx, compact=3, acc=4)
+    result = d_dx.estimate_error(np.sin(x))
+    print(result.error.max())                              # 3.22e-06
+    print(np.abs(result.derivative - np.cos(x)).max())     # 3.21e-06, the true error
+
+On a staggered grid (``to="midpoints"`` or ``to="nodes"``), the estimate has
+the shape of the result:
+
+.. code:: python
+
+    x_mid = x[:-1] + dx / 2
+
+    d_dx = Diff(0, dx, to="midpoints", acc=4)
+    result = d_dx.estimate_error(np.sin(x))  # 99 values, at x_mid
+    print(result.error.max())                                # 5.98e-07
+    print(np.abs(result.derivative - np.cos(x_mid)).max())   # 5.96e-07
+
+
 Limitations
 -----------
 
-- **Compact schemes**: ``estimate_error`` is not supported when using compact
-  (implicit) finite differences and will raise ``NotImplementedError``.
 - **Boundary points**: Near the grid boundary, different stencils are used
   (forward/backward instead of central). The error estimate is still valid
   but may be less tight at these points.

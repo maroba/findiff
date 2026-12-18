@@ -168,8 +168,6 @@ def test_operator_algebra_and_errors():
         (d_mid + Diff(0, h)).matrix(21)
     with pytest.raises(ValueError, match="eigenvalue"):
         d_mid.eigs(21)
-    with pytest.raises(NotImplementedError):
-        d_mid.stencil(21)
     with pytest.raises(ValueError, match="`to`"):
         Diff(0, h, to="faces")
     with pytest.raises(ValueError, match="staggered"):
@@ -260,3 +258,78 @@ def test_stability_check_skips_staggered_derivatives():
     op = Interpolation(0, h, to="nodes", acc=6) * Diff(0, h, acc=6, to="midpoints") ** 2
     assert op.output_shape(21) == (21,)
     _warn_if_unstable(op, True, (21,))  # no error, no warning
+
+
+# stencils on staggered grids
+
+
+@pytest.mark.parametrize("periodic", [False, True])
+@pytest.mark.parametrize("acc", [2, 4, 6])
+@pytest.mark.parametrize("to", ["midpoints", "nodes"])
+def test_stencils_match_operator(to, acc, periodic):
+    x, x_mid, h = _grid(24, periodic)
+    src = x if to == "midpoints" else x_mid
+    if not periodic and to == "nodes":
+        src = x_mid
+    f = np.sin(src)
+    d = Diff(0, h, periodic=periodic, to=to, acc=acc)
+    stencils = d.stencil(f.shape)
+    expected = d(f)
+    assert stencils.output_shape == expected.shape
+    np.testing.assert_allclose(stencils.apply_all(f), expected, atol=1e-12)
+    for i in [0, 1, len(expected) // 2, -1]:
+        np.testing.assert_allclose(stencils.apply(f, i), expected[i], atol=1e-12)
+    with pytest.raises(IndexError):
+        stencils.apply(f, len(expected))
+
+
+def test_stencils_have_half_integer_offsets():
+    h = 0.1
+    stencils = Diff(0, h, to="midpoints", acc=4).stencil((20,))
+    center = stencils.data[("C",)]
+    assert list(center) == [(-1.5,), (-0.5,), (0.5,), (1.5,)]
+    np.testing.assert_allclose(
+        list(center.values()), np.array([1, -27, 27, -1]) / (24 * h)
+    )
+    assert list(stencils.data[("L",)]) == [(-0.5,), (0.5,), (1.5,), (2.5,), (3.5,)]
+    # the first node lies half a cell below the first midpoint
+    nodes = Diff(0, h, to="nodes").stencil((20,))
+    assert list(nodes.data[("L",)]) == [(0.5,), (1.5,), (2.5,)]
+    assert list(nodes.data[("C",)]) == [(-0.5,), (0.5,)]
+    assert type(nodes.data[("C",)][(0.5,)]) is float
+
+
+def test_stencils_2d_and_back_to_the_nodes():
+    h = 0.1
+    stencils = Diff(1, h, to="midpoints").stencil((6, 8))
+    assert stencils.output_shape == (6, 7)
+    assert stencils.data[("C", "C")] == {(0, -0.5): -10.0, (0, 0.5): 10.0}
+    # to the midpoints and back: integer offsets again
+    laplacian = Diff(0, h, to="nodes") * Diff(0, h, to="midpoints")
+    stencils = laplacian.stencil((10,))
+    assert list(stencils.data[("C",)]) == [(-1,), (0,), (1,)]
+    np.testing.assert_allclose(
+        list(stencils.data[("C",)].values()), np.array([1, -2, 1]) / h**2
+    )
+
+
+def test_stencils_of_sums_on_staggered_grids():
+    x, x_mid, h = _grid(16, periodic=True)
+    d_mid = Diff(0, h, periodic=True, to="midpoints")
+    to_mid = d_mid**0
+    stencils = (d_mid + 2 * to_mid).stencil((16,))
+    assert set(stencils.data[("C",)]) == {(-0.5,), (0.5,)}
+    d_nodes = Diff(0, h, periodic=True, to="nodes")
+    with pytest.raises(ValueError, match="different points"):
+        (d_mid + d_nodes).stencil((16,))
+
+
+def test_no_stencils_for_compact_schemes():
+    h = 0.1
+    for d in [
+        Diff(0, h, compact=3, acc=4),
+        Diff(0, h, to="midpoints", compact=3, acc=6),
+        Diff(0, h) + Diff(1, h, compact=3) ** 2,
+    ]:
+        with pytest.raises(NotImplementedError, match="matrix()"):
+            d.stencil((12, 12))

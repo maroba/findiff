@@ -157,9 +157,33 @@ only constants are in its null space. The gallery examples
 properties, and :doc:`../theory/staggered-grids` explains why staggered
 derivatives are more accurate than derivatives on the nodes.
 
+Stencils
+--------
+
+.. versionadded:: 0.17.0
+
+``stencil()`` gives the stencils of a staggered operator, too. Their offsets
+are counted from the point of the result, so along the staggered axis they are
+half-integers:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 101)
+    dx = x[1] - x[0]
+
+    stencils = Diff(0, dx, to="midpoints", acc=4).stencil(x.shape)
+    stencils.data[("C",)]
+
+.. code:: python
+
+    {(-1.5,): 4.1666..., (-0.5,): -112.5, (0.5,): 112.5, (1.5,): -4.1666...}
+
+which is :math:`(f_{i-1} - 27 f_i + 27 f_{i+1} - f_{i+2}) / (24 h)` at the
+midpoint between the nodes :math:`i` and :math:`i + 1`.
+``stencils.apply_all(f)`` returns the derivative at all midpoints, and
+``stencils.apply(f, i)`` the one at midpoint ``i``.
+
 Limitations
 -----------
 
-Compact schemes, ``boundary="centered"`` and stencils (``stencil()``) are not
-available for staggered operators, and neither are periodic non-uniform
-axes.
+``boundary="centered"`` is not available for staggered operators.
