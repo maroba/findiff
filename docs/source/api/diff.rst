@@ -46,6 +46,8 @@ Error Estimates
 
     See :doc:`../guides/error-estimation`.
 
+.. autofunction:: findiff.richardson
+
 
 Exceptions
 ----------

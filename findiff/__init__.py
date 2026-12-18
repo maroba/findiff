@@ -31,8 +31,8 @@ Features:
   operators with SAT boundary conditions, nonlinear problems with Newton's method, more time
   integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
   Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT),
-  matrix-free operators and adjoints, the calculus of finite differences and fractional
-  derivatives
+  matrix-free operators and adjoints, Richardson extrapolation and defect correction, the
+  calculus of finite differences and fractional derivatives
 """
 
 __version__ = "0.16.3"
@@ -44,6 +44,7 @@ from .compatible import Coef, Coefficient, FinDiff, Id
 from .conservative import Convection, DivGrad
 from .curvilinear import CurvilinearGrid
 from .embedded import EmbeddedDomain
+from .extrapolation import richardson
 from .fast_poisson import FastPoisson
 from .filters import Dissipation, Filter
 from .findiff import GridSizeError
@@ -86,6 +87,7 @@ __all__ = [
     "Dissipation",
     "ErrorEstimate",
     "FastPoisson",
+    "richardson",
     "FinDiff",
     "Filter",
     "FractionalDiff",

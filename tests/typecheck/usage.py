@@ -47,6 +47,7 @@ from findiff import (
     VectorLaplacian,
     calculus,
     coefficients,
+    richardson,
 )
 from findiff.analysis import (
     ErrorTerm,
@@ -155,6 +156,13 @@ assert_type(operator.matvec(np.zeros(21)), Any)
 assert_type(fast.aslinearoperator().matvec(np.zeros(21 * 21)), Any)
 PDE(d2, f, bc).solve(solver="gmres", matrix_free=True)
 d2.aslinearoperator()  # type: ignore[call-arg]
+
+# Richardson extrapolation and defect correction
+assert_type(richardson(np.zeros(3), np.zeros(5), 2), Any)
+richardson(1.0, 2.0, order=2, ratio=3)
+PDE(d2, f, bc).solve(correct=4)
+richardson(np.zeros(3), np.zeros(5))  # type: ignore[call-arg]
+PDE(d2, f, bc).solve(correct="high")  # type: ignore[arg-type]
 
 # further Runge-Kutta methods and Butcher tableaux
 heun = ButcherTableau([[0, 0], [1, 0]], [0.5, 0.5])

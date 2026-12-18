@@ -92,6 +92,7 @@ class PDE(Generic[_Solution]):
         *,
         pin: tuple[Any, ...] | list[tuple[Any, ...]] | None = None,
         matrix_free: bool = False,
+        correct: int | None = None,
         **solver_options: Any,
     ) -> _Solution:
         """
@@ -158,6 +159,21 @@ class PDE(Generic[_Solution]):
             about as much as an application of the operator.
 
             .. versionadded:: 0.17.0
+        correct : int, optional
+            Defect correction to the accuracy order ``correct``: the system
+            is solved with the operator as given, of accuracy order
+            :math:`p`, and the solution is corrected with the residual of
+            the operator of order ``correct`` (each derivative of the
+            expression at that order), :math:`u \\leftarrow u + A_p^{-1}(f -
+            A_q u)`. This one correction raises the order of the solution
+            from :math:`p` to :math:`\\min(q, 2p)`, so usually to
+            :math:`p + 2` with ``correct=p + 2``. The system of order
+            :math:`p`, which is sparser and easier to solve, is factorized
+            once with the direct solver and used twice; the matrix of order
+            :math:`q` is only multiplied with. Boundary conditions keep their
+            own order.
+
+            .. versionadded:: 0.17.0
 
         \\*\\*solver_options
             Additional keyword arguments passed to the iterative solver.
@@ -203,7 +219,14 @@ class PDE(Generic[_Solution]):
 
         from findiff.systems import BlockOperator
 
+        if correct is not None and matrix_free:
+            raise ValueError(
+                "correct is not available with matrix_free=True; solve with the "
+                "matrix, or with an operator of the higher order directly."
+            )
         if isinstance(self.lhs, BlockOperator):
+            if correct is not None:
+                raise ValueError("correct is not available for systems of PDEs.")
             if matrix_free:
                 raise ValueError(
                     "matrix_free is not available for systems of PDEs; the "
@@ -245,11 +268,36 @@ class PDE(Generic[_Solution]):
         L = _with_boundary_rows(self._L, self.bcs.lhs, rows)
         if len(rows):
             f_flat[rows] = np.asarray(self.bcs.rhs.tocsr()[rows].toarray()).reshape(-1)
-        if solver == "fft":
-            return _solve_with_fft(  # type: ignore[return-value]
-                L, f_flat, shape, rows, pin, solver_options
+        high = None
+        if correct is not None:
+            high = _higher_order_operator(self.lhs, correct)
+            high = _with_boundary_rows(
+                high._square_matrix(shape, "A PDE"), self.bcs.lhs, rows
             )
+        if solver == "fft":
+            if high is None:
+                return _solve_with_fft(  # type: ignore[return-value]
+                    L, f_flat, shape, rows, pin, solver_options
+                )
+            if pin is not None:
+                raise ValueError(
+                    "pin is not available with solver='fft' and correct; a "
+                    "periodic problem needs no correction, since the FFT solver "
+                    "takes any accuracy order on periodic axes."
+                )
+            x = _defect_correction(
+                high,
+                f_flat,
+                lambda b, first: _solve_with_fft(
+                    L, b, shape, rows, None, dict(solver_options)
+                ).reshape(-1),
+            )
+            return x.reshape(shape)  # type: ignore[return-value]
         if pin is not None:
+            if high is not None:
+                high, _ = _apply_pins(
+                    high, f_flat.copy(), pin, [shape], [0], rows, False
+                )
             L, f_flat = _apply_pins(L, f_flat, pin, [shape], [0], rows, False)
 
         if solver_options.get("x0") is not None:
@@ -264,14 +312,51 @@ class PDE(Generic[_Solution]):
         def approximation(A):
             return _second_order_matrix(self.lhs, self.bcs, shape, rows, A)
 
+        def singular_message(condition):
+            return _singular_system_message(condition, L, self.lhs, self.bcs)
+
+        if high is not None:
+            if solver is None or solver == "direct":
+                if solver_options:
+                    raise ValueError(
+                        "solver_options are not supported with the direct solver"
+                    )
+                solve_low, condition = _direct_solver(L)
+                if condition is not None:
+                    warnings.warn(
+                        singular_message(condition), RuntimeWarning, stacklevel=2
+                    )
+
+                def low_order(b, first):
+                    return solve_low(b)
+
+            else:
+
+                def low_order(b, first):
+                    options = dict(solver_options)
+                    if not first:
+                        options.pop("x0", None)
+                    return _solve_linear_system(
+                        L,
+                        b,
+                        solver,
+                        options,
+                        singular_message=singular_message,
+                        shape=shape,
+                        rows=rows,
+                        approximation=approximation,
+                        stacklevel=4,
+                    )
+
+            x = _defect_correction(high, f_flat, low_order)
+            return x.reshape(shape)  # type: ignore[return-value]
+
         x = _solve_linear_system(
             L,
             f_flat,
             solver,
             solver_options,
-            singular_message=lambda condition: _singular_system_message(
-                condition, L, self.lhs, self.bcs
-            ),
+            singular_message=singular_message,
             shape=shape,
             rows=rows,
             approximation=approximation,
@@ -671,6 +756,14 @@ def _solve_directly(A, b):
     working precision, the solution (which is not reliable then) and the
     estimated condition number.
     """
+    solve, condition = _direct_solver(A)
+    return solve(b), condition
+
+
+def _direct_solver(A):
+    """A function that solves A x = b with the sparse LU factorization of A,
+    and ``None`` or, if A is singular to working precision, the estimated
+    condition number."""
     from scipy.sparse.linalg import LinearOperator, onenormest, splu
 
     A = sparse.csr_matrix(A)
@@ -683,15 +776,21 @@ def _solve_directly(A, b):
     try:
         lu = splu(scaled)
     except RuntimeError:  # exactly singular
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", MatrixRankWarning)
-            return np.asarray(spsolve(A, b)), np.inf
-    x = _solve_factorized(lu, scale * b, real_factors)
+
+        def solve_singular(b):
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", MatrixRankWarning)
+                return np.asarray(spsolve(A, b))
+
+        return solve_singular, np.inf
+
+    def solve(b):
+        return _solve_factorized(lu, scale * b, real_factors)
 
     pivots = np.abs(lu.U.diagonal())
     largest = pivots.max()
     if largest > 0 and pivots.min() >= _SUSPICIOUS_PIVOT_RATIO * largest:
-        return x, None
+        return solve, None
     inverse = LinearOperator(
         scaled.shape,
         matvec=lu.solve,
@@ -701,8 +800,8 @@ def _solve_directly(A, b):
     with np.errstate(all="ignore"):
         condition = abs(scaled).sum(axis=0).max() * onenormest(inverse)
     if not condition < _SINGULAR_CONDITION:
-        return x, condition
-    return x, None
+        return solve, condition
+    return solve, None
 
 
 def _singular_system_message(condition, A, operator, bcs):
@@ -799,6 +898,47 @@ def _second_order_operator(lhs):
         # matrix stands
         return None
     return low
+
+
+def _higher_order_operator(lhs, acc):
+    """A copy of the operator with all derivatives at the accuracy order
+    `acc`."""
+    import copy
+
+    if isinstance(acc, bool) or not isinstance(acc, numbers.Integral):
+        raise ValueError(f"correct must be an even accuracy order, got {acc!r}.")
+    leaves = lhs._diff_leaves()
+    if not leaves:
+        raise ValueError(
+            "correct needs an operator with derivatives (Diff), whose accuracy "
+            f"order can be raised; {lhs} has none."
+        )
+    if any(leaf.scheme is not None for leaf in leaves):
+        raise ValueError(
+            "correct is not available for compact schemes, whose order is set by "
+            "the scheme; use a compact scheme of higher order instead."
+        )
+    high = max(leaf.acc for leaf in leaves)
+    if acc % 2 or acc <= high:
+        raise ValueError(
+            f"correct must be an even accuracy order higher than that of the "
+            f"operator ({high}), got {acc}."
+        )
+    operator = copy.deepcopy(lhs)
+    for leaf in operator._diff_leaves():
+        leaf.set_accuracy(int(acc))
+    return operator
+
+
+def _defect_correction(high, f, solve_low):
+    """Solves the system of low order and corrects the solution once with
+    the residual of the system `high` of higher order,
+    x <- x + low^-1 (f - high x). `solve_low(b, first)` solves the system of
+    low order. More corrections would not raise the order further, and for
+    orders far apart the iteration diverges (the one-sided boundary stencils
+    differ too much)."""
+    x = solve_low(f, True)
+    return x + solve_low(f - high @ x, False)
 
 
 def _second_order_matrix(lhs, bcs, shape, rows, A):

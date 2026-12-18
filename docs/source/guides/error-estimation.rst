@@ -134,6 +134,50 @@ the shape of the result:
     print(np.abs(result.derivative - np.cos(x_mid)).max())   # 5.96e-07
 
 
+Richardson Extrapolation
+------------------------
+
+.. versionadded:: 0.17.0
+
+``estimate_error`` compares two accuracy orders on one grid. Richardson
+extrapolation compares one accuracy order on two grids, the second with half
+the spacing, and combines both results to one of higher order.
+:func:`~findiff.richardson` takes the coarse and the fine result and the
+order :math:`p` of their error:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import Diff, richardson
+
+    def second_derivative(n):
+        x = np.linspace(0, 1, n)
+        return x, (Diff(0, x[1] - x[0]) ** 2)(np.exp(x))
+
+    x, coarse = second_derivative(21)
+    _, fine = second_derivative(41)      # half the spacing, same end points
+    best = richardson(coarse, fine, order=2)
+
+    np.abs(coarse - np.exp(x)).max()        # 5.9e-03
+    np.abs(fine[::2] - np.exp(x)).max()     # 1.5e-03
+    np.abs(best - np.exp(x))[1:-1].max()    # 1.1e-08 inside
+    np.abs(best - np.exp(x)).max()          # 5.4e-05 at the ends
+
+The result lives on the coarse grid; ``fine`` may have :math:`2(n-1)+1`
+points (both ends included), :math:`2n` points (periodic grids without the
+endpoint), or the coarse shape if it has been restricted already. The
+difference ``fine[::2] - best`` estimates the error of the fine result.
+
+The order rises from :math:`p` to :math:`p + 2` where the error contains only
+even powers of :math:`h`, as for centered differences; at the ends, the
+one-sided stencils also have odd powers, and the order rises to :math:`p + 1`
+only. ``ratio`` sets another refinement than 2, and scalars work as well:
+one step of Romberg integration is ``richardson(T_h, T_h2, order=2)`` for two
+trapezoidal sums. Richardson extrapolation works for any computation with a
+known order, also for solutions of boundary value problems; for those,
+:doc:`solving-pdes` describes defect correction, which gets the higher order
+on one grid.
+
 Limitations
 -----------
 
