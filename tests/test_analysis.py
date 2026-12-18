@@ -344,3 +344,78 @@ def test_docstring_examples():
     result = doctest.testmod(findiff.analysis)
     assert result.attempted > 5
     assert result.failed == 0
+
+
+# remaining paths
+
+
+def test_symbol_of_other_operators_from_their_stencils():
+    from findiff import MehrstellenLaplacian
+
+    lap = MehrstellenLaplacian(h=[H, H])
+    tx, ty = np.meshgrid(THETA, THETA[:4], indexing="ij")
+    sigma = symbol(lap, (tx, ty))
+    # the stencil of the Mehrstellen operator applied to the Fourier mode
+    expected = (
+        -20 + 4 * (np.cos(tx) + np.cos(ty)) * 2 + 4 * np.cos(tx) * np.cos(ty)
+    ) / (6 * H**2)
+    _close(sigma, expected)
+
+
+def test_symbol_of_operator_without_stencils():
+    from findiff.operators import Expression
+
+    class NoStencils(Expression):
+        def __call__(self, f, *args, **kwargs):  # pragma: no cover
+            return f
+
+        def matrix(self, shape):  # pragma: no cover
+            raise NotImplementedError
+
+        def stencil(self, shape):
+            raise NotImplementedError("no stencils here")
+
+    with pytest.raises(TypeError, match="no stencils here"):
+        symbol(NoStencils(), (THETA,))
+
+
+def test_symbol_with_zero_dimensional_coefficient():
+    _close(symbol(np.array(2.0) * Diff(0, H), THETA), 2j * np.sin(THETA) / H)
+
+
+def test_stable_time_step_needs_free_points():
+    bcs = BoundaryConditions((5,))
+    for i in range(5):
+        bcs[i] = 0
+    with pytest.raises(ValueError, match="could not be estimated"):
+        stable_time_step(Diff(0, H) ** 2, 5, "rk4", bcs)
+
+
+def test_series_arithmetic():
+    from findiff.analysis import _series_inv, _SeriesValue
+
+    a = _SeriesValue([1.0, 2.0, 3.0])
+    b = _SeriesValue([2.0, -1.0, 0.5])
+    np.testing.assert_allclose((a * b).coefs, [2, 3, 4.5])
+    np.testing.assert_allclose((2 * a).coefs, [2, 4, 6])
+    np.testing.assert_allclose((a - b).coefs, [-1, 3, 2.5])
+    np.testing.assert_allclose((a - 1).coefs, [0, 2, 3])
+    np.testing.assert_allclose((-a).coefs, [-1, -2, -3])
+    np.testing.assert_allclose((a / b * b).coefs, a.coefs)
+    np.testing.assert_allclose((1 / a * a).coefs, [1, 0, 0], atol=1e-14)
+    np.testing.assert_allclose((a**2).coefs, [1, 4, 10])
+    with pytest.raises(ZeroDivisionError, match="pole"):
+        _series_inv(np.array([0.0, 1.0]))
+
+
+def test_leading_error_term_of_exact_operator(monkeypatch):
+    import findiff.analysis as analysis
+
+    def exact_series(operator, num_terms):
+        series = np.zeros(num_terms, dtype=complex)
+        series[1] = 1j
+        return series, H
+
+    monkeypatch.setattr(analysis, "_symbol_series", exact_series)
+    with pytest.raises(ValueError, match="exact for polynomials"):
+        leading_error_term(Diff(0, H))
