@@ -90,6 +90,15 @@ short waves lag behind and appear as wiggles behind the pulse. This
 problems, and Fourier analysis predicts it exactly.
 :doc:`../gallery/dispersion` shows it for several schemes.
 
+Upwind schemes are not symmetric, and their modified wavenumber is complex:
+for the first derivative, the imaginary part of :math:`k'` makes a wave decay
+as it travels. This *numerical dissipation* damps the short waves that a
+centered scheme would let wander off with the wrong speed. The functions in
+``findiff.analysis`` (:doc:`../guides/analysis`) compute the symbol and the
+modified wavenumber of any operator with constant coefficients, the leading
+term of its truncation error and its modified equation (Vichnevetsky and
+Bowles, 1982; Warming and Hyett, 1974).
+
 
 Compact Schemes
 ---------------

@@ -18,8 +18,9 @@ stability region.
 
 **Diffusion** :math:`u_t = D\,u_{xx}` has negative real eigenvalues down to
 almost :math:`-4D/h^2`. Forward Euler is stable on the real axis from
-:math:`-2` to :math:`0`, so it needs :math:`dt \le h^2/(2D)`. With
-:math:`0.9` times this step, all eigenvalues lie in the blue disk; with
+:math:`-2` to :math:`0`, so it needs :math:`dt \le h^2/(2D)`;
+:func:`findiff.analysis.stable_time_step` computes this limit for any
+operator, grid and method. With :math:`0.9` times this step, all eigenvalues lie in the blue disk; with
 :math:`1.25` times, the fastest modes lie outside and grow. RK4 reaches
 :math:`-2.79` on the real axis and is still stable with the larger step. The
 limit falls with :math:`h^2`: halving the grid spacing takes four times as
@@ -35,7 +36,10 @@ to :math:`\pm 2.83\,i` and is stable for Courant numbers :math:`c\,dt/h` up to
 Backward Euler and Crank-Nicolson are stable in the whole left half-plane
 (A-stable), so diffusion and advection are stable with them for any time step;
 the step only limits the accuracy. findiff estimates the largest eigenvalue
-before an explicit method starts and warns if the step is too large.
+before an explicit method starts and warns if the step is too large. The
+stability functions :math:`R` are available as
+:func:`findiff.analysis.stability_function`, and :doc:`../guides/analysis`
+explains the tools for the stability analysis.
 
 .. literalinclude:: stability_regions.py
     :language: python

@@ -105,6 +105,39 @@ for the wave equation with ``acc=2`` is the Courant condition
 as produced by one-sided boundary stencils from ``acc=4`` on, make it
 unstable (:doc:`boundaries`).
 
+**Computing the limits.** The function
+:func:`findiff.analysis.stable_time_step` evaluates the condition
+:math:`|R(\lambda \Delta t)| \le 1` for the eigenvalues of a given operator
+on a given grid (:doc:`../guides/analysis`). For the diffusion equation with
+forward Euler it returns :math:`h^2 / (2D)`, for upwind advection the Courant
+condition :math:`c \Delta t \le h`.
+
+**The modified equation.** Stability says that errors do not grow; the
+*modified equation* says what kind of error the scheme makes (Warming and
+Hyett, 1974). Expand the factor :math:`R(\Delta t\,\sigma(k))` by which a
+step multiplies the Fourier mode :math:`e^{ikx}` (:math:`\sigma` is the
+symbol of the spatial operator) and write
+:math:`\log R / \Delta t = \sum_m b_m (ik)^m`. Then the numerical solution
+satisfies
+
+.. math::
+
+    u_t = \sum_m b_m \frac{\partial^m u}{\partial x^m}
+
+up to terms of higher order. For the first order upwind scheme of
+:math:`u_t + c\,u_x = 0` with forward Euler,
+
+.. math::
+
+    u_t + c\,u_x = \frac{c\,h}{2}\,(1 - \nu)\, u_{xx} + \ldots,
+    \qquad \nu = \frac{c \Delta t}{h}:
+
+the scheme adds a numerical diffusion, which is positive (stabilizing) for
+:math:`\nu < 1`, vanishes at :math:`\nu = 1`, where the scheme shifts the
+solution exactly by one cell per step, and turns negative beyond, where the
+scheme is unstable. :func:`findiff.analysis.modified_equation` computes the
+coefficients :math:`b_m` for any scheme.
+
 **Accuracy in time.** The total error is the sum of the errors in space and
 in time. A time stepper of order :math:`q` has an error that falls like
 :math:`\Delta t^q`. If the time step is limited by stability, as for explicit

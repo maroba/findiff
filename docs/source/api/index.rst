@@ -16,4 +16,5 @@ Complete reference for all public modules in *findiff*.
     vector
     symbolic
     calculus
+    analysis
     legacy

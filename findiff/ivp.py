@@ -791,12 +791,14 @@ def _warn_if_unstable(operator, second_order, shape):
 _CHECK_POINTS = 201
 
 
-# Stability functions R(z) of the explicit methods: a mode with eigenvalue
+# Stability functions R(z) of the methods: a mode with eigenvalue
 # lambda is multiplied by R(dt * lambda) in each time step.
 _STABILITY_FUNCTIONS = {
     "forward-euler": lambda z: 1 + z,
     "ssprk3": lambda z: 1 + z + z**2 / 2 + z**3 / 6,
     "rk4": lambda z: 1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24,
+    "backward-euler": lambda z: 1 / (1 - z),
+    "crank-nicolson": lambda z: (1 + z / 2) / (1 - z / 2),
 }
 
 

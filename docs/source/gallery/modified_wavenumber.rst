@@ -30,9 +30,11 @@ The compact scheme of sixth order gets by with 4.0, and the spectral-like
 compact scheme, which trades accuracy order for resolution, with 2.6, not far
 from the limit of two.
 
-The program computes the explicit curves from the coefficients that
-``coefficients`` returns; the compact schemes provide ``modified_wavenumber``
-themselves.
+The program computes the curves with
+:func:`findiff.analysis.modified_wavenumber`, which works for any derivative:
+explicit, compact, upwind (where the imaginary part describes the damping) or
+on a staggered grid. :doc:`../guides/analysis` shows the other tools for the
+analysis of schemes.
 
 .. literalinclude:: modified_wavenumber.py
     :language: python
