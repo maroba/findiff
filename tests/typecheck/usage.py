@@ -126,6 +126,12 @@ assert_type(multigrid.cycle(f), np.ndarray)
 assert_type(multigrid.grids, list[tuple[int, ...]])
 assert_type(multigrid.residual_norms, list[float])
 multigrid.aslinearoperator()
+second = Diff(0, dx, acc=4) ** 2
+low = Diff(0, dx) ** 2
+multigrid = Multigrid(
+    second.matrix(x.shape), x.shape, approximation=low.matrix(x.shape)
+)
+assert_type(multigrid.solve(f, maxiter=50), np.ndarray)
 
 # the calculus of finite differences
 table = calculus.DifferenceInterpolation(f, x0=0.0, h=dx, formula="bessel", degree=3)

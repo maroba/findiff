@@ -16,6 +16,7 @@ from findiff import (
     TimeDependentPDE,
 )
 from findiff.multigrid import (
+    _build,
     _coarse_indices,
     _interpolation_1d,
     _Level,
@@ -24,7 +25,12 @@ from findiff.multigrid import (
     _sparse_inverse,
 )
 from findiff.nonlinear import _linear_solver
-from findiff.pde import _make_preconditioner
+from findiff.pde import (
+    _make_preconditioner,
+    _second_order_matrix,
+    _second_order_operator,
+    _translate_tolerance,
+)
 
 
 def zero_on_edges(shape, value=0):
@@ -82,6 +88,19 @@ def mixed_problem(n):
     bc[:, 0] = 0
     bc[:, -1] = (Diff(1, h), X[:, -1])
     return PDE(operator, np.sin(3 * X) * np.cos(2 * Y), bc)
+
+
+def high_order(n, acc, neumann=False, boundary="one-sided"):
+    """A Poisson problem with operators of a higher accuracy order."""
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    d = [Diff(axis, h, acc=acc, boundary=boundary) for axis in (0, 1)]
+    bc = zero_on_edges(X.shape)
+    if neumann:
+        bc[0, :] = (d[0], 0)
+    f = np.sin(np.pi * X) * np.sin(2 * np.pi * Y) + X
+    return PDE(d[0] ** 2 + d[1] ** 2, f, bc)
 
 
 def factors(norms):
@@ -336,15 +355,164 @@ def test_slow_convergence_is_reported():
 
 
 def test_rejects_high_order_stencils_at_the_boundary():
-    x = np.linspace(0, 1, 33)
+    A, rows = system(high_order(33, 4))
+    with pytest.raises(
+        ValueError, match=r"grid point \(1, 1\).*`approximation`.*centered"
+    ):
+        Multigrid(A, (33, 33), rows=rows)
+
+
+# --- high accuracy orders ---
+
+
+@pytest.mark.parametrize("neumann", [False, True])
+def test_high_order_solver_and_preconditioner(neumann):
+    pde = high_order(65, 4, neumann)
+    expected = pde.solve()
+    u = pde.solve(solver="multigrid", rtol=1e-12)
+    np.testing.assert_allclose(u, expected, atol=1e-10)
+    u = pde.solve(solver="gmres", preconditioner="multigrid", rtol=1e-12)
+    np.testing.assert_allclose(u, expected, atol=1e-10)
+
+
+def test_high_order_iterations_do_not_depend_on_the_grid():
+    counts = []
+    for n in (33, 65, 129):
+        pde = high_order(n, 4)
+        A, rows = system(pde)
+        A2, _ = system(high_order(n, 2))
+        multigrid = Multigrid(A, (n, n), rows=rows, approximation=A2)
+        iterations = []
+        options = {
+            "M": multigrid.aslinearoperator(),
+            "callback": iterations.append,
+            "callback_type": "pr_norm",
+            "restart": 100,
+            "maxiter": 1,
+            "rtol": 1e-8,
+        }
+        gmres(A, A @ np.ones(n * n), **_translate_tolerance(gmres, options))
+        counts.append(len(iterations))
+    assert max(counts) < 60
+    assert max(counts) - min(counts) <= 10
+
+
+def test_approximation():
+    n = 33
+    A, rows = system(high_order(n, 4))
+    A2, _ = system(high_order(n, 2))
+    multigrid = Multigrid(A, (n, n), rows=rows, approximation=A2)
+    assert repr(multigrid).endswith("V-cycle, GMRES)")
+    b = A @ np.arange(n * n, dtype=float)
+    x = multigrid.solve(b.reshape(n, n), rtol=1e-10)
+    assert x.shape == (n, n)
+    np.testing.assert_allclose(x.reshape(-1), np.arange(n * n), atol=1e-7)
+    assert len(multigrid.residual_norms) == 2
+    assert multigrid.residual_norms[1] <= 1e-10 * np.linalg.norm(b)
+    # a start value that solves the system already
+    x = multigrid.solve(b, x0=np.arange(n * n, dtype=float))
+    np.testing.assert_allclose(x, np.arange(n * n))
+    assert len(multigrid.residual_norms) == 1
+    # complex right hand side
+    x = multigrid.solve((1 + 2j) * b, rtol=1e-10)
+    np.testing.assert_allclose(x, (1 + 2j) * np.arange(n * n), atol=1e-6)
+    with pytest.raises(RuntimeError, match="did not converge in 2 iterations"):
+        multigrid.solve(b, rtol=1e-14, maxiter=2)
+    with pytest.raises(ValueError, match=r"shape \(4, 4\).*\(1089, 1089\)"):
+        Multigrid(A, (n, n), approximation=sparse.identity(4))
+
+
+def test_sixth_order_needs_centered_boundaries():
+    pde = high_order(33, 6, neumann=True)
+    with pytest.raises(RuntimeError, match="boundary='centered'"):
+        pde.solve(solver="multigrid", maxiter=30)
+    pde = high_order(65, 6, boundary="centered")
+    A, rows = system(pde)
+    assert repr(Multigrid(A, (65, 65), rows=rows)).endswith("V-cycle)")
+    expected = pde.solve()
+    u = pde.solve(solver="multigrid", rtol=1e-12)
+    np.testing.assert_allclose(u, expected, atol=1e-10)
+
+
+def test_high_order_time_steps():
+    n = 33
+    x = np.linspace(0, 1, n)
     h = x[1] - x[0]
-    pde = PDE(
-        Diff(0, h, acc=4) ** 2 + Diff(1, h, acc=4) ** 2,
-        np.ones((33, 33)),
-        zero_on_edges((33, 33)),
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    operator = Diff(0, h, acc=4) ** 2 + Diff(1, h, acc=4) ** 2
+    pde = TimeDependentPDE(
+        operator,
+        np.sin(np.pi * X) * np.sin(np.pi * Y) * (1 + X),
+        zero_on_edges(X.shape),
+        # two step sizes, so that the system is built twice
+        np.concatenate([np.linspace(0, 0.01, 6), np.linspace(0.0125, 0.02, 4)]),
     )
-    with pytest.raises(ValueError, match=r"grid point \(1, 1\).*accuracy order 2"):
-        pde.solve(solver="multigrid")
+    for method in ("backward-euler", "crank-nicolson"):
+        expected = pde.solve(method=method)
+        u = pde.solve(method=method, solver="multigrid", rtol=1e-12)
+        np.testing.assert_allclose(u, expected, atol=1e-11)
+        u = pde.solve(
+            method=method, solver="gmres", preconditioner="multigrid", rtol=1e-12
+        )
+        np.testing.assert_allclose(u, expected, atol=1e-9)
+
+
+def test_without_an_approximation_the_error_stands():
+    A, rows = system(high_order(17, 4))
+    with pytest.raises(ValueError, match="`approximation`"):
+        _build(A, (17, 17), rows, {}, None)
+    with pytest.raises(ValueError, match="`approximation`"):
+        _build(A, (17, 17), rows, {}, lambda A: None)
+    with pytest.raises(ValueError, match="`approximation`"):
+        _make_preconditioner(A, "multigrid", shape=(17, 17), rows=rows)
+
+
+class _NoAccuracy:
+    def set_accuracy(self, acc):
+        raise NotImplementedError
+
+
+def test_operators_without_a_second_order():
+    assert _second_order_operator(_NoAccuracy()) is None
+    pde = high_order(17, 4)
+    A, rows = system(pde)
+    assert _second_order_matrix(_NoAccuracy(), pde.bcs, (17, 17), rows, A) is None
+    # the operator of order 2 itself
+    pde = poisson(17)
+    A, rows = system(pde)
+    assert _second_order_matrix(pde.lhs, pde.bcs, (17, 17), rows, A) is None
+
+
+def test_unsmoothable_rows_of_order_two_stay_an_error():
+    # a reaction term that turns the sign of the diagonal on half of the grid;
+    # the matrix of order 2 is the matrix itself
+    x = np.linspace(0, 1, 17)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    operator = Laplacian(h=[h, h]) + 5000 * (X > 0.5) * Identity()
+    pde = TimeDependentPDE(
+        operator, 0 * X, zero_on_edges(X.shape), np.linspace(0, 0.01, 3)
+    )
+    with pytest.raises(ValueError, match="opposite sign"):
+        pde.solve(method="backward-euler", solver="multigrid")
+    with pytest.raises(ValueError, match="opposite sign"):
+        PDE(operator, 0 * X, zero_on_edges(X.shape)).solve(solver="multigrid")
+
+
+def test_time_steps_with_an_operator_without_a_second_order(monkeypatch):
+    import findiff.pde
+
+    monkeypatch.setattr(findiff.pde, "_second_order_operator", lambda lhs: None)
+    x = np.linspace(0, 1, 17)
+    h = x[1] - x[0]
+    pde = TimeDependentPDE(
+        Diff(0, h, acc=4) ** 2,
+        np.sin(np.pi * x),
+        zero_on_edges(x.shape),
+        np.linspace(0, 0.01, 3),
+    )
+    with pytest.raises(ValueError, match="`approximation`"):
+        pde.solve(method="backward-euler", solver="multigrid")
 
 
 def test_rejects_zero_diagonal():

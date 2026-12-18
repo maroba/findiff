@@ -139,8 +139,13 @@
   GMRES and the other Krylov solvers, which also works for convection and the Helmholtz
   equation. Implicit time steps and Newton's method take both. Boundary conditions are
   eliminated from the system when the other points form a box; the coarsening stops on grids
-  that no longer resolve convection or waves. The new class `Multigrid` gives access to the
-  cycles for any matrix of a grid. With guide and theory sections and a gallery example.
+  that no longer resolve convection or waves. For operators of accuracy order 4, whose
+  one-sided boundary stencils cannot be smoothed, the cycles are built from the problem of
+  order 2 and precondition GMRES, with a number of iterations that does not depend on the grid
+  (also for implicit time steps); operators with `boundary="centered"` work at any order. The
+  new class `Multigrid` gives access to the cycles for any matrix of a grid
+  (`approximation=` for a matrix of order 2). With guide and theory sections and a gallery
+  example.
 - The classical calculus of finite differences, in the new module `findiff.calculus`:
   `operator_series` expresses any of the operators D, E, Delta, Nabla, delta and mu by a power
   series in another one (e.g. hD = ln(1 + Delta)), and `stencil` turns the result into the

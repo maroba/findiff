@@ -82,7 +82,10 @@ class PDE:
               of grid points. Takes ``rtol``, ``maxiter``, ``x0`` and the
               options of :class:`~findiff.Multigrid` (``smoother``,
               ``presmooth``, ``postsmooth``, ``omega``, ``cycle``,
-              ``coarsest``).
+              ``coarsest``). For operators of accuracy orders above 2,
+              whose one-sided boundary stencils the smoothers cannot
+              smooth, the cycles are built from the operator of order 2
+              and precondition GMRES for the system of the given order.
             - A callable with signature ``f(A, b, **kw) -> x`` or
               ``f(A, b, **kw) -> (x, info)``.  If the callable returns a
               2-tuple the second element is treated as a convergence flag
@@ -100,7 +103,8 @@ class PDE:
               flattened.
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
               an incomplete LU preconditioner is built automatically; if
-              ``'multigrid'``, one multigrid V-cycle.
+              ``'multigrid'``, one multigrid V-cycle (built from the
+              operator of order 2 if that of the problem has a higher one).
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
               to use as the preconditioner ``M``.
 
@@ -151,15 +155,8 @@ class PDE:
         ).reshape(-1)
 
         # Replace the rows of the boundary points by the boundary conditions.
-        # This is done with sparse masks, which is much faster than assigning
-        # rows of a matrix in LIL format.
         rows = np.asarray(self.bcs.row_inds(), dtype=int)
-        keep = np.ones(f_flat.size)
-        keep[rows] = 0
-        L = sparse.csr_matrix(
-            sparse.diags(keep) @ sparse.csr_matrix(self._L)
-            + sparse.diags(1 - keep) @ sparse.csr_matrix(self.bcs.lhs)
-        )
+        L = _with_boundary_rows(self._L, self.bcs.lhs, rows)
         if len(rows):
             f_flat[rows] = np.asarray(self.bcs.rhs.tocsr()[rows].toarray()).reshape(-1)
 
@@ -187,8 +184,11 @@ class PDE:
                 )
             solver_options["x0"] = x0.reshape(-1)
 
+        def approximation(A):
+            return _second_order_matrix(self.lhs, self.bcs, shape, rows, A)
+
         if solver == "multigrid":
-            from findiff.multigrid import Multigrid
+            from findiff.multigrid import _build
 
             options = dict(solver_options)
             if "tol" in options:
@@ -196,17 +196,18 @@ class PDE:
                     raise ValueError("Pass only one of `rtol` and `tol`.")
                 options["rtol"] = options.pop("tol")
             known = ("rtol", "maxiter", "x0")
-            multigrid = Multigrid(
+            multigrid = _build(
                 L,
                 shape,
-                rows=rows,
-                **{k: v for k, v in options.items() if k not in known},
+                rows,
+                {k: v for k, v in options.items() if k not in known},
+                approximation,
             )
             x = multigrid.solve(
                 f_flat,
                 x0=options.get("x0"),
                 rtol=options.get("rtol", 1e-8),
-                maxiter=options.get("maxiter", 100),
+                maxiter=options.get("maxiter"),
             )
             return x.reshape(shape)
 
@@ -214,7 +215,7 @@ class PDE:
         preconditioner = solver_options.pop("preconditioner", None)
         if isinstance(preconditioner, str):
             solver_options["M"] = _make_preconditioner(
-                L, preconditioner, shape=shape, rows=rows
+                L, preconditioner, shape=shape, rows=rows, approximation=approximation
             )
             if isinstance(solver, str):
                 _set_initial_guess(solver_options, f_flat)
@@ -403,12 +404,55 @@ def _nonperiodic_axes(expr):
     return axes
 
 
-def _make_preconditioner(A, name, shape=None, rows=None):
-    """Builds a preconditioner for the sparse matrix A from its name."""
-    if name == "multigrid" and shape is not None:
-        from findiff.multigrid import Multigrid
+def _with_boundary_rows(L, bc_lhs, rows):
+    """The matrix L with the rows `rows` replaced by those of the boundary
+    conditions. This is done with sparse masks, which is much faster than
+    assigning rows of a matrix in LIL format."""
+    keep = np.ones(L.shape[0])
+    keep[rows] = 0
+    return sparse.csr_matrix(
+        sparse.diags(keep) @ sparse.csr_matrix(L)
+        + sparse.diags(1 - keep) @ sparse.csr_matrix(bc_lhs)
+    )
 
-        return Multigrid(A, shape, rows=rows).aslinearoperator()
+
+def _second_order_operator(lhs):
+    """A copy of the operator with accuracy order 2, or None if it cannot be
+    made."""
+    import copy
+
+    try:
+        low = copy.deepcopy(lhs)
+        low.set_accuracy(2)
+    except Exception:
+        # operators that do not take an accuracy order, such as compact
+        # schemes; then there is no approximation, and the error about the
+        # matrix stands
+        return None
+    return low
+
+
+def _second_order_matrix(lhs, bcs, shape, rows, A):
+    """The matrix of the problem with the operator of accuracy order 2 and the
+    same boundary conditions, as an approximation of A for multigrid; None if
+    there is none, or if it is A itself."""
+    low = _second_order_operator(lhs)
+    if low is None:
+        return None
+    matrix = _with_boundary_rows(low._square_matrix(shape, "A PDE"), bcs.lhs, rows)
+    if (matrix != A).nnz == 0:
+        return None
+    return matrix
+
+
+def _make_preconditioner(A, name, shape=None, rows=None, approximation=None):
+    """Builds a preconditioner for the sparse matrix A from its name.
+    `approximation(A)` gives a matrix of accuracy order 2 for multigrid, if
+    the operator of A has a higher order."""
+    if name == "multigrid" and shape is not None:
+        from findiff.multigrid import _build
+
+        return _build(A, shape, rows, {}, approximation).aslinearoperator()
     if name != "ilu":
         raise ValueError(
             f"Unknown preconditioner '{name}'. Use 'ilu', 'multigrid' or pass "
