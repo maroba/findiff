@@ -80,6 +80,9 @@ result = L(f, acc=4)  # fourth order accurate
   (operator series, Newton and Stirling interpolation, Gregory's formula, Euler-Maclaurin)
 * **Analysis of schemes**: symbol and modified wavenumber (dispersion and dissipation), stable
   time steps and Courant numbers, leading truncation error terms and modified equations
+* **Noisy data**: derivatives from local least squares polynomials (Savitzky-Golay) as an
+  operator, on uniform and non-uniform grids, and derivatives regularized by Tikhonov's penalty
+  or the total variation, which keeps jumps sharp
 * **Derivatives of functions**: `derivative` of a Python function at any point, and its
   gradient, Jacobian and Hessian, with a step chosen to balance truncation and round-off, an
   error estimate, Ridders' extrapolation and the complex step

@@ -820,7 +820,8 @@ def test_gallery_noisy_data():
     import numpy as np
 
     example = _gallery_example("noisy_data")
-    spacings, errors, (x, naive), (x_mean, averaged) = example.compute()
+    result = example.compute()
+    spacings, errors, (x, naive), (x_mean, averaged), smoothed, (t, speeds) = result
 
     best = {}
     for acc, error in errors.items():
@@ -841,6 +842,17 @@ def test_gallery_noisy_data():
     assert naive_error == pytest.approx(1.46, abs=0.05)
     assert averaged_error == pytest.approx(0.031, abs=0.003)
     assert len(x_mean) == 100
+    # smoothing while differentiating does better, on all points
+    for values in smoothed.values():
+        assert values.shape == x.shape
+        assert example.rms(values - example.slope(x)) < averaged_error / 2
+    # the speed: total variation keeps the jumps
+    errors = {
+        name: example.rms(values - example.speed(t)) for name, values in speeds.items()
+    }
+    assert errors["total variation"] < 0.6 * min(
+        error for name, error in errors.items() if name != "total variation"
+    )
 
 
 def test_gallery_helmholtz():

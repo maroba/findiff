@@ -241,6 +241,104 @@ def optimized_coefficients(
     }
 
 
+def least_squares_coefficients(
+    deriv: int,
+    offsets: Sequence[float] | np.ndarray,
+    degree: int,
+) -> dict:
+    r"""Weights of a derivative of the least squares polynomial
+    (Savitzky and Golay, 1964).
+
+    The polynomial :math:`p` of degree `degree` that fits the values at the
+    `offsets` best in the least squares sense is differentiated at the
+    offset 0:
+
+    .. math::
+
+        f^{(n)}(0) \approx p^{(n)}(0) = \frac{1}{h^n} \sum_j c_j f(j h).
+
+    With more offsets than ``degree + 1``, the weights average the data:
+    they are exact for polynomials up to `degree`, like a finite difference
+    of the same accuracy, but random noise in the data reaches the result
+    damped. For uncorrelated noise of standard deviation :math:`\sigma`, the
+    result has the standard deviation :math:`\sigma \sqrt{\sum_j c_j^2} / h^n`,
+    much smaller than for the finite difference on ``deriv + acc`` points.
+    With exactly ``degree + 1`` offsets, the weights are those of
+    :func:`coefficients`.
+
+    On symmetric offsets, the weights of ``degree = 2k`` and ``2k + 1``
+    agree for even `deriv`, and those of ``2k - 1`` and ``2k`` for odd
+    `deriv`, as for the filter of :func:`scipy.signal.savgol_filter`.
+
+    .. versionadded:: 0.17.0
+
+    :param deriv: The derivative order; 0 smooths the data.
+    :type deriv: int >= 0
+
+    :param offsets: The offsets of the points, in units of the grid
+        spacing h, at least ``degree + 1`` distinct numbers.
+    :type offsets: list of numbers
+
+    :param degree: The degree of the polynomial, at least `deriv`.
+    :type degree: int
+
+    :return: dict with the coefficients, the offsets and the accuracy order,
+        as :func:`coefficients` returns them for given offsets.
+
+    **Example**: the first derivative from the parabola through five points,
+
+    >>> from findiff.coefs import least_squares_coefficients
+    >>> c = least_squares_coefficients(1, [-2, -1, 0, 1, 2], degree=2)
+    >>> [round(float(w), 12) for w in c["coefficients"]]
+    [-0.2, -0.1, 0.0, 0.1, 0.2]
+    >>> c["accuracy"]
+    2
+    """
+    _validate_deriv(deriv, allow_zero=True)
+    if (
+        isinstance(degree, bool)
+        or not isinstance(degree, numbers.Integral)
+        or degree < deriv
+    ):
+        raise ValueError(
+            "The degree of the polynomial must be an integer of at least the "
+            "derivative order %d, got %r." % (deriv, degree)
+        )
+    off = np.asarray(offsets, dtype=float).reshape(-1)
+    if not np.all(np.isfinite(off)):
+        raise ValueError("The offsets must be finite numbers.")
+    if len(set(off.tolist())) != len(off):
+        raise ValueError("The offsets must be distinct.")
+    if len(off) < degree + 1:
+        raise ValueError(
+            "A polynomial of degree %d needs at least %d points, got %d."
+            % (degree, degree + 1, len(off))
+        )
+    order = np.argsort(off)
+    off = off[order]
+    coefs = _least_squares_weights(deriv, off, degree)
+    if np.allclose(off, -off[::-1]):
+        # symmetric offsets: remove the rounding errors from the symmetry
+        sign = -1 if deriv % 2 else 1
+        coefs = (coefs + sign * coefs[::-1]) / 2
+    accuracy = Solver().calc_accuracy(deriv, list(off), list(coefs), {0: 1})
+    return {"coefficients": coefs, "offsets": off, "accuracy": accuracy}
+
+
+def _least_squares_weights(deriv, offsets, degree):
+    """The weights of the derivative of order `deriv` at 0 of the least
+    squares polynomial of `degree` through the `offsets`, which may be a
+    stack of shape (..., points): the row `deriv` of the pseudo-inverse of
+    the Vandermonde matrix, times deriv!. The offsets are scaled to [-1, 1]
+    for the conditioning."""
+    offsets = np.asarray(offsets, dtype=float)
+    scale = np.max(np.abs(offsets), axis=-1, keepdims=True)
+    scaled = offsets / scale
+    vandermonde = scaled[..., :, None] ** np.arange(degree + 1)
+    inverse = np.linalg.pinv(vandermonde)
+    return inverse[..., deriv, :] * math.factorial(deriv) / scale**deriv
+
+
 def calc_coefs(deriv, offsets, symbolic=False, analytic_inv=False, alphas=None):
     """The working horse for calculating finite difference coefficients on equidistant grids.
 

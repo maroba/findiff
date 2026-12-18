@@ -401,3 +401,18 @@ assert_type(
 assert_type(jacobian(lambda v: v, [1.0, 2.0]).error, Any)
 assert_type(hessian(lambda v: v[0] ** 2, [1.0], acc=4), DerivativeResult)
 derivative(np.sin, 1.0, acc="high")  # type: ignore[arg-type]
+
+# derivatives of noisy data
+from findiff import SmoothDiff, tikhonov_derivative, tv_derivative  # noqa: E402
+from findiff.coefs import least_squares_coefficients  # noqa: E402
+
+smooth = SmoothDiff(0, 0.1, window=11, degree=3, deriv=1)
+assert_type(smooth(np.ones(20)), np.ndarray)
+assert_type(smooth.noise_gain, float)
+assert_type(
+    SmoothDiff(0, np.linspace(0, 1, 20), periodic=False) + Diff(0, 0.1), Expression
+)
+assert_type(least_squares_coefficients(1, [-2, -1, 0, 1, 2], degree=2), dict[Any, Any])
+assert_type(tikhonov_derivative(np.ones(10), 0.1, alpha=1e-3), np.ndarray)
+assert_type(tv_derivative(np.ones(10), 0.1, 1e-3, iterations=50, tol=1e-8), np.ndarray)
+tv_derivative(np.ones(10), 0.1, 1e-3, iterations="many")  # type: ignore[arg-type]

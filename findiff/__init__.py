@@ -19,6 +19,7 @@ Features:
   also systems of equations for several fields
 - Generate differential operators for generic stencils
 - Analyze schemes: symbol, modified wavenumber, stable time steps, truncation error and modified equation
+- Derivatives of noisy data: Savitzky-Golay operators, Tikhonov and total variation regularization
 - Derivatives, gradients, Jacobians and Hessians of Python functions, with a step chosen to
   balance truncation and round-off, error estimates, Ridders' extrapolation and the complex step
 - Create symbolic representations of finite difference schemes
@@ -35,7 +36,8 @@ Features:
   integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
   Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT),
   matrix-free operators and adjoints, Richardson extrapolation and defect correction, the
-  calculus of finite differences, fractional derivatives and derivatives of functions
+  calculus of finite differences, fractional derivatives, derivatives of functions and of
+  noisy data
 """
 
 __version__ = "0.16.3"
@@ -65,6 +67,7 @@ from .pde import PDE, BoundaryConditions
 from .pml import PML
 from .runge_kutta import ButcherTableau
 from .sbp import SBP
+from .smoothing import SmoothDiff, tikhonov_derivative, tv_derivative
 from .stencils import Stencil, StencilSet
 from .systems import BlockOperator
 from .vector import (
@@ -100,6 +103,9 @@ __all__ = [
     "FastPoisson",
     "richardson",
     "derivative",
+    "SmoothDiff",
+    "tikhonov_derivative",
+    "tv_derivative",
     "FinDiff",
     "Filter",
     "FractionalDiff",
