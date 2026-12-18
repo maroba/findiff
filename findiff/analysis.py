@@ -116,10 +116,12 @@ def _rational(op, ndim):
         return _constant(value, ndim), _constant(1, ndim)
     if isinstance(op, Diff):
         return _diff_rational(op, ndim)
-    from .filters import Filter
+    from .filters import Dissipation, Filter
 
     if isinstance(op, Filter):
         return _filter_rational(op, ndim)
+    if isinstance(op, Dissipation):
+        return _dissipation_rational(op, ndim)
     return _stencil_rational(op, ndim)
 
 
@@ -131,6 +133,18 @@ def _filter_rational(f, ndim):
         num += [(n, a / 2), (-n, a / 2)]
     den = [(-1, f.alpha), (0, 1.0), (1, f.alpha)]
     return _on_axis(num, dim, ndim), _on_axis(den, dim, ndim)
+
+
+def _dissipation_rational(q, ndim):
+    """The dissipation: the interior row of its matrix."""
+    dim = _resolve_dim(q, ndim)
+    p = q.order // 2
+    factor = -q.strength / (4.0**p * q.h)
+    # Delta_p^T Delta_p in the interior: (-1)^p times the 2p-th central difference
+    num = [
+        (k, factor * (-1.0) ** k * math.comb(2 * p, p + k)) for k in range(-p, p + 1)
+    ]
+    return _on_axis(num, dim, ndim), _constant(1, ndim)
 
 
 def _resolve_dim(d, ndim):
@@ -235,13 +249,13 @@ def _evaluate(poly, theta):
 
 def _axes_of(op):
     """The axes the operator acts along (non-negative ones)."""
-    from .filters import Filter
+    from .filters import Dissipation, Filter
     from .operators import Diff
 
     axes = set()
 
     def collect(node):
-        if isinstance(node, (Diff, Filter)):
+        if isinstance(node, (Diff, Filter, Dissipation)):
             axes.add(node.dim)
         for child in getattr(node, "children", []):
             collect(child)

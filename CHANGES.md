@@ -199,6 +199,14 @@
   velocity in advective, conservative or skew-symmetric form; the skew-symmetric form keeps the
   discrete energy on periodic grids. New guide "Conservative Form", gallery example "Heat flow
   through a layered wall".
+- Explicit filters: `Filter(axis, acc, kind="shapiro")` (Shapiro, transfer function
+  1 - sin^acc(omega/2)) and `Filter(axis, kind="bogey-bailly")` (the optimized 11-point
+  selective filter of Bogey and Bailly), both with a `strength`. Explicit filters have banded
+  matrices and need no linear system.
+- Artificial dissipation `Dissipation(axis, h, order=4, strength=0.1)` of Kreiss and Oliger,
+  built as a symmetric negative semidefinite operator also at non-periodic boundaries; its
+  symbol is -strength sin^order(theta/2) / h. It is an operator, so it can be added to the
+  right-hand side of a `TimeDependentPDE`.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

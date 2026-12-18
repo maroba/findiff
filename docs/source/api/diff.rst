@@ -19,6 +19,9 @@ Differential Operators
 .. autoclass:: findiff.Filter
     :members: transfer_function, matrix
 
+.. autoclass:: findiff.Dissipation
+    :members: matrix
+
 .. autoclass:: findiff.FractionalDiff
     :members: matrix
 
