@@ -146,6 +146,122 @@ the spatial one. With implicit methods, the time step is limited only by
 accuracy.
 
 
+Runge-Kutta Methods
+-------------------
+
+An explicit Runge-Kutta method with :math:`s` stages evaluates the right-hand
+side :math:`f(u, t) = A u + g(t)` at intermediate values and combines the
+results:
+
+.. math::
+
+    k_i = f\Big(u^n + \Delta t \sum_{j<i} a_{ij} k_j,\; t_n + c_i \Delta t\Big),
+    \qquad
+    u^{n+1} = u^n + \Delta t \sum_{i=1}^s b_i k_i,
+
+with the nodes :math:`c_i = \sum_j a_{ij}`. The coefficients form the
+*Butcher tableau*, :math:`A` strictly lower triangular for an explicit method.
+The method has order :math:`p` if its Taylor expansion agrees with the one of
+the exact solution up to :math:`\Delta t^p`; this gives 1, 1, 2, 4 and 9
+algebraic *order conditions* for the orders 1 to 5, for example
+:math:`\sum_i b_i = 1`, :math:`\sum_i b_i c_i = 1/2`,
+:math:`\sum_{i,j} b_i a_{ij} c_j = 1/6` (Butcher, 2016).
+:class:`findiff.ButcherTableau` checks them. Applied to :math:`y' = \lambda y`,
+the method multiplies :math:`y` by the stability polynomial
+
+.. math::
+
+    R(z) = 1 + \sum_{k=1}^{s} b^T A^{k-1} \mathbf{1}\, z^k,
+
+which agrees with :math:`e^z` up to :math:`z^p`. For :math:`s = p \le 4` the
+polynomial is the Taylor polynomial of :math:`e^z`, whatever the tableau; more
+stages than the order leave free coefficients that can enlarge the stability
+region.
+
+**Strong stability preservation.** Schemes for jumps and shocks such as TVD
+and WENO are designed so that one forward Euler step does not increase the
+total variation (or a maximum, or some other convex functional
+:math:`\|\cdot\|`) as long as :math:`\Delta t \le \Delta t_{FE}`. A
+Runge-Kutta method that can be written as a convex combination of forward
+Euler steps (the Shu-Osher form),
+
+.. math::
+
+    u^{(i)} = \sum_{j<i} \Big(\alpha_{ij}\, u^{(j)}
+    + \beta_{ij} \Delta t\, f(u^{(j)})\Big), \qquad
+    \alpha_{ij} \ge 0,\; \sum_j \alpha_{ij} = 1,\; \beta_{ij} \ge 0,
+
+keeps the property for :math:`\Delta t \le C\, \Delta t_{FE}` with the
+*SSP coefficient* :math:`C = \min \alpha_{ij} / \beta_{ij}`, by the triangle
+inequality (Gottlieb, Shu and Tadmor, 2001). As each method needs :math:`s`
+evaluations per step, the effective coefficient :math:`C / s` measures the
+efficiency:
+
+.. list-table::
+    :header-rows: 1
+
+    * - method
+      - stages :math:`s`
+      - order
+      - :math:`C`
+      - :math:`C / s`
+    * - forward Euler
+      - 1
+      - 1
+      - 1
+      - 1
+    * - ``ssprk2`` (Heun)
+      - 2
+      - 2
+      - 1
+      - 0.5
+    * - ``ssprk3`` (Shu and Osher)
+      - 3
+      - 3
+      - 1
+      - 0.33
+    * - ``ssprk43`` (Kraaijevanger)
+      - 4
+      - 3
+      - 2
+      - 0.5
+    * - ``ssprk104`` (Ketcheson)
+      - 10
+      - 4
+      - 6
+      - 0.6
+
+No explicit SSP Runge-Kutta method has an order above four, and one of order
+four needs at least five stages (Gottlieb, Shu and Tadmor, 2001; Ruuth
+and Spiteri, 2002). SSPRK(10,4) of
+Ketcheson (2008) is the most efficient one of order four: nine forward Euler
+steps of length :math:`\Delta t / 6` and two convex combinations, which need
+only two arrays. With the first-order upwind scheme, whose forward Euler limit
+is the Courant number 1, the total variation indeed stays bounded up to the
+Courant numbers 1, 2 and 6, and grows just beyond. RK4 is not SSP: some of
+its coefficients :math:`\beta_{ij}` are negative.
+
+**Low storage.** A general Runge-Kutta method keeps all :math:`s` stages
+:math:`k_i` in memory. The *2N-storage* methods of Williamson (1980) need
+two arrays, whatever the number of stages:
+
+.. math::
+
+    \delta u \leftarrow a_i\, \delta u + \Delta t\, f(u, t_n + c_i \Delta t),
+    \qquad u \leftarrow u + b_i\, \delta u, \qquad i = 1, \ldots, s.
+
+The method of Carpenter and Kennedy (1994), ``lsrk45``, has five stages and
+order four; the extra stage enlarges the stability region, which reaches to
+:math:`-4.66` on the real axis and to :math:`\pm 3.34i` on the imaginary axis
+(RK4: :math:`-2.79` and :math:`\pm 2.83i`).
+
+The modified equation and the stability limits of any explicit Runge-Kutta
+method follow from :math:`R(z)` as for the built-in methods, so
+:func:`~findiff.analysis.stability_function`,
+:func:`~findiff.analysis.stable_time_step` and
+:func:`~findiff.analysis.modified_equation` accept a
+:class:`~findiff.ButcherTableau`.
+
 Multistep Methods
 -----------------
 

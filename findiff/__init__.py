@@ -29,7 +29,8 @@ Features:
 - Version 0.17.*: Staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
   operators with SAT boundary conditions, nonlinear problems with Newton's method, more time
-  integrators, absorbing layers, multigrid, the calculus of finite differences and fractional
+  integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
+  Butcher tableaux), absorbing layers, multigrid, the calculus of finite differences and fractional
   derivatives
 """
 
@@ -53,6 +54,7 @@ from .nonlinear import NonlinearPDE
 from .operators import ErrorEstimate, Identity
 from .pde import PDE, BoundaryConditions
 from .pml import PML
+from .runge_kutta import ButcherTableau
 from .sbp import SBP
 from .stencils import Stencil, StencilSet
 from .systems import BlockOperator
@@ -71,6 +73,7 @@ from .weno import ENO, TVD, WENO
 
 __all__ = [
     "BlockOperator",
+    "ButcherTableau",
     "coefficients",
     "CompactScheme",
     "CurvilinearGrid",

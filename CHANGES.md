@@ -230,6 +230,12 @@
   algebraic equations and nonlinear operators) and `"leapfrog"` with the Robert-Asselin filter
   (`asselin=`). They start with RK4 or extrapolated backward Euler and keep their order; the
   check of the time step and `findiff.analysis` know their stability regions (root condition).
+- More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability
+  preserving methods `"ssprk2"`, `"ssprk43"` (order 3, SSP coefficient 2) and `"ssprk104"`
+  (order 4, SSP coefficient 6, low storage), the low-storage method `"lsrk45"` of Carpenter and
+  Kennedy, and any explicit method given by a `ButcherTableau(A, b, c)`, which checks its order
+  conditions. The check of the time step and `findiff.analysis` (stability function, stable time
+  step, modified equation) take tableaux as well.
 - Time-dependent systems: `TimeDependentPDE(block_operator, (u0, v0), (bc_u, bc_v), t)`, or
   with a function `L(fields)` / `L(fields, t)` that returns one array per equation, works with
   all methods but ADI, returns one array per field (or a `MOLSolution` whose `u` is a tuple), and

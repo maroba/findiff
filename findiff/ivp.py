@@ -31,6 +31,7 @@ from findiff.pde import (
     _solve_factorized,
     _solve_iteratively,
 )
+from findiff.runge_kutta import _LSRK45, _TABLEAUS, ButcherTableau
 
 _Solution = TypeVar("_Solution")
 
@@ -264,6 +265,77 @@ class _SSPRK3Stepper(_ExplicitStepper):
         u2 = self._enforce_bc(u2, t + 0.5 * dt)
         u_new = u / 3 + 2 / 3 * (u2 + dt * self._rate(u2, t + 0.5 * dt))
         return self._enforce_bc(u_new, t + dt)
+
+
+class _ButcherStepper(_ExplicitStepper):
+    """An explicit Runge-Kutta method given by its Butcher tableau."""
+
+    def __init__(self, operator, shape, bcs, source=None, tableau=None):
+        super().__init__(operator, shape, bcs, source=source)
+        self.tableau = tableau
+
+    def step(self, u, t, dt):
+        A, b, c = self.tableau.A, self.tableau.b, self.tableau.c
+        rates = []
+        for i in range(len(b)):
+            y = u
+            for j in range(i):
+                if A[i, j] != 0:
+                    y = y + (dt * A[i, j]) * rates[j]
+            if i > 0:
+                y = self._enforce_bc(y, t + c[i] * dt)
+            rates.append(self._rate(y, t + c[i] * dt))
+        u_new = u
+        for i in range(len(b)):
+            if b[i] != 0:
+                u_new = u_new + (dt * b[i]) * rates[i]
+        return self._enforce_bc(u_new, t + dt)
+
+
+class _SSPRK104Stepper(_ExplicitStepper):
+    """The SSP method with 10 stages and order 4 of Ketcheson (2008) in its
+    low-storage form, with two arrays: nine forward Euler steps of length
+    dt / 6 and two convex combinations."""
+
+    # the times of the stages, in units of dt
+    _c = (0, 1 / 6, 1 / 3, 1 / 2, 2 / 3, 1 / 3, 1 / 2, 2 / 3, 5 / 6, 1)
+
+    def step(self, u, t, dt):
+        c = self._c
+        q1 = u
+        q2 = u
+        for i in range(5):
+            q1 = q1 + dt / 6 * self._rate(q1, t + c[i] * dt)
+            if i < 4:
+                q1 = self._enforce_bc(q1, t + c[i + 1] * dt)
+        q2 = q2 / 25 + 9 / 25 * q1
+        q1 = self._enforce_bc(15 * q2 - 5 * q1, t + c[5] * dt)
+        for i in range(5, 9):
+            q1 = self._enforce_bc(
+                q1 + dt / 6 * self._rate(q1, t + c[i] * dt), t + c[i + 1] * dt
+            )
+        u_new = q2 + 3 / 5 * q1 + dt / 10 * self._rate(q1, t + c[9] * dt)
+        return self._enforce_bc(u_new, t + dt)
+
+
+class _LowStorageStepper(_ExplicitStepper):
+    """A Runge-Kutta method in the 2N-storage form of Williamson, which keeps
+    only two arrays: du = a_i du + dt f(u, t + c_i dt); u = u + b_i du."""
+
+    def __init__(self, operator, shape, bcs, source=None, coefficients=None):
+        super().__init__(operator, shape, bcs, source=source)
+        self.coefficients = coefficients
+
+    def step(self, u, t, dt):
+        a, b, c = self.coefficients
+        du = None
+        for i in range(len(a)):
+            rate = self._rate(u, t + c[i] * dt)
+            du = dt * rate if du is None else a[i] * du + dt * rate
+            u = u + b[i] * du
+            # the stage values belong to the times t + c_{i+1} dt
+            u = self._enforce_bc(u, t + (c[i + 1] if i + 1 < len(a) else 1.0) * dt)
+        return u
 
 
 # ---------------------------------------------------------------------------
@@ -998,6 +1070,9 @@ _STABILITY_FUNCTIONS = {
 _STABILITY_FUNCTIONS.update(
     {method: _multistep_stability(method) for method in MULTISTEP_METHODS}
 )
+_STABILITY_FUNCTIONS.update(
+    {name: tableau.stability_function for name, tableau in _TABLEAUS.items()}
+)
 
 
 def _extreme_eigenvalues(operator, shape, fixed):
@@ -1095,7 +1170,12 @@ def _stable_time_step(stability, eigenvalues, dt):
 
 
 def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
-    """Warns if the time step is too large for an explicit method."""
+    """Warns if the time step is too large for an explicit method (a name or
+    a ButcherTableau)."""
+    if isinstance(method, ButcherTableau):
+        stability, method = method.stability_function, repr(method)
+    else:
+        stability = _STABILITY_FUNCTIONS.get(method)
     try:
         fixed, _ = _get_dirichlet_data(bcs)
         eigenvalues = _extreme_eigenvalues(operator, shape, fixed)
@@ -1111,7 +1191,6 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
             growth = dt * dt * abs(eigenvalue) / 4
             dt_max = 2 / np.sqrt(abs(eigenvalue)) if growth > 1 + 1.0e-3 else dt
         else:
-            stability = _STABILITY_FUNCTIONS[method]
             # the first-order system of u_tt = lambda u has the eigenvalues
             # +/- sqrt(lambda)
             if second_order:
@@ -1438,7 +1517,7 @@ class TimeDependentPDE(Generic[_Solution]):
 
     def solve(
         self,
-        method: str = "crank-nicolson",
+        method: str | ButcherTableau = "crank-nicolson",
         solver: str | Callable | None = None,
         store_every: int | None = None,
         callback: Callable | None = None,
@@ -1460,6 +1539,16 @@ class TimeDependentPDE(Generic[_Solution]):
               Runge-Kutta method of Shu and Osher, for TVD, ENO and WENO
               derivatives: it keeps their solutions free of oscillations.
             - ``'rk4'``: explicit fourth-order Runge-Kutta.
+            - ``'ssprk2'``, ``'ssprk43'``, ``'ssprk104'``: further explicit
+              strong-stability-preserving Runge-Kutta methods, of order 2
+              (2 stages), 3 (4 stages) and 4 (10 stages), which allow 1, 2
+              and 6 times the time step of forward Euler for TVD schemes.
+            - ``'lsrk45'``: the explicit low-storage Runge-Kutta method of
+              Carpenter and Kennedy, order 4 with 5 stages, which keeps only
+              two arrays and has a long stability interval along the
+              imaginary axis.
+            - a :class:`~findiff.ButcherTableau`: any explicit Runge-Kutta
+              method.
             - ``'backward-euler'``: implicit first-order.
             - ``'crank-nicolson'``: implicit second-order (default).
             - ``'verlet'``: explicit second-order Stoermer-Verlet, only for
@@ -1543,8 +1632,8 @@ class TimeDependentPDE(Generic[_Solution]):
         -----
         RuntimeWarning
             If the time step is too large for an explicit method
-            (``forward-euler``, ``ssprk3``, ``rk4``, ``verlet``), so that the solution
-            would grow without bound; the message states the largest stable
+            (``forward-euler``, the Runge-Kutta and Adams-Bashforth methods,
+            ``verlet``, ``leapfrog``), so that the solution would grow without bound; the message states the largest stable
             time step. Also if the solution is not finite.
         """
         system = self._system
@@ -1568,12 +1657,13 @@ class TimeDependentPDE(Generic[_Solution]):
                 "direct solver, or 'gmres' with preconditioner='ilu'."
             )
         if self._mass is not None and not (
-            method == "backward-euler" or method.startswith("bdf")
+            method == "backward-euler"
+            or (isinstance(method, str) and method.startswith("bdf"))
         ):
             raise ValueError(
                 "Algebraic equations (a mass of 0) need the method "
                 "'backward-euler' or a BDF method ('bdf2' to 'bdf6'), got "
-                "'%s'." % method
+                "%r." % (method,)
             )
         flat_filter = flat_callback = None
         if filter is not None:
@@ -1662,10 +1752,27 @@ class TimeDependentPDE(Generic[_Solution]):
 
         second_order = self.v0 is not None
         methods = self._second_order_methods if second_order else self._methods
+        tableau = None
+        if isinstance(method, ButcherTableau):
+            tableau = method
+        elif not isinstance(method, str):
+            raise TypeError(
+                "`method` must be a string or a ButcherTableau, got %r." % (method,)
+            )
+        elif method in _TABLEAUS:
+            tableau = _TABLEAUS[method]
+        if tableau is not None and second_order:
+            raise ValueError(
+                "%s is made for problems of first order in time; for problems "
+                "of second order use 'verlet', 'rk4' or 'crank-nicolson'."
+                % ("'%s'" % method if isinstance(method, str) else repr(method))
+            )
         further = list(SCIPY_METHODS)
         if not second_order:
-            further += list(IMEX_METHODS) + ["adi"] + list(MULTISTEP_METHODS)
-        if method not in methods and method not in further:
+            further += (
+                list(IMEX_METHODS) + ["adi"] + list(MULTISTEP_METHODS) + list(_TABLEAUS)
+            )
+        if tableau is None and method not in methods and method not in further:
             if second_order and method in MULTISTEP_METHODS:
                 raise ValueError(
                     "The multistep method '%s' is made for problems of first "
@@ -1763,15 +1870,27 @@ class TimeDependentPDE(Generic[_Solution]):
                     "neither `explicit` terms nor a `solver`."
                 )
             stepper = _ADIStepper(self.lhs, shape, self.bcs, self.source)
-        elif method in ("forward-euler", "ssprk3", "rk4", "verlet") or (
-            method in MULTISTEP_METHODS and not method.startswith("bdf")
+        elif (
+            tableau is not None
+            or method in ("forward-euler", "ssprk3", "rk4", "verlet")
+            or (method in MULTISTEP_METHODS and not method.startswith("bdf"))
         ):
             if solver is not None or solver_options:
                 raise ValueError(
                     f"solver and solver_options are not used with "
-                    f"explicit method '{method}'"
+                    f"explicit method {method!r}"
                 )
-            if method == "leapfrog":
+            if method == "ssprk104":
+                stepper = _SSPRK104Stepper(lhs, shape, self.bcs, source=self.source)
+            elif method == "lsrk45":
+                stepper = _LowStorageStepper(
+                    lhs, shape, self.bcs, source=self.source, coefficients=_LSRK45
+                )
+            elif tableau is not None:
+                stepper = _ButcherStepper(
+                    lhs, shape, self.bcs, source=self.source, tableau=tableau
+                )
+            elif method == "leapfrog":
                 stepper = _LeapfrogStepper(
                     lhs, shape, self.bcs, source=self.source, asselin=asselin or 0.0
                 )

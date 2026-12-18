@@ -127,8 +127,10 @@ nonlinear part (`Implicit-Explicit Methods`_), the integrators of SciPy
 ``'RK45'``, ``'RK23'``, ``'DOP853'``, ``'Radau'``, ``'BDF'`` and
 ``'LSODA'`` with adaptive time steps (`Adaptive Time Steps`_), the
 multistep methods ``'ab2'`` to ``'ab4'``, ``'bdf2'`` to ``'bdf6'`` and
-``'leapfrog'`` (`Multistep Methods`_), and ``'adi'`` for diffusion in several
-dimensions (`ADI`_).
+``'leapfrog'`` (`Multistep Methods`_), further explicit Runge-Kutta methods
+``'ssprk2'``, ``'ssprk43'``, ``'ssprk104'``, ``'lsrk45'`` and any
+:class:`~findiff.ButcherTableau` (`More Runge-Kutta Methods`_), and ``'adi'``
+for diffusion in several dimensions (`ADI`_).
 
 
 2D Heat Equation
@@ -387,6 +389,107 @@ The stability regions of all methods are drawn by
 :func:`~findiff.analysis.stability_function` (see :doc:`analysis`); for a
 multistep method, it gives the largest modulus of the roots of the
 characteristic polynomial.
+
+.. versionadded:: 0.17.0
+
+
+.. _more-runge-kutta-methods:
+
+More Runge-Kutta Methods
+------------------------
+
+Besides ``'ssprk3'`` and ``'rk4'``, four explicit Runge-Kutta methods are
+built in:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 15 15 45
+
+   * - Method
+     - Order
+     - Stages
+     - Notes
+   * - ``'ssprk2'``
+     - 2
+     - 2
+     - Strong stability preserving (Heun's method), SSP coefficient 1.
+   * - ``'ssprk43'``
+     - 3
+     - 4
+     - SSP coefficient 2: twice the time step of ``'ssprk3'`` for a third
+       more work.
+   * - ``'ssprk104'``
+     - 4
+     - 10
+     - SSP coefficient 6, the most efficient SSP method of order 4
+       (Ketcheson); stores only two arrays.
+   * - ``'lsrk45'``
+     - 4
+     - 5
+     - Low storage (Carpenter and Kennedy): two arrays; a larger stability
+       region than RK4.
+
+A *strong stability preserving* (SSP) method keeps the total variation and
+the maximum of the solution bounded, as a forward Euler step does, for time
+steps up to its SSP coefficient times the forward Euler limit. This matters
+for the TVD, ENO and WENO schemes of :doc:`upwind-and-weno`, which are
+free of oscillations only for such time steps. Per evaluation of the
+operator, ``'ssprk104'`` gets furthest. TVD schemes keep the total
+variation with forward Euler up to the Courant number 1/2, so ``'ssprk3'``
+may take steps of half a cell and ``'ssprk104'`` of three cells:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import TimeDependentPDE, TVD
+
+    x = np.linspace(0, 1, 100, endpoint=False)
+    h = x[1] - x[0]
+    square = np.where((x > 0.2) & (x < 0.4), 1.0, 0.0)
+    advection = -TVD(0, h, periodic=True, limiter="minmod")
+
+    for method, courant, stages in (("ssprk3", 0.5, 3), ("ssprk104", 3.0, 10)):
+        steps = int(np.ceil(1 / (courant * h)))
+        t = np.linspace(0, 1, steps + 1)
+        u = TimeDependentPDE(advection, square, None, t).solve(method)
+        print(method, steps * stages, u.min() >= -1e-10, u.max() <= 1)
+
+.. code:: text
+
+    ssprk3 600 True True
+    ssprk104 340 True True
+
+Both keep the square wave free of over- and undershoots; ``'ssprk104'``
+needs little more than half as many evaluations of the operator.
+
+**Your own method.** Any explicit Runge-Kutta method can be given by its
+Butcher tableau, the coefficients :math:`a_{ij}` and the weights
+:math:`b_i` (the nodes :math:`c_i` are the row sums). The tableau checks its
+order conditions up to order 5:
+
+.. code:: python
+
+    from findiff import ButcherTableau, Diff
+    from findiff.analysis import stable_time_step
+
+    rk38 = ButcherTableau(
+        [[0, 0, 0, 0], [1 / 3, 0, 0, 0], [-1 / 3, 1, 0, 0], [1, -1, 1, 0]],
+        [1 / 8, 3 / 8, 3 / 8, 1 / 8],
+    )
+    rk38.order  # 4
+    rk38.stability_function(-2.0)  # R(z) = 1 + z + z^2/2 + z^3/6 + z^4/24
+
+    u = TimeDependentPDE(-Diff(0, h, periodic=True), np.sin(2 * np.pi * x),
+                         None, np.linspace(0, 1, 101)).solve(rk38)
+    stable_time_step(-Diff(0, h, periodic=True), x.shape, rk38)  # 2.83 h
+
+The time step check of ``solve`` and the functions of :mod:`findiff.analysis`
+(:func:`~findiff.analysis.stability_function`,
+:func:`~findiff.analysis.stable_time_step`,
+:func:`~findiff.analysis.modified_equation`) take a tableau as well. Like
+the other explicit methods, the Runge-Kutta methods need Dirichlet
+conditions and are for problems of first order in time. See
+:doc:`../theory/time-dependent` for the theory.
 
 .. versionadded:: 0.17.0
 
@@ -799,7 +902,8 @@ If the time step is too large, the solution will blow up.  Forward Euler
 is the most restrictive; RK4 has a somewhat larger stability region.
 
 ``solve`` checks this before it starts: for the explicit methods
-(``forward-euler``, ``ssprk3``, ``rk4``, ``verlet``) it estimates the largest eigenvalue
+(``forward-euler``, the Runge-Kutta and Adams-Bashforth methods, ``verlet``,
+``leapfrog``) it estimates the largest eigenvalue
 of the spatial operator and issues a ``RuntimeWarning`` if the time step lies
 outside of the stability region of the method.  The message states the largest
 stable time step:

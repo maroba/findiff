@@ -140,6 +140,20 @@ References
   Stiff and Differential-Algebraic Problems*, 2nd ed., Springer (1996).
 - L. F. Shampine and M. W. Reichelt, "The MATLAB ODE Suite", *SIAM Journal
   on Scientific Computing* **18**, 1–22 (1997).
+- J. H. Williamson, "Low-Storage Runge-Kutta Schemes", *Journal of
+  Computational Physics* **35**, 48–56 (1980).
+- J. F. B. M. Kraaijevanger, "Contractivity of Runge-Kutta Methods", *BIT
+  Numerical Mathematics* **31**, 482–528 (1991).
+- M. H. Carpenter and C. A. Kennedy, "Fourth-Order 2N-Storage Runge-Kutta
+  Schemes", NASA Technical Memorandum 109112 (1994).
+- S. J. Ruuth and R. J. Spiteri, "Two Barriers on Strong-Stability-Preserving
+  Time Discretization Methods", *Journal of Scientific Computing* **17**,
+  211–220 (2002).
+- D. I. Ketcheson, "Highly Efficient Strong Stability-Preserving Runge-Kutta
+  Methods with Low-Storage Implementations", *SIAM Journal on Scientific
+  Computing* **30**, 2113–2136 (2008).
+- J. C. Butcher, *Numerical Methods for Ordinary Differential Equations*,
+  3rd ed., Wiley (2016).
 - C. F. Curtiss and J. O. Hirschfelder, "Integration of Stiff Equations",
   *Proceedings of the National Academy of Sciences* **38**, 235–243 (1952).
   The backward differentiation formulas.

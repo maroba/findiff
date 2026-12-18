@@ -85,7 +85,8 @@ result = L(f, acc=4)  # fourth order accurate
   time-dependent problems, also systems of equations for several fields such as the Stokes
   equations on staggered grids or reaction-diffusion systems, with summation-by-parts operators
   that are stable for any order, nonlinear problems with Newton's method, multistep
-  (Adams-Bashforth, BDF, leapfrog), IMEX, ADI and adaptive (SciPy) time integrators, perfectly
+  (Adams-Bashforth, BDF, leapfrog), strong-stability-preserving and low-storage Runge-Kutta,
+  IMEX, ADI and adaptive (SciPy) time integrators, perfectly
   matched layers for waves, and multigrid for large elliptic problems
 
 Is *findiff* the right tool for your problem?
