@@ -313,4 +313,6 @@ third order, with the stability function :math:`1 + z + z^2/2 + z^3/6`. Its
 stability region contains the imaginary axis up to :math:`\sqrt 3`, so
 ``ssprk3`` can also be used with upwind stencils of higher order, and
 ``TimeDependentPDE`` checks its time steps like those of the other explicit
-methods.
+methods. Methods with more stages allow larger steps: ``ssprk43`` twice and
+``ssprk104`` six times the forward Euler step (Kraaijevanger 1991, Ketcheson
+2008; see :doc:`time-dependent`).

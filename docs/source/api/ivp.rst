@@ -6,6 +6,13 @@ Time-Dependent PDEs
     :members:
 
 
+Runge-Kutta Methods
+-------------------
+
+.. autoclass:: findiff.ButcherTableau
+    :members: order, stages, stability_function
+
+
 Summation-by-Parts Operators
 ----------------------------
 

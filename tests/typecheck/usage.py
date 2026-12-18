@@ -21,6 +21,7 @@ from findiff import (
     Biharmonic,
     BlockOperator,
     BoundaryConditions,
+    ButcherTableau,
     Convection,
     CurvilinearGrid,
     Diff,
@@ -136,6 +137,15 @@ TimeDependentPDE(d2, f, bc, [0.0, 1.0]).solve(method="BDF", rtol=1e-8, atol=1e-1
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="bdf4")
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="leapfrog", asselin=0.05)
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(asselin="strong")  # type: ignore[arg-type]
+
+# further Runge-Kutta methods and Butcher tableaux
+heun = ButcherTableau([[0, 0], [1, 0]], [0.5, 0.5])
+assert_type(heun.order, int)
+assert_type(heun.stages, int)
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="ssprk104")
+TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method=heun)
+assert_type(stable_time_step(d_dx**2, 21, heun), float)
+ButcherTableau([[0, 0], [1, 0]])  # type: ignore[call-arg]
 
 # perfectly matched and absorbing layers
 layer = PML([x, x], width=0.2)

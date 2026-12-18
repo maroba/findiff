@@ -213,6 +213,11 @@ and WENO schemes:
         method="ssprk3"
     )
 
+The methods ``'ssprk43'`` (order 3) and ``'ssprk104'`` (order 4) are built
+from forward Euler steps as well and allow two and six times the time step
+at 4/3 and 10/3 times the work per step; see
+:ref:`More Runge-Kutta Methods <more-runge-kutta-methods>`.
+
 ``'rk4'`` mostly works as well, but gives no such guarantee.
 
 Conservation Laws

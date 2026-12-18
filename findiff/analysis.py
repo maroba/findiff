@@ -37,6 +37,7 @@ from .ivp import (
     _get_dirichlet_data,
 )
 from .ivp import MULTISTEP_METHODS as _MULTISTEP_METHODS
+from .runge_kutta import _TABLEAUS, ButcherTableau
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -429,7 +430,7 @@ def resolving_efficiency(operator: Expression, tol: float = 1e-3) -> float:
 _A_STABLE = ("backward-euler", "crank-nicolson", "bdf2")
 
 
-def stability_function(method: str) -> Callable[[Any], Any]:
+def stability_function(method: str | ButcherTableau) -> Callable[[Any], Any]:
     r"""The stability function :math:`R(z)` of a time integration method.
 
     A time step :math:`\Delta t` multiplies a mode with eigenvalue
@@ -439,11 +440,14 @@ def stability_function(method: str) -> Callable[[Any], Any]:
 
     Parameters
     ----------
-    method : str
+    method : str or ButcherTableau
         One of the methods of :class:`~findiff.TimeDependentPDE` for problems
         of first order in time: ``"forward-euler"``, ``"ssprk3"``, ``"rk4"``,
-        ``"backward-euler"``, ``"crank-nicolson"``, or a multistep method
-        (``"ab2"`` to ``"ab4"``, ``"bdf2"`` to ``"bdf6"``, ``"leapfrog"``).
+        ``"ssprk2"``, ``"ssprk43"``, ``"ssprk104"``, ``"lsrk45"``,
+        ``"backward-euler"``, ``"crank-nicolson"``, a multistep method
+        (``"ab2"`` to ``"ab4"``, ``"bdf2"`` to ``"bdf6"``, ``"leapfrog"``),
+        or an explicit Runge-Kutta method given by a
+        :class:`~findiff.ButcherTableau`.
 
     Returns
     -------
@@ -463,6 +467,8 @@ def stability_function(method: str) -> Callable[[Any], Any]:
     >>> R(-2.0)
     -1.0
     """
+    if isinstance(method, ButcherTableau):
+        return method.stability_function
     try:
         return _STABILITY_FUNCTIONS[method]
     except (KeyError, TypeError):
@@ -472,9 +478,10 @@ def stability_function(method: str) -> Callable[[Any], Any]:
         ) from None
 
 
-def _largest_step(stability, eigenvalues):
+def _largest_step(stability, eigenvalues, reach=8.0):
     """The largest step r such that |R(r z)| stays within the growth of the
-    exact solution, for all steps up to r and all z in *eigenvalues*."""
+    exact solution, for all steps up to r and all z in *eigenvalues*; the
+    steps are searched up to |r z| = *reach*."""
     z = np.asarray(eigenvalues, dtype=complex)
     # eigenvalues that are zero up to rounding errors (a constant mode) have
     # no direction, which matters for methods that are stable only on part
@@ -485,9 +492,9 @@ def _largest_step(stability, eigenvalues):
         bound = np.maximum(1.0, np.exp(np.minimum(w.real, 700.0)))
         return np.abs(stability(w)) <= bound * (1 + 1e-12)
 
-    # All the explicit methods leave their stability region for |w| < 4; the
-    # steps are sampled in units of 1 / |z| for each eigenvalue.
-    samples = np.linspace(0, 8.0, 4001)[1:]
+    # The steps are sampled in units of 1 / |z| for each eigenvalue, beyond
+    # the stability region of the explicit methods.
+    samples = np.linspace(0, reach, max(4001, int(50 * reach) + 1))[1:]
     size = np.abs(z)
     ok = stable(np.outer(z / size, samples))
     best = math.inf
@@ -511,7 +518,7 @@ def _largest_step(stability, eigenvalues):
 def stable_time_step(
     operator: Expression,
     shape: int | Sequence[int],
-    method: str,
+    method: str | ButcherTableau,
     bcs: BoundaryConditions | None = None,
 ) -> float:
     r"""The largest stable time step of a method for :math:`u_t = L u`.
@@ -533,7 +540,7 @@ def stable_time_step(
         The spatial operator :math:`L`.
     shape : int or tuple of ints
         The shape of the grid.
-    method : str
+    method : str or ButcherTableau
         The time integration method, see :func:`stability_function`.
     bcs : BoundaryConditions, optional
         Boundary conditions; their Dirichlet points are held fixed.
@@ -567,7 +574,12 @@ def stable_time_step(
         return math.inf
     if method in _A_STABLE and np.all(eigenvalues.real <= 1e-10 * scale):
         return math.inf
-    return float(_largest_step(stability, eigenvalues))
+    # The methods named in findiff leave their stability region for |z| < 8;
+    # a polynomial of degree s (an explicit Runge-Kutta method with s stages)
+    # for |z| <= 2 s^2.
+    tableau = method if isinstance(method, ButcherTableau) else _TABLEAUS.get(method)
+    reach = 8.0 if tableau is None else max(8.0, 2.0 * tableau.stages**2 + 1)
+    return float(_largest_step(stability, eigenvalues, reach))
 
 
 def courant_number(
@@ -755,7 +767,7 @@ def leading_error_term(operator: Expression) -> ErrorTerm:
 
 def modified_equation(
     operator: Expression,
-    method: str | None = None,
+    method: str | ButcherTableau | None = None,
     dt: float | None = None,
     max_deriv: int = 4,
 ) -> dict[int, complex]:
@@ -784,7 +796,7 @@ def modified_equation(
     operator : Expression
         The spatial operator :math:`L` along one axis, with constant
         coefficients.
-    method : str or None
+    method : str, ButcherTableau or None
         The time integration method, see :func:`stability_function`. If
         None, the modified equation of the semi-discrete problem (exact in
         time).
