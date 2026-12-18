@@ -199,6 +199,14 @@ References
 - B. V. Numerov, "A Method of Extrapolation of Perturbations", *Monthly
   Notices of the Royal Astronomical Society* **84**, 592–601 (1924).
 
+**Analysis of schemes**
+
+- R. Vichnevetsky and J. B. Bowles, *Fourier Analysis of Numerical
+  Approximations of Hyperbolic Equations*, SIAM (1982).
+- R. F. Warming and B. J. Hyett, "The Modified Equation Approach to the
+  Stability and Accuracy Analysis of Finite-Difference Methods", *Journal of
+  Computational Physics* **14**, 159–179 (1974).
+
 **Textbooks**
 
 - R. J. LeVeque, *Finite Difference Methods for Ordinary and Partial

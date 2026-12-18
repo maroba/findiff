@@ -618,6 +618,7 @@ def test_gallery_stability_regions():
     diffusion, advection = example.compute()
     euler = example.STABILITY["forward Euler"]
     rk4 = example.STABILITY["RK4"]
+    assert euler(-2) == -1 and rk4(-1) == pytest.approx(3 / 8)
 
     def stable(method, values):
         return np.abs(method(values)).max() <= 1 + 1e-12
@@ -687,6 +688,7 @@ def test_gallery_modified_wavenumber():
     import numpy as np
 
     from findiff import Diff
+    from findiff.analysis import modified_wavenumber
 
     example = _gallery_example("modified_wavenumber")
     w, modified, needed = example.compute()
@@ -718,7 +720,7 @@ def test_gallery_modified_wavenumber():
             derivative = Diff(0, h, periodic=True, acc=acc)(np.sin(k * x))
             np.testing.assert_allclose(
                 derivative * h,
-                example.explicit_wavenumber(acc, k * h) * np.cos(k * x),
+                modified_wavenumber(Diff(0, h, acc=acc), k * h) * np.cos(k * x),
                 atol=1e-12,
             )
         for options in example.COMPACT.values():

@@ -9,11 +9,12 @@ method. Diffusion has large negative eigenvalues, advection imaginary ones.
 
 import numpy as np
 
-from findiff import Diff
+from findiff import BoundaryConditions, Diff
+from findiff.analysis import stability_function, stable_time_step
 
 STABILITY = {
-    "forward Euler": lambda z: 1 + z,
-    "RK4": lambda z: 1 + z + z**2 / 2 + z**3 / 6 + z**4 / 24,
+    "forward Euler": stability_function("forward-euler"),
+    "RK4": stability_function("rk4"),
 }
 
 
@@ -23,9 +24,13 @@ def compute(n=21, diffusion=1.0, speed=1.0):
     # diffusion u_t = D u_xx on [0, 1] with u = 0 at both ends
     x = np.linspace(0, 1, n)
     h = x[1] - x[0]
-    matrix = (diffusion * Diff(0, h) ** 2).matrix(x.shape).toarray()[1:-1, 1:-1]
+    operator = diffusion * Diff(0, h) ** 2
+    matrix = operator.matrix(x.shape).toarray()[1:-1, 1:-1]
     eigenvalues = np.linalg.eigvals(matrix)
-    euler_limit = h**2 / (2 * diffusion)  # the largest stable step of Euler
+    # the largest stable step of Euler, close to h**2 / (2 D)
+    bcs = BoundaryConditions(x.shape)
+    bcs[0] = bcs[-1] = 0
+    euler_limit = stable_time_step(operator, x.shape, "forward-euler", bcs)
     diffusion_steps = {
         factor: factor * euler_limit * eigenvalues for factor in (0.9, 1.25)
     }
@@ -53,7 +58,7 @@ def plot(result, path):
 
     fig, axes = plt.subplots(1, 2, figsize=(8.6, 4.6), dpi=110, sharey=True)
     panels = [
-        (axes[0], diffusion_steps, "diffusion", "dt = {:g} × h²/2D"),
+        (axes[0], diffusion_steps, "diffusion", "dt = {:g} × Euler limit"),
         (axes[1], advection_steps, "advection", "c dt / h = {:g}"),
     ]
     for ax, steps, title, label in panels:

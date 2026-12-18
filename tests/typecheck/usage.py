@@ -37,6 +37,16 @@ from findiff import (
     calculus,
     coefficients,
 )
+from findiff.analysis import (
+    ErrorTerm,
+    courant_number,
+    leading_error_term,
+    modified_equation,
+    modified_wavenumber,
+    stability_function,
+    stable_time_step,
+    symbol,
+)
 from findiff.fractional import fractional_weights
 from findiff.ivp import MOLSolution
 from findiff.operators import Expression
@@ -201,3 +211,12 @@ Diff("x", dx)  # type: ignore[arg-type]
 Diff(0, dx, acc="high")  # type: ignore[arg-type]
 PDE(d_dx, np.zeros(21))  # type: ignore[call-arg]
 bc.set_boundary()  # type: ignore[call-arg]
+
+# analysis of schemes
+assert_type(modified_wavenumber(d_dx, np.linspace(0, np.pi, 5)), np.ndarray)
+symbol(d_dx**2 + Diff(1, dx) ** 2, (np.zeros(3), np.ones(3)))
+assert_type(stability_function("rk4")(-1.0), Any)
+assert_type(stable_time_step(d_dx**2, 21, "forward-euler"), float)
+assert_type(courant_number(np.ones(3), 0.1, dx), float)
+assert_type(leading_error_term(d_dx), ErrorTerm)
+assert_type(modified_equation(-d_dx, "rk4", 0.01), dict[int, complex])

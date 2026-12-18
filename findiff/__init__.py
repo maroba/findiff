@@ -14,6 +14,7 @@ Features:
 - Generate matrix representations of arbitrary linear differential operators
 - Solve partial differential equations with Dirichlet, Neumann or Robin boundary conditions
 - Generate differential operators for generic stencils
+- Analyze schemes: symbol, modified wavenumber, stable time steps, truncation error and modified equation
 - Create symbolic representations of finite difference schemes
 - Version 0.11.*: Completely remodeled API (backward compatibility is maintained, though)
 - Version 0.12.*: Periodic boundary conditions for differential operators and PDEs

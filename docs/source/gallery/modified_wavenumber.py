@@ -4,27 +4,20 @@ A finite difference scheme applied to the wave exp(ikx) returns the wave
 times i k_eff, where the modified wavenumber k_eff depends on the scheme.
 An exact derivative has k_eff = k. Long waves are differentiated almost
 exactly, short waves come out too slow. The curves follow from the
-coefficients of the schemes alone.
+coefficients of the schemes alone; findiff.analysis.modified_wavenumber
+computes them for any derivative.
 """
 
 import numpy as np
 
-from findiff import Diff, coefficients
+from findiff import Diff
+from findiff.analysis import modified_wavenumber
 
 EXPLICIT = (2, 4, 6, 8, 10)
 COMPACT = {
     "compact=3, acc=6": {"compact": 3, "acc": 6},
     "compact=5, spectral": {"compact": 5, "acc": 4, "spectral": True},
 }
-
-
-def explicit_wavenumber(acc, w):
-    """k_eff h of the centered scheme for the first derivative, for w = k h."""
-    stencil = coefficients(deriv=1, acc=acc)["center"]
-    return sum(
-        c * np.sin(offset * w)
-        for offset, c in zip(stencil["offsets"], stencil["coefficients"])
-    )
 
 
 def points_per_wavelength(w, modified, tolerance=0.01):
@@ -38,10 +31,11 @@ def compute(samples=2001):
     """Returns the scaled wavenumbers w = k h, the modified wavenumbers
     and the points per wavelength each scheme needs for 1 % accuracy."""
     w = np.linspace(1e-4, np.pi, samples)
-    modified = {f"explicit, acc={acc}": explicit_wavenumber(acc, w) for acc in EXPLICIT}
+    schemes = {f"explicit, acc={acc}": Diff(0, 1.0, acc=acc) for acc in EXPLICIT}
     for name, options in COMPACT.items():
-        scheme = Diff(0, 1.0, **options).scheme
-        modified[name] = scheme.modified_wavenumber(w)
+        schemes[name] = Diff(0, 1.0, **options)
+    # centered schemes do not damp, so the modified wavenumber is real
+    modified = {name: modified_wavenumber(d, w).real for name, d in schemes.items()}
 
     needed = {name: points_per_wavelength(w, k) for name, k in modified.items()}
     return w, modified, needed

@@ -35,8 +35,9 @@ Building Blocks
 ---------------
 
 What is behind an operator: the finite difference coefficients, the stencils, the sparse
-matrix and symbolic expressions of the schemes, and the classical calculus of finite
-differences.
+matrix and symbolic expressions of the schemes, the classical calculus of finite
+differences, and the analysis of schemes (symbol, modified wavenumber, stable time steps,
+truncation error, modified equation).
 
 .. toctree::
     :maxdepth: 1
@@ -45,6 +46,7 @@ differences.
     matrix-representation
     symbolic-schemes
     difference-calculus
+    analysis
 
 
 Differential Equations

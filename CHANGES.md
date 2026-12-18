@@ -182,6 +182,12 @@
   half-integer offsets from the point of the result. For compact schemes, `stencil()` now raises
   an error that points to `matrix()`, as the guide said; it used to return the dense rows of the
   matrix.
+- New module `findiff.analysis` for the analysis of schemes: `symbol` and `modified_wavenumber`
+  of any linear operator with constant coefficients (explicit, compact, upwind, staggered;
+  the imaginary part gives the dissipation), `stability_function`, `stable_time_step` and
+  `courant_number` for the methods of `TimeDependentPDE`, `leading_error_term` (e.g.
+  h^2/6 f''' for the centered first derivative) and `modified_equation` (Warming and Hyett),
+  with a guide.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x
