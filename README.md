@@ -237,7 +237,7 @@ d_dx = Diff(0, dx, compact=3, acc=6, periodic=True)  # Lele's tridiagonal scheme
 abs(d_dx(np.sin(x)) - np.cos(x)).max()               # 1.9e-09
 ```
 
-They work on non-periodic and non-uniform grids, too. See the
+They work on non-periodic, non-uniform and staggered grids, too. See the
 [guide on compact finite differences](https://maroba.github.io/findiff/guides/compact-fd.html).
 
 ## GPU / JAX / CuPy

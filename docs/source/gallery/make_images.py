@@ -68,6 +68,7 @@ FIGURES = [
     "embedded_boundary",
     "sbp_advection",
     "fractional",
+    "staggered_compact",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

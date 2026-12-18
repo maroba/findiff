@@ -201,6 +201,61 @@ reproduces polynomials of degree up to the stencil width minus one exactly on
 any grid.
 
 
+Periodic non-uniform grids
+--------------------------
+
+.. versionadded:: 0.17.0
+
+With ``period``, the compact schemes work on periodic non-uniform grids as
+well, with the right-hand side coefficients solved from the spacings as
+above and the stencils wrapping around:
+
+.. code:: python
+
+    s = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    x = s + 0.3 * np.sin(s)                      # a periodic non-uniform grid
+
+    d_dx = Diff(0, x, compact=3, acc=6, period=2 * np.pi)
+    np.abs(d_dx(np.sin(2 * x)) - 2 * np.cos(2 * x)).max()   # 2.7e-07
+
+
+Staggered grids
+---------------
+
+.. versionadded:: 0.17.0
+
+With ``to="midpoints"`` or ``to="nodes"``, a compact scheme returns the
+derivative halfway between the points, as the explicit stencils of
+:doc:`staggered-grids` do. The right-hand side then takes the values at the
+half-integer offsets :math:`\pm 1/2, \pm 3/2, \ldots`. The tridiagonal scheme
+of sixth order is the one of Lele (1992):
+
+.. math::
+
+    \frac{9}{62} f'_{i-1} + f'_i + \frac{9}{62} f'_{i+1}
+    = \frac{63}{62}\, \frac{f_{i+1/2} - f_{i-1/2}}{h}
+    + \frac{17}{62}\, \frac{f_{i+3/2} - f_{i-3/2}}{3h}
+
+.. code:: python
+
+    x = np.linspace(0, 1, 101)
+    h = x[1] - x[0]
+    d_dx = Diff(0, h, compact=3, acc=6, to="midpoints")
+    df = d_dx(np.sin(x))                    # 100 values, at the midpoints
+    print(d_dx.differentiator.scheme.left)  # alpha = 9/62 = 0.1452
+
+    interpolate = d_dx ** 0                 # the compact interpolation, alpha = 3/10
+
+Powers give higher derivatives, and the power 0 the compact interpolation to
+the midpoints, again of sixth order. Along a non-periodic axis, the points
+whose stencils do not fit into the grid get explicit staggered stencils of
+the same order. Non-uniform staggered grids work as well. The spectral-like
+schemes (``spectral=True``) have no staggered counterpart.
+:meth:`CompactScheme.staggered <findiff.CompactScheme.staggered>` gives the
+scheme of a ``Diff``; :doc:`../gallery/staggered_compact` compares the
+modified wavenumbers with the explicit schemes.
+
+
 Multi-dimensional grids
 -----------------------
 
@@ -242,7 +297,6 @@ matrix therefore has :math:`n^3` non-zero entries.
 Limitations
 -----------
 
-- Periodic non-uniform grids are not supported (as for explicit differences).
 - The ``stencil()`` method is not supported for compact schemes.
 - ``estimate_error()`` does not support compact schemes and raises an error.
 - Compact schemes run on NumPy / SciPy only. JAX or CuPy arrays are converted

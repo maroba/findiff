@@ -51,6 +51,7 @@ assert_type(d_dx.estimate_error(f), ErrorEstimate)
 assert_type(d_dx**2 + 2 * d_dx - d_dx / 2, Expression)
 Diff(0, x, periodic=False, boundary="centered")
 Diff(-1, dx, compact=3, acc=4)
+Diff(0, dx, compact=3, acc=6, to="midpoints")
 
 # staggered grids
 d_mid = Diff(0, dx, acc=4, to="midpoints")

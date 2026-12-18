@@ -171,6 +171,12 @@
 - `Diff(..., boundary="centered")` works on non-uniform grids, with the widest stencil that has
   as many points on either side next to the boundary. The second derivative then has real,
   negative eigenvalues for any accuracy order (with Dirichlet conditions).
+- Compact schemes on staggered grids: `Diff(..., compact=3, to="midpoints")` (or
+  `to="nodes"`) uses the staggered compact schemes of Lele, e.g. alpha = 9/62 for the
+  tridiagonal first derivative of order 6, and `**0` the compact interpolation (alpha = 3/10),
+  also on non-uniform and periodic axes. `CompactScheme.from_accuracy(..., staggered=True)` and
+  `CompactScheme.staggered()` give the schemes. Compact schemes also work on periodic
+  non-uniform grids (`period=`). With a gallery example.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

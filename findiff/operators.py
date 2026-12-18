@@ -645,10 +645,6 @@ class Diff(Expression):
                 % (boundary,)
             )
         check_location(to)
-        if to is not None and scheme is not None:
-            raise ValueError(
-                "Compact schemes are not supported on staggered grids (`to`)."
-            )
         if to is not None and boundary != "one-sided":
             raise ValueError(
                 "boundary='centered' is not supported on staggered grids (`to`)."
@@ -816,6 +812,18 @@ class Diff(Expression):
             return UpwindDifferentiator(dim, axis, acc, self.upwind)
         if self.to is not None:
             dim = axis.dim if axis is not None else self.dim
+            if self.scheme is not None:
+                from findiff.compact import _CompactDiffRows
+
+                if axis is None:
+                    raise TypeError(
+                        "No grid has been set for this derivative. Pass the grid "
+                        "spacing or the coordinates when creating the Diff object, "
+                        "or call set_grid."
+                    )
+                return _CompactDiffRows(
+                    dim, order, axis, self.scheme.staggered(order), self.to
+                )
             return StaggeredDifferentiator(dim, order, axis, acc, self.to)
         return build_differentiator(order, axis, acc, self.scheme, self.boundary)
 
@@ -872,7 +880,12 @@ class Diff(Expression):
 
     def _with_order(self, order):
         """Returns a Diff instance like this one for another derivative order."""
-        scheme = self.scheme.for_deriv(order) if self.scheme else None
+        if not self.scheme:
+            scheme = None
+        elif self.to is not None:
+            scheme = self.scheme.staggered(order)
+        else:
+            scheme = self.scheme.for_deriv(order)
         new_diff = Diff(
             self.dim,
             self.axis,

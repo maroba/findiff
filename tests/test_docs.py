@@ -195,6 +195,7 @@ FIGURES = [
     "sbp_advection",
     "short_waves",
     "stability_regions",
+    "staggered_compact",
     "stencils",
     "stiff_integrators",
     "strain",
@@ -658,6 +659,28 @@ def test_gallery_error_along_grid():
         for acc in (2, 4, 6, 8)
     ]
     np.testing.assert_allclose(ratios, [2, 7, 23, 85], rtol=0.1)
+
+
+def test_gallery_staggered_compact():
+    import numpy as np
+
+    example = _gallery_example("staggered_compact")
+    w, modified, needed = example.compute()
+    for k in modified.values():
+        assert abs(k[0] - w[0]) < 1e-3 * w[0]
+        assert np.all(k <= w + 1e-8)
+    # Lele's scheme of sixth order at k h = pi
+    expected = (2 * 63 / 62 - 2 * 17 / 186) / (1 - 18 / 62)
+    assert abs(modified["compact=3, acc=6"][-1] - expected) < 1e-10
+    assert abs(modified["compact=3, acc=6, on the points"][-1]) < 1e-10
+    rounded = {name: round(value, 1) for name, value in needed.items()}
+    assert rounded == {
+        "explicit, acc=2": 12.8,
+        "explicit, acc=6": 3.8,
+        "compact=3, acc=4": 4.6,
+        "compact=3, acc=6": 3.2,
+        "compact=3, acc=6, on the points": 3.9,
+    }
 
 
 def test_gallery_modified_wavenumber():

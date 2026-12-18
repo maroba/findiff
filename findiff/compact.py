@@ -62,6 +62,7 @@ class CompactScheme:
         self.coefficients = None if coefficients is None else list(coefficients)
         self._spectral_options = None
         self._max_order_family = None
+        self._staggered = False
 
     def rhs_coefficients(self, deriv=None):
         """Returns the RHS coefficients c_k (for unit grid spacing) for `deriv`."""
@@ -85,7 +86,9 @@ class CompactScheme:
             return self
         if self._spectral_options is not None:
             return CompactScheme.spectral(deriv, **self._spectral_options)
-        _, acc, num_left = self._family()
+        _, acc, num_left = self._family()[:3]
+        if self._staggered:
+            return CompactScheme.from_accuracy(acc, deriv, num_left, staggered=True)
         scheme = CompactScheme.from_accuracy(acc, deriv, num_left)
         # The new scheme can be more accurate than `acc`. Remember where it
         # comes from, so that going on to other derivatives does not depend on
@@ -100,7 +103,26 @@ class CompactScheme:
             return ("spectral", *sorted(self._spectral_options.items()))
         if self._max_order_family is None:
             self._max_order_family = (self.get_accuracy(self.deriv), len(self.left))
+        if self._staggered:
+            return ("max-order", *self._max_order_family, "staggered")
         return ("max-order", *self._max_order_family)
+
+    def staggered(self, deriv=None):
+        """The scheme of the same family (accuracy order and LHS width) whose
+        right-hand side takes the values halfway between the points of the
+        left-hand side, for staggered grids. Spectral-like schemes have no
+        staggered counterpart."""
+        deriv = self.deriv if deriv is None else deriv
+        if self._staggered:
+            return self.for_deriv(deriv)
+        if self._spectral_options is not None:
+            raise ValueError(
+                "Spectral-like compact schemes are not available on staggered "
+                "grids (`to`); use a compact scheme of maximal order (without "
+                "`spectral`)."
+            )
+        _, acc, num_left = self._family()
+        return CompactScheme.from_accuracy(acc, deriv, num_left, staggered=True)
 
     def modified_wavenumber(self, w):
         r"""Returns the modified wavenumber of the scheme for (scaled) wavenumbers
@@ -127,13 +149,19 @@ class CompactScheme:
         return float((w[bad[0]] if len(bad) else np.pi) / np.pi)
 
     @classmethod
-    def from_accuracy(cls, acc, deriv, num_left):
+    def from_accuracy(cls, acc, deriv, num_left, staggered=False):
         """Creates the compact scheme with the narrowest right-hand side that
         reaches accuracy order `acc` for an LHS bandwidth of `num_left`.
 
         The LHS alphas and the RHS coefficients are determined jointly to
         maximize the accuracy order for the given stencil widths, as in
         Lele, J. Comp. Phys 103, 16-42 (1992).
+
+        With ``staggered=True``, the right-hand side takes the values halfway
+        between the points of the left-hand side, at the offsets
+        :math:`\\pm 1/2, \\pm 3/2, \\ldots`, as on a staggered grid (Lele,
+        1992, section 4.1); for the tridiagonal first derivative of order 6,
+        :math:`\\alpha = 9/62`.
 
         Stencil widths for which this yields a singular or indefinite LHS
         matrix are skipped. This mostly affects derivatives of order three and
@@ -145,23 +173,30 @@ class CompactScheme:
         max_q = 49
         for q in range(1, max_q + 1):
             try:
-                scheme = cls._solve_jointly(deriv, p, q)
+                scheme = cls._solve_jointly(deriv, p, q, staggered)
             except np.linalg.LinAlgError:
                 continue
             if _lhs_symbol_min(scheme.left) < _MIN_LHS_SYMBOL_MAX_ORDER:
                 continue
             if scheme.get_accuracy(deriv) >= acc:
+                if staggered:
+                    scheme._max_order_family = (acc, num_left)
+                    scheme._staggered = True
                 return scheme
 
         raise Exception(f"Unable to solve compact scheme for given accuracy: {acc}")
 
     @classmethod
-    def _solve_jointly(cls, deriv, p, q):
+    def _solve_jointly(cls, deriv, p, q, staggered=False):
         """Solves for symmetric LHS alphas (offsets -p..p, alpha_0 = 1) and RHS
-        coefficients (offsets -q..q) by matching as many Taylor terms as there
-        are unknowns."""
+        coefficients (offsets -q..q, or the 2q half-integer offsets between
+        them if `staggered`) by matching as many Taylor terms as there are
+        unknowns."""
         lhs_offsets = [k for k in range(-p, p + 1) if k != 0]
-        rhs_offsets = list(range(-q, q + 1))
+        if staggered:
+            rhs_offsets = [j - 0.5 for j in range(-q + 1, q + 1)]
+        else:
+            rhs_offsets = list(range(-q, q + 1))
         num_unknowns = len(rhs_offsets) + len(lhs_offsets)
 
         A, b = _taylor_conditions(deriv, rhs_offsets, lhs_offsets, num_unknowns)
@@ -638,4 +673,209 @@ def _nonuniform_row_coefs(x, i, cols, alphas, deriv):
                 a * lhs_dist[k] ** s for k, a in alphas.items()
             ) / math.factorial(s)
 
+    return np.linalg.solve(A, b) / scale**deriv
+
+
+class _CompactDiffRows:
+    r"""Compact finite differences built row by row, for the grids on which
+    the banded matrices of the uniform schemes do not apply: periodic
+    non-uniform axes (`to` is None) and staggered grids (`to` is
+    ``"midpoints"`` or ``"nodes"``, with a scheme from
+    :meth:`CompactScheme.staggered`).
+
+    Each output point :math:`t_i` gets the row
+
+    .. math::
+        \sum_k \alpha_k f^{(n)}(t_{i+k}) = \sum_j c_j f(s_j),
+
+    with the alphas of the scheme and right-hand side coefficients solved
+    from the positions of the source points :math:`s_j`. On an equidistant
+    axis, these are the coefficients of the scheme. Along a non-periodic
+    axis, the points whose stencils do not fit into the grid get explicit
+    stencils of the accuracy order of the scheme instead.
+    """
+
+    def __init__(self, dim, order, grid_axis, scheme, to=None):
+        from findiff.staggered import StaggeredDifferentiator
+
+        self.dim = dim
+        self.order = order
+        self.scheme = scheme
+        self.to = to
+        self.grid_axis = grid_axis
+        self.periodic = grid_axis.periodic
+        self.acc = scheme.get_accuracy(order)
+        self.coords = getattr(grid_axis, "coords", None)
+        if self.coords is not None:
+            steps = np.diff(self.coords)
+            if not np.all(steps > 0):
+                raise ValueError("Coordinates must be strictly increasing.")
+        # the positions of the points, as a staggered differentiator has them
+        self._layout = StaggeredDifferentiator(
+            dim, max(order, 1), grid_axis, 2, to or "midpoints"
+        )
+        self._cache = {}
+
+    def output_length(self, n_in):
+        if self.to is None:
+            return n_in
+        return self._layout.output_length(n_in)
+
+    def output_shape(self, shape):
+        shape = list(shape)
+        self._check_axis(len(shape))
+        shape[self.dim] = self.output_length(shape[self.dim])
+        return tuple(shape)
+
+    def _check_axis(self, ndim):
+        if self.dim >= ndim:
+            raise ValueError(
+                "Cannot differentiate along axis %d of an array with %d dimension%s."
+                % (self.dim, ndim, "" if ndim == 1 else "s")
+            )
+
+    def _positions(self, n_in):
+        """Source and target positions as floats; on an equidistant axis in
+        units of the spacing."""
+        if self.to is None:
+            if len(self.coords) != n_in:
+                raise ValueError(
+                    "The array has %d points along axis %d, but the coordinates "
+                    "of that axis have %d." % (n_in, self.dim, len(self.coords))
+                )
+            nodes = np.asarray(self.coords, dtype=float)
+            return nodes, nodes
+        src, tgt = self._layout._positions(n_in)
+        return np.asarray(src, dtype=float), np.asarray(tgt, dtype=float)
+
+    def _period(self, n_src):
+        if not self.periodic:
+            return None
+        if self.coords is not None:
+            return float(self.grid_axis.period)
+        return float(n_src)
+
+    def _matrices(self, n_in):
+        if n_in in self._cache:
+            return self._cache[n_in]
+        from findiff.rowwise import nonuniform_weights, window
+
+        src, tgt = self._positions(n_in)
+        n_out = len(tgt)
+        period = self._period(len(src))
+        width = self._width()
+        explicit_width = self.acc + self.order
+        if len(src) < max(width, explicit_width) and not self.periodic:
+            raise ValueError(
+                "The grid has %d points along axis %d, but the compact scheme for "
+                "derivative order %d needs %d. Use more points or a smaller `acc`."
+                % (len(src), self.dim, self.order, max(width, explicit_width))
+            )
+        if self.periodic and len(src) < width:
+            raise ValueError(
+                "The grid has %d points along axis %d, but the compact scheme for "
+                "derivative order %d needs %d. Use more points or a smaller `acc`."
+                % (len(src), self.dim, self.order, width)
+            )
+        L = lil_matrix((n_out, n_out))
+        R = lil_matrix((n_out, len(src)))
+        for i, t in enumerate(tgt):
+            idx, pos = window(list(src), src, t, width, period)
+            alphas = {}
+            for k, a in self.scheme.left.items():
+                j = i + k
+                if self.periodic:
+                    wrap, j = divmod(j, n_out)
+                    alphas[k] = (j, tgt[j] + wrap * period, a)
+                elif 0 <= j < n_out:
+                    alphas[k] = (j, tgt[j], a)
+            pos = np.asarray(pos, dtype=float)
+            # as many source points on either side, and all of the left-hand side
+            inside = len(alphas) == len(self.scheme.left) and np.sum(pos < t) == np.sum(
+                pos > t
+            )
+            if not inside:
+                # an explicit stencil next to the boundary
+                idx, pos = window(list(src), src, t, explicit_width, period)
+                weights = nonuniform_weights(self.order, np.asarray(pos) - t)
+                L[i, i] = 1.0
+                for j, w in zip(idx, weights):
+                    R[i, j] += w
+                continue
+            coefs = _row_coefs(
+                t, pos, [(p, a) for _, p, a in alphas.values()], self.order
+            )
+            for j, _, a in alphas.values():
+                L[i, j] += a
+            for j, c in zip(idx, coefs):
+                R[i, j] += c
+        if self.coords is None:
+            R = R * self.grid_axis.spacing ** (-self.order)
+        L, R = csc_matrix(L), csr_matrix(R)
+        result = (splu(L), R)
+        if len(self._cache) >= 8:
+            self._cache.clear()
+        self._cache[n_in] = result
+        return result
+
+    def _width(self):
+        """The number of source points of the right-hand side."""
+        if self.coords is None:
+            return len(self.scheme.right)
+        # without the symmetry of an equidistant grid, the right-hand side
+        # needs acc + order points to reach the accuracy order acc
+        width = self.acc + self.order
+        if (width - len(self.scheme.right)) % 2:
+            width += 1
+        return max(width, len(self.scheme.right))
+
+    def __call__(self, f):
+        if not hasattr(f, "shape"):
+            raise ValueError(
+                "Diff objects can only be applied to arrays or evaluated(!) "
+                "functions returning arrays"
+            )
+        f = np.asarray(f)
+        self._check_axis(f.ndim)
+        lu, R = self._matrices(f.shape[self.dim])
+        lines = np.moveaxis(f, self.dim, 0)
+        rest = lines.shape[1:]
+        rhs = R.dot(lines.reshape(lines.shape[0], -1))
+        if np.iscomplexobj(rhs):
+            result = lu.solve(np.ascontiguousarray(rhs.real)) + 1j * lu.solve(
+                np.ascontiguousarray(rhs.imag)
+            )
+        else:
+            result = lu.solve(np.ascontiguousarray(rhs, dtype=np.float64))
+        return np.moveaxis(result.reshape((R.shape[0],) + rest), 0, self.dim)
+
+    def matrix(self, shape):
+        from findiff.rowwise import kron_along_axis
+
+        shape = (int(shape),) if isinstance(shape, numbers.Integral) else tuple(shape)
+        self._check_axis(len(shape))
+        lu, R = self._matrices(shape[self.dim])
+        M = csr_matrix(lu.solve(R.toarray()))
+        return kron_along_axis(M, shape, self.dim)
+
+
+def _row_coefs(t, rhs_pos, lhs, deriv):
+    r"""The right-hand side coefficients :math:`c_j` of a compact row with
+    the left-hand side `lhs` (pairs of position and alpha) at the point t:
+
+    .. math::
+        \sum_k \alpha_k f^{(d)}(x_k) = \sum_j c_j f(s_j)
+
+    for polynomials of degree ``len(rhs_pos) - 1``."""
+    rhs_pos = np.asarray(rhs_pos, dtype=float)
+    scale = (rhs_pos[-1] - rhs_pos[0]) / max(len(rhs_pos) - 1, 1)
+    dist = (rhs_pos - t) / scale
+    num = len(dist)
+    A = np.empty((num, num))
+    b = np.zeros(num)
+    for m in range(num):
+        A[m] = dist**m / math.factorial(m)
+        if m >= deriv:
+            s = m - deriv
+            b[m] = sum(a * ((p - t) / scale) ** s for p, a in lhs) / math.factorial(s)
     return np.linalg.solve(A, b) / scale**deriv
