@@ -237,6 +237,12 @@
   `ValueError` why other operators are not suited. `preconditioner="fft"` preconditions iterative
   solvers with the operator of averaged coefficients, so that the number of iterations does not
   grow with the grid for variable coefficients.
+- Matrix-free operators: `L.adjoint()` applies the adjoint (conjugate transpose) of any linear
+  operator without its matrix, term by term and with the transposed stencils at the boundary,
+  and `L.aslinearoperator(shape)` wraps an operator for SciPy's Krylov, eigenvalue and
+  least-squares solvers. `PDE.solve(..., matrix_free=True)` solves with iterative solvers
+  without assembling the matrix; `FastPoisson(...).aslinearoperator()` is a preconditioner for
+  it. Gallery example "Matrix-free solvers".
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability
   preserving methods `"ssprk2"`, `"ssprk43"` (order 3, SSP coefficient 2) and `"ssprk104"`
   (order 4, SSP coefficient 6, low storage), the low-storage method `"lsrk45"` of Carpenter and

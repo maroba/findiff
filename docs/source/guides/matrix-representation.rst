@@ -113,3 +113,69 @@ Eigenvectors are returned with shape ``(*grid_shape, k)``, so
     bc[:, :, -1] = 0
 
     eigenvalues, eigenvectors = H.eigsh(shape, k=6, which='SM', bc=bc)
+
+Adjoint Operators and Linear Operators
+--------------------------------------
+
+.. versionadded:: 0.17.0
+
+``L.adjoint()`` returns the adjoint :math:`L^*` of a linear operator with
+respect to the Euclidean inner product of the grid values,
+
+.. math::
+
+    \langle L u, v \rangle = \langle u, L^* v \rangle,
+    \qquad \langle u, v \rangle = \sum_j \overline{u_j}\, v_j .
+
+Its matrix is the conjugate transpose of the matrix of ``L``, with the
+one-sided stencils at the boundary, but it is applied like ``L`` itself,
+without that matrix: sums and products are taken apart, coefficients are
+conjugated, and each derivative applies the transpose of its matrix along
+its axis, a matrix of the size of one axis only. The dot-product test checks
+this to rounding errors:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import Diff
+
+    x = np.linspace(0, 1, 101)
+    y = np.linspace(0, 2, 81)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    dx, dy = x[1] - x[0], y[1] - y[0]
+
+    L = (1 + X * Y) * Diff(0, dx) ** 2 + Diff(1, dy, acc=4) * Diff(0, dx) + 2j * Diff(1, dy)
+    L_adjoint = L.adjoint()
+
+    rng = np.random.default_rng(0)
+    u = rng.standard_normal(X.shape)
+    v = rng.standard_normal(X.shape)
+    left = np.vdot(L(u), v)
+    right = np.vdot(u, L_adjoint(v))
+    abs(left - right) / abs(left)  # about 1e-16
+
+The adjoint of the adjoint is the operator again, and adjoints are
+expressions like others: they can be added, multiplied and applied to
+arrays, but they have no matrix-free inverse, and nonlinear operators such
+as TVD, ENO or WENO schemes have no adjoint (``ValueError``). Staggered
+operators map between grids of different shapes; their adjoint maps back.
+
+``L.aslinearoperator(shape)`` wraps the operator for SciPy: a
+``scipy.sparse.linalg.LinearOperator`` whose ``matvec`` applies ``L`` to the
+flattened grid values and ``rmatvec`` its adjoint. SciPy's Krylov solvers,
+``eigs``, ``svds``, ``lsqr`` and ``lsmr`` then work without the matrix:
+
+.. code:: python
+
+    from scipy.sparse.linalg import eigs, svds
+
+    A = L.aslinearoperator(X.shape)
+    A.shape  # (8181, 8181)
+    largest = svds(A, k=1, return_singular_vectors=False)
+
+The matrix of an operator with a few derivatives on a large 3D grid needs
+some ten numbers per grid point; the matrix-free operator needs none, at
+the cost of recomputing the stencils in every product. To solve boundary
+value problems this way, see the section on matrix-free solves in
+:doc:`solving-pdes`, and for the theory
+:doc:`../theory/boundary-value-problems`.

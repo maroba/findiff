@@ -30,7 +30,8 @@ Features:
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
   operators with SAT boundary conditions, nonlinear problems with Newton's method, more time
   integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
-  Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT), the calculus of finite differences and fractional
+  Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT),
+  matrix-free operators and adjoints, the calculus of finite differences and fractional
   derivatives
 """
 

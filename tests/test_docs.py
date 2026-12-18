@@ -188,6 +188,7 @@ FIGURES = [
     "mehrstellen",
     "modified_wavenumber",
     "multigrid",
+    "matrix_free",
     "noisy_data",
     "oscillator",
     "periodic_peak",
@@ -1228,6 +1229,24 @@ def test_gallery_multigrid():
     assert set(times) == {"direct", "GMRES with ILU", "multigrid"}
     assert list(times["multigrid"][0]) == [729, 2197, 4913]
     assert np.all(times["multigrid"][1] > 0)
+
+
+def test_gallery_matrix_free():
+    import numpy as np
+
+    residuals, costs = _gallery_example("matrix_free").compute(
+        histories={"sizes": (9, 17)}, costs={"sizes": (9, 13)}
+    )
+    # the FFT preconditioner keeps the number of iterations, without it grows
+    assert len(residuals[9, True]) < 15 and len(residuals[17, True]) < 15
+    assert len(residuals[17, False]) > len(residuals[9, False]) > 15
+    assert set(costs) == {"with the matrix", "matrix-free"}
+    points, seconds, per_point, errors = costs["matrix-free"]
+    assert list(points) == [729, 2197]
+    assert np.all(seconds > 0) and np.all(per_point > 0)
+    # the same solution, with the error of the discretization
+    np.testing.assert_allclose(errors, costs["with the matrix"][3], rtol=1e-6)
+    assert errors[1] < errors[0] < 0.1
 
 
 def test_gallery_difference_calculus():

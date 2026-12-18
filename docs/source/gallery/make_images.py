@@ -50,6 +50,7 @@ FIGURES = [
     "stability_regions",
     "fill_in",
     "multigrid",
+    "matrix_free",
     "difference_calculus",
     "noisy_data",
     "helmholtz",

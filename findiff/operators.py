@@ -19,6 +19,7 @@ from findiff.upwind import UpwindDifferentiator, check_velocity
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
+    from scipy.sparse.linalg import LinearOperator
 
     from findiff.pde import BoundaryConditions
 
@@ -59,6 +60,83 @@ class Expression(ABC):
     def matrix(self, shape: Shape) -> sparse.spmatrix:
         """Returns a matrix representation of the differential operator for a given grid shape."""
         pass
+
+    def adjoint(self) -> Expression:
+        r"""The adjoint operator :math:`L^*`, applied without a matrix.
+
+        It satisfies :math:`\langle L u, v \rangle = \langle u, L^* v
+        \rangle` for the Euclidean inner product of the grid values,
+        :math:`\langle u, v \rangle = \sum_j \overline{u_j} v_j`; its
+        matrix is the conjugate transpose of that of :math:`L`, including the
+        stencils at the boundary. Sums and products are taken apart,
+        coefficients conjugated, and each derivative applies the transpose of
+        its matrix along its own axis, so that no matrix of the size of the
+        grid is formed.
+
+        Returns
+        -------
+        Expression
+            An operator that maps arrays of the output shape of :math:`L` to
+            arrays of its input shape.
+
+        Raises
+        ------
+        ValueError
+            If the operator is not linear (e.g. TVD, ENO or WENO schemes).
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from findiff import Diff
+        >>> x = np.linspace(0, 1, 11)
+        >>> L = (1 + x) * Diff(0, x[1] - x[0])
+        >>> u, v = np.sin(x), np.cos(3 * x)
+        >>> bool(np.isclose(np.dot(L(u), v), np.dot(u, L.adjoint()(v))))
+        True
+
+        .. versionadded:: 0.17.0
+        """
+        from findiff.matrix_free import _Adjoint, _check_linear
+
+        _check_linear(self, "The adjoint")
+        return _Adjoint(self)
+
+    def aslinearoperator(self, shape: Shape) -> LinearOperator:
+        """The operator as a ``scipy.sparse.linalg.LinearOperator``.
+
+        It acts on the flattened grid values by applying the operator itself
+        (``matvec``), and its adjoint by :meth:`adjoint` (``rmatvec``), so
+        that SciPy's iterative solvers, eigenvalue solvers and least-squares
+        solvers work without the matrix being assembled.
+
+        Parameters
+        ----------
+        shape : int or tuple of ints
+            The shape of the grid.
+
+        Returns
+        -------
+        scipy.sparse.linalg.LinearOperator
+            Of shape ``(prod(output_shape), prod(shape))``; complex if the
+            operator has complex coefficients.
+
+        Examples
+        --------
+        >>> import numpy as np
+        >>> from scipy.sparse.linalg import eigs
+        >>> from findiff import Diff
+        >>> x = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+        >>> L = Diff(0, x[1] - x[0], periodic=True) ** 2
+        >>> values = eigs(L.aslinearoperator(x.shape), k=1, which="SM",
+        ...               return_eigenvectors=False)
+        >>> bool(abs(values[0]) < 1e-8)  # the constant
+        True
+
+        .. versionadded:: 0.17.0
+        """
+        from findiff.matrix_free import aslinearoperator
+
+        return aslinearoperator(self, shape)
 
     def output_shape(self, shape: Shape) -> tuple[int, ...]:
         """Returns the shape of the result when the operator is applied to an

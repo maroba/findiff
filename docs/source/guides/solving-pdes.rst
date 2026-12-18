@@ -641,6 +641,49 @@ The same Laplacian of order 4 with Dirichlet conditions needs 21
 iterations. See :doc:`../theory/boundary-value-problems` for the
 theory.
 
+Matrix-Free Solves
+^^^^^^^^^^^^^^^^^^
+
+.. versionadded:: 0.17.0
+
+With ``matrix_free=True``, the iterative solvers apply the operator to
+vectors instead of multiplying with its matrix, which is never assembled
+(see :doc:`matrix-representation` for ``adjoint`` and
+``aslinearoperator``). The rows of the boundary conditions are still kept
+as a small sparse matrix. The result is the same as with the matrix, up to
+the tolerance of the solver:
+
+.. code:: python
+
+    from findiff import FastPoisson
+
+    x = np.linspace(0, 1, 129)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(0)
+
+    a = 1 + 0.5 * np.sin(np.pi * X) * np.sin(np.pi * Y)
+    pde = PDE(a * (Diff(0, h) ** 2 + Diff(1, h) ** 2), np.exp(X) * np.cos(3 * Y), bc)
+
+    preconditioner = FastPoisson(X.shape, h).aslinearoperator()
+    u = pde.solve(solver="gmres", matrix_free=True,
+                  preconditioner=preconditioner, rtol=1e-10)
+
+``solver`` must be an iterative one (``"gmres"``, ``"bicgstab"``, ``"cg"``,
+``"lgmres"``, ...) or a function, and a preconditioner must be a
+``LinearOperator``: ``"ilu"``, ``"multigrid"`` and ``"fft"`` are built
+from the matrix. The operator only enters through products, and Krylov
+solvers need a good preconditioner for elliptic problems: without one, GMRES
+needs 186 iterations on :math:`33^2` points and 498 on :math:`65^2`, and the
+numbers grow with the grid. ``FastPoisson(...).aslinearoperator()``, the
+inverse of the Laplacian with Dirichlet conditions, keeps them at 11 on
+:math:`65^2`, :math:`129^2` and :math:`257^2` points. It is a good
+preconditioner where the operator is close to a multiple of a Laplacian and
+the conditions are of Dirichlet type; for other conditions or strong
+convection, the number of iterations grows. Systems of PDEs have no
+matrix-free solve.
+
 **Custom solvers:** any function with the signature ``f(A, b, **kw) -> x`` or
 ``f(A, b, **kw) -> (x, info)`` can be used:
 
