@@ -621,9 +621,10 @@ class Diff(Expression):
         boundary: str
             How points near a non-periodic boundary are treated: ``"one-sided"``
             (default) uses one-sided stencils of accuracy order `acc`;
-            ``"centered"`` uses the widest centered stencil that fits, which is
-            less accurate near the boundary but keeps time-dependent problems
-            stable for high `acc`.
+            ``"centered"`` uses the widest centered stencil that fits (on
+            non-uniform grids, the one with as many points on either side),
+            which is less accurate near the boundary but keeps time-dependent
+            problems stable for high `acc`.
         to: str or None
             On a staggered grid: ``"midpoints"`` takes values on the grid
             points (nodes) and returns the derivative at the midpoints between

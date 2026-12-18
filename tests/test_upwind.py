@@ -301,3 +301,15 @@ def test_upwind_rejects_nonfinite_and_invalid_velocity_types():
     ):
         with pytest.raises(TypeError, match="upwind"):
             Diff(0, 0.1, upwind=bad_type)
+
+
+@pytest.mark.parametrize("acc", [1, 2, 3, 4])
+@pytest.mark.parametrize("power", [1, 2, 3])
+@pytest.mark.parametrize("periodic", [False, True])
+def test_upwind_stencils_are_mirror_images(acc, power, periodic):
+    n = 16
+    positive = Diff(0, 0.1, acc=acc, upwind=1, periodic=periodic) ** power
+    negative = Diff(0, 0.1, acc=acc, upwind=-1, periodic=periodic) ** power
+    P = positive.matrix((n,)).toarray()
+    N = negative.matrix((n,)).toarray()
+    np.testing.assert_allclose(N, (-1) ** power * P[::-1, ::-1], atol=1e-9)

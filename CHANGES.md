@@ -168,6 +168,9 @@
   the midpoint of four points, with the accuracy order, also with `symbolic=True`. Symbolic
   coefficients of half-integer or other float offsets are now exact fractions, and the offsets
   may be a NumPy array.
+- `Diff(..., boundary="centered")` works on non-uniform grids, with the widest stencil that has
+  as many points on either side next to the boundary. The second derivative then has real,
+  negative eigenvalues for any accuracy order (with Dirichlet conditions).
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

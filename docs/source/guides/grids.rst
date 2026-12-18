@@ -94,6 +94,24 @@ take a list of coordinate arrays:
 The :doc:`boundary layer <../gallery/boundary_layer>` in the gallery shows how
 much a non-uniform grid gains for a function with a thin layer.
 
+``boundary="centered"`` works on non-uniform grids as well: the points next
+to the boundary get the widest stencil with as many points on either side.
+For the second derivative, the eigenvalues of the matrix then stay real and
+negative for any accuracy order, while the one-sided stencils of orders 6
+and above give complex ones:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 41) ** 1.3
+    for boundary in ("one-sided", "centered"):
+        D2 = Diff(0, x, acc=6, boundary=boundary) ** 2
+        inner = D2.matrix(x.shape).toarray()[1:-1, 1:-1]   # Dirichlet conditions
+        np.abs(np.linalg.eigvals(inner).imag).max()        # 1.8e3, then 0
+
+.. versionchanged:: 0.17.0
+
+    ``boundary="centered"`` on non-uniform grids.
+
 .. versionchanged:: 0.16
 
     Points too close to the boundary for a centered stencil use the stencil

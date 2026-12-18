@@ -11,7 +11,13 @@ from findiff.compact import (
     _CompactDiffUniformPeriodic,
 )
 from findiff.grids import EquidistantAxis, GridAxis, NonEquidistantAxis
-from findiff.rowwise import RowDifferentiator, check_num_coords, weights_for, window
+from findiff.rowwise import (
+    RowDifferentiator,
+    check_num_coords,
+    nonuniform_weights,
+    weights_for,
+    window,
+)
 from findiff.utils import (
     get_list_of_multiindex_tuples,  # noqa: F401  (kept importable from here)
     get_long_indices_for_all_grid_points_as_1d_array,
@@ -63,9 +69,7 @@ def build_differentiator(
         return _FinDiffUniform(axis.dim, order, axis.spacing, acc)
     elif isinstance(axis, NonEquidistantAxis):
         if boundary == "centered" and not axis.periodic:
-            raise NotImplementedError(
-                "boundary='centered' is only implemented for equidistant grids."
-            )
+            return _FinDiffNonUniformCentered(axis.dim, order, axis.coords, acc)
         if not axis.periodic:
             return _FinDiffNonUniform(axis.dim, order, axis.coords, acc)
         return _FinDiffNonUniformPeriodic(axis, order, acc)
@@ -541,3 +545,30 @@ class _FinDiffNonUniform(_FinDiffBase):
                 ).reshape(-1)
 
                 mat[Is, Js] = w_broadcast
+
+
+class _FinDiffNonUniformCentered(_FinDiffNonUniform):
+    """Like _FinDiffNonUniform, but points near the boundary (except the
+    boundary points themselves) use the widest stencil that is centered in
+    the index, i - k, ..., i + k, instead of one-sided stencils, as
+    _FinDiffUniformCentered does on equidistant grids."""
+
+    def __init__(self, axis, order, coords, acc):
+        super().__init__(axis, order, coords, acc)
+        N = len(coords)
+        for scheme, side in ((self.forward, +1), (self.backward, -1)):
+            weights = list(scheme["coefficients"])
+            offsets = list(scheme["offsets"])
+            for r in range(len(weights)):
+                # the distance from the boundary
+                i = r if side > 0 else len(weights) - 1 - r
+                if i == 0 or 2 * i + 1 <= order:
+                    continue
+                index = i if side > 0 else N - 1 - i
+                stencil = np.arange(-i, i + 1)
+                offsets[r] = stencil
+                weights[r] = nonuniform_weights(
+                    order, coords[index + stencil] - coords[index]
+                )
+            scheme["coefficients"] = weights
+            scheme["offsets"] = offsets
