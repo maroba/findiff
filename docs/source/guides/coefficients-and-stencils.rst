@@ -97,6 +97,45 @@ polynomials of degree up to three here, and the error falls like
 offsets that contain 0, where the value needs no stencil, raise a
 ``ValueError``.
 
+Dispersion-Optimized Stencils
+-----------------------------
+
+.. versionadded:: 0.17.0
+
+The standard stencils use all their points for the highest accuracy order.
+Tam and Webb (1993) proposed to keep a lower order and to spend the remaining
+weights on the short waves instead: they minimize the error of the modified
+wavenumber (see :doc:`analysis`) for wavenumbers :math:`kh` up to
+``max_wavenumber``, :math:`\pi/2` by default.
+``findiff.coefs.optimized_coefficients`` computes such weights for any
+derivative and offsets:
+
+.. code:: python
+
+    from findiff.coefs import optimized_coefficients
+
+    result = optimized_coefficients(1, offsets=[-3, -2, -1, 0, 1, 2, 3], acc=4)
+    result["coefficients"][4:]   # [0.79926643, -0.18941314, 0.02651995]
+    result["accuracy"]           # 4
+
+The weights at the negative offsets are the same with opposite sign. These are
+the weights of Tam and Webb. ``Diff(..., optimized=7, acc=4)``
+uses them in the interior of the grid (and the usual one-sided stencils of
+order 4 near a non-periodic boundary):
+
+.. code:: python
+
+    d_dx = Diff(0, dx, periodic=True, optimized=7, acc=4)
+
+With a relative error of 1 % in the modified wavenumber, the optimized
+seven-point stencil resolves waves down to 4.1 points per wavelength, the
+standard seven-point stencil of order 6 only down to 5.7
+(:func:`findiff.analysis.resolving_efficiency`). For smooth functions on fine
+grids, where the accuracy order counts, the standard stencil is more
+accurate; optimized stencils pay off for waves that are resolved by few
+points, as in acoustics. The gallery example
+:doc:`../gallery/modified_wavenumber` compares them with the other schemes.
+
 
 The Stencils of an Operator
 ===========================

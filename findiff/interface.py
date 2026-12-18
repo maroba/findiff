@@ -29,6 +29,7 @@ class Diff(_Diff):
         to: str | None = None,
         upwind: float | ArrayLike | None = None,
         period: float | None = None,
+        optimized: int | None = None,
     ) -> None:
         """Represents a partial derivative (along one axis).
 
@@ -84,6 +85,15 @@ class Diff(_Diff):
             repeats, for example 2*pi for points between 0 and 2*pi without
             the end point. Giving it makes the axis periodic. Not needed on
             uniform grids.
+        optimized : int, optional
+            Use a dispersion-optimized stencil with this (odd) number of points
+            in the interior (Tam and Webb, 1993), e.g. ``optimized=7`` with
+            ``acc=4``: it keeps the accuracy order `acc` and uses its remaining
+            weights to resolve short waves with fewer points per wavelength.
+            Uniform grids only; near a non-periodic boundary, the usual
+            one-sided stencils of order `acc` are used.
+
+            .. versionadded:: 0.17.0
 
         Examples
         --------
@@ -146,7 +156,14 @@ class Diff(_Diff):
 
         grid_axis = make_axis(axis, grid, periodic, period)
         super().__init__(
-            axis, grid_axis, acc, scheme, boundary=boundary, to=to, upwind=upwind
+            axis,
+            grid_axis,
+            acc,
+            scheme,
+            boundary=boundary,
+            to=to,
+            upwind=upwind,
+            optimized=optimized,
         )
 
 

@@ -188,6 +188,10 @@
   `courant_number` for the methods of `TimeDependentPDE`, `leading_error_term` (e.g.
   h^2/6 f''' for the centered first derivative) and `modified_equation` (Warming and Hyett),
   with a guide.
+- Dispersion-optimized stencils of Tam and Webb: `findiff.coefs.optimized_coefficients(deriv,
+  offsets, acc, max_wavenumber=pi/2)` and `Diff(..., optimized=7, acc=4)`, which resolves waves
+  down to 4.1 points per wavelength (1 % error) instead of 5.7 with the standard seven-point
+  stencil. `findiff.analysis.resolving_efficiency` measures this for any derivative.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

@@ -4,7 +4,12 @@ import numpy as np
 from scipy import sparse
 
 from findiff.backend import add_at, get_namespace
-from findiff.coefs import calc_coefs, calc_coefs_non_uni_batched, coefficients
+from findiff.coefs import (
+    calc_coefs,
+    calc_coefs_non_uni_batched,
+    coefficients,
+    optimized_coefficients,
+)
 from findiff.compact import (
     _CompactDiffNonUniform,
     _CompactDiffRows,
@@ -30,7 +35,7 @@ BOUNDARY_CLOSURES = ("one-sided", "centered")
 
 
 def build_differentiator(
-    order: int, axis: GridAxis, acc, scheme=None, boundary="one-sided"
+    order: int, axis: GridAxis, acc, scheme=None, boundary="one-sided", optimized=None
 ):
     if axis is None:
         raise TypeError(
@@ -59,6 +64,19 @@ def build_differentiator(
             return _CompactDiffNonUniform(axis.dim, order, axis.coords, scheme)
         raise TypeError("Unknown axis type.")
 
+    if optimized is not None:
+        if not isinstance(axis, EquidistantAxis):
+            raise ValueError(
+                "Optimized stencils (`optimized`) need a uniform grid; this axis "
+                "is non-uniform."
+            )
+        center = optimized_center(order, acc, optimized)
+        if axis.periodic:
+            return _FinDiffUniformPeriodic(
+                axis.dim, order, axis.spacing, acc, center=center
+            )
+        return _FinDiffUniform(axis.dim, order, axis.spacing, acc, center=center)
+
     if isinstance(axis, EquidistantAxis):
         if axis.periodic:
             return _FinDiffUniformPeriodic(axis.dim, order, axis.spacing, acc)
@@ -73,6 +91,22 @@ def build_differentiator(
         return _FinDiffNonUniformPeriodic(axis, order, acc)
     else:
         raise TypeError("Unknown axis type.")
+
+
+def optimized_center(order, acc, num_points):
+    """The centered dispersion-optimized stencil with `num_points` points."""
+    standard = 2 * ((order + 1) // 2) - 1 + acc
+    if num_points <= standard:
+        raise ValueError(
+            "An optimized stencil for derivative order %d with accuracy order %d "
+            "needs more than the %d points of the standard stencil, got "
+            "optimized=%d. Use more points or a lower accuracy order."
+            % (order, acc, standard, num_points)
+        )
+    side = num_points // 2
+    stencil = optimized_coefficients(order, list(range(-side, side + 1)), acc)
+    stencil["offsets"] = np.arange(-side, side + 1)
+    return stencil
 
 
 def _as_shape(shape):
@@ -174,14 +208,15 @@ class _FinDiffBase:
 
 
 class _FinDiffUniform(_FinDiffBase):
-    def __init__(self, axis, order, spacing, acc):
+    def __init__(self, axis, order, spacing, acc, center=None):
         super().__init__(axis, order)
         self.spacing = spacing
         self.acc = acc
         coef_schemes = coefficients(self.order, acc)
         self.forward = coef_schemes["forward"]
         self.backward = coef_schemes["backward"]
-        self.center = coef_schemes["center"]
+        # a wider stencil in the interior, e.g. an optimized one
+        self.center = coef_schemes["center"] if center is None else center
 
     def _check_num_points(self, npts):
         # The one-sided stencils at the boundary must fit into the grid.
@@ -333,11 +368,13 @@ class _FinDiffUniformCentered(_FinDiffUniform):
 
 
 class _FinDiffUniformPeriodic(_FinDiffBase):
-    def __init__(self, axis, order, spacing, acc):
+    def __init__(self, axis, order, spacing, acc, center=None):
         super().__init__(axis, order)
         self.spacing = spacing
         self.acc = acc
-        self.coefs = coefficients(self.order, acc)["center"]
+        self.coefs = (
+            coefficients(self.order, acc)["center"] if center is None else center
+        )
 
     def __call__(self, f):
         f = self.guard_valid_target(f)

@@ -43,10 +43,12 @@ from findiff.analysis import (
     leading_error_term,
     modified_equation,
     modified_wavenumber,
+    resolving_efficiency,
     stability_function,
     stable_time_step,
     symbol,
 )
+from findiff.coefs import optimized_coefficients
 from findiff.fractional import fractional_weights
 from findiff.ivp import MOLSolution
 from findiff.operators import Expression
@@ -220,3 +222,5 @@ assert_type(stable_time_step(d_dx**2, 21, "forward-euler"), float)
 assert_type(courant_number(np.ones(3), 0.1, dx), float)
 assert_type(leading_error_term(d_dx), ErrorTerm)
 assert_type(modified_equation(-d_dx, "rk4", 0.01), dict[int, complex])
+assert_type(resolving_efficiency(Diff(0, dx, acc=4, optimized=7), tol=0.01), float)
+assert_type(optimized_coefficients(1, [-3, -2, -1, 0, 1, 2, 3], 4), dict[Any, Any])
