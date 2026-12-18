@@ -256,6 +256,16 @@
   order, for `PDE`, `eigs` and `eigsh`; `apply` and `matrix` give the operator with the
   conditions. The heat balance holds to rounding errors. Gallery example "Finite volumes on a
   plate".
+- Polar, cylindrical and spherical coordinates: `PolarGrid`, `CylindricalGrid` and
+  `SphericalGrid` with `gradient`, `divergence`, `curl`, `laplacian` and `diff`, also on grids
+  through the origin and the poles (`PolarGrid.disk`, `CylindricalGrid.cylinder`,
+  `SphericalGrid.ball`), whose stencils run through these points to the opposite side; the
+  solutions keep the accuracy order there. `CurvilinearGrid.curl`. Grid generation in
+  `findiff.grids`: `tanh_stretched`, `geometric`, `chebyshev_nodes` and `transfinite`
+  (transfinite interpolation from four boundary curves). Gallery example "Vibrations of a
+  ball".
+- Corrected the docstring examples of `DivGrad`, `Filter`, `richardson` and `CurvilinearGrid`,
+  which claimed wrong results; all docstring examples are tested now.
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability
   preserving methods `"ssprk2"`, `"ssprk43"` (order 3, SSP coefficient 2) and `"ssprk104"`
   (order 4, SSP coefficient 6, low storage), the low-storage method `"lsrk45"` of Carpenter and

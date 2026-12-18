@@ -292,6 +292,7 @@ Differential Equations
     gallery/ground_temperature
     gallery/layered_wall
     gallery/finite_volume
+    gallery/ball_modes
     gallery/timoshenko_beam
     gallery/stokes
     gallery/hydrogen
@@ -436,6 +437,13 @@ Differential Equations
 
         :doc:`Finite volumes on a plate <gallery/finite_volume>`:
         cells that keep the heat balance exactly.
+
+    .. figure:: images/gallery/ball_modes_preview.png
+        :target: gallery/ball_modes.html
+        :alt: Eigenvalues of the Laplacian in a ball with their multiplicities
+
+        :doc:`Vibrations of a ball <gallery/ball_modes>`:
+        spherical coordinates through the origin and the poles.
 
     .. figure:: images/gallery/timoshenko_beam_preview.png
         :target: gallery/timoshenko_beam.html

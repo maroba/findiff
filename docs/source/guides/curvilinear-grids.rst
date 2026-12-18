@@ -59,6 +59,15 @@ arrays:
 
     np.abs(grid.laplacian()(f) - 2 * Y).max()  # 1.2e-04
     div = grid.divergence([X, Y])              # 2, up to round-off
+    curl = grid.curl([-Y, X])                  # 2, a rotation
+
+``grid.curl`` takes the Cartesian components of a field and returns the
+scalar :math:`\partial_x F_y - \partial_y F_x` in 2D and the three
+components of the curl in 3D.
+
+.. versionadded:: 0.17.0
+
+    ``CurvilinearGrid.curl``.
 
 The Laplacian and the divergence are written in *conservation form* (see
 :doc:`../theory/curvilinear-grids`). For the Laplacian with ``acc=2``, this
@@ -98,6 +107,38 @@ cell of the index grid), ``grid.jacobian_matrix`` and ``grid.metric`` hold
 the geometry, for example to integrate over the domain:
 ``np.sum(f * grid.jacobian)`` is the integral of *f* with the rectangle rule.
 
+Grids From Their Boundaries
+---------------------------
+
+When the domain is given by its four sides,
+:func:`findiff.grids.transfinite` fills it with a grid: it blends the four
+boundary curves linearly into the interior (transfinite interpolation, a
+Coons patch). Each curve is an array of points, and opposite curves need the
+same number of points. A channel with a bump on its floor:
+
+.. code:: python
+
+    from findiff.grids import transfinite
+
+    s = np.linspace(0, 2, 81)
+    t = np.linspace(0, 1, 41)
+    bump = 0.2 * np.exp(-(((s - 1) / 0.2) ** 2))
+    X, Y = transfinite(
+        np.stack([0 * t, t], axis=1),       # left side, x = 0
+        np.stack([2 + 0 * t, t], axis=1),   # right side, x = 2
+        np.stack([s, bump], axis=1),        # the floor
+        np.stack([s, 1 + 0 * s], axis=1),   # the ceiling
+    )
+    channel = CurvilinearGrid([X, Y], acc=4)
+    np.abs(channel.laplacian()(X**2 - Y**2)).max()  # 5.4e-03, exact: 0
+
+The points keep the distribution of the boundary curves, so a curve with
+points crowded somewhere, for example from
+:func:`~findiff.grids.tanh_stretched`, gives grid lines crowded there.
+
+.. versionadded:: 0.17.0
+
 The gallery example :doc:`../gallery/cylinder_flow` computes the flow around
 a cylinder on a polar grid with points crowded towards the cylinder. For
-polar coordinates written out by hand, see :doc:`polar-coordinates`.
+polar, cylindrical and spherical coordinates, where the formulas of the
+operators are known, see :doc:`polar-coordinates`.

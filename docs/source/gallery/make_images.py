@@ -74,6 +74,7 @@ FIGURES = [
     "timoshenko_beam",
     "stokes",
     "finite_volume",
+    "ball_modes",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

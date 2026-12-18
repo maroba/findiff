@@ -25,6 +25,7 @@ from findiff import (
     CellBoundaryConditions,
     Convection,
     CurvilinearGrid,
+    CylindricalGrid,
     Diff,
     DirectionalDerivative,
     Dissipation,
@@ -35,6 +36,7 @@ from findiff import (
     Filter,
     FractionalDiff,
     Gradient,
+    GridOperator,
     Hessian,
     Identity,
     Interpolation,
@@ -43,6 +45,8 @@ from findiff import (
     MehrstellenLaplacian,
     Multigrid,
     NonlinearPDE,
+    PolarGrid,
+    SphericalGrid,
     StencilSet,
     TimeDependentPDE,
     VectorLaplacian,
@@ -350,3 +354,31 @@ cell_matrix, cell_rhs = cell_bc.matrix(DivGrad(1.0, h=0.1, location="cells"))
 assert_type(cell_rhs, np.ndarray)
 assert_type(PDE(d_cells**2, np.ones(10), cell_bc).solve(), np.ndarray)
 cell_bc.dirichlet(0, "left", 1.0)  # type: ignore[arg-type]
+
+# polar, cylindrical and spherical coordinates
+disk = PolarGrid.disk(1.0, n_r=8, n_phi=16, acc=4)
+assert_type(disk.laplacian(), GridOperator)
+assert_type(disk.laplacian()(disk.X), np.ndarray)
+assert_type(disk.gradient(disk.X), np.ndarray)
+assert_type(disk.divergence([disk.X, disk.Y]), np.ndarray)
+assert_type(disk.curl([disk.X, disk.Y]), np.ndarray)
+assert_type(disk.diff("phi", 2), GridOperator)
+pipe = CylindricalGrid.cylinder(1.0, 8, 16, np.linspace(0, 1, 5))
+assert_type(pipe.curl([pipe.X, pipe.Y, pipe.Z]), np.ndarray)
+sphere = SphericalGrid(np.linspace(1, 2, 5), 8, 16, acc=2)
+assert_type(SphericalGrid.ball(1.0, 8, 8, 16).laplacian(), GridOperator)
+assert_type(sphere.gradient(sphere.R), np.ndarray)
+disk.diff(1.5)  # type: ignore[arg-type]
+
+# grid generation
+from findiff.grids import (  # noqa: E402
+    chebyshev_nodes,
+    geometric,
+    tanh_stretched,
+    transfinite,
+)
+
+assert_type(tanh_stretched(0, 1, 11, strength=2, cluster="start"), np.ndarray)
+assert_type(geometric(0, 1, 11, ratio=1.1), np.ndarray)
+assert_type(chebyshev_nodes(-1, 1, 11), np.ndarray)
+assert_type(transfinite([0, 1], [1, 2], [0, 1], [1, 2]), list[np.ndarray])

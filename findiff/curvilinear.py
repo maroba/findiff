@@ -95,7 +95,7 @@ class CurvilinearGrid:
         >>> X, Y = grid.coords
         >>> f = X**2 * Y
         >>> d_dx = grid.diff(0)
-        >>> bool(np.abs(d_dx(f) - 2 * X * Y).max() < 1e-5)
+        >>> bool(np.abs(d_dx(f) - 2 * X * Y).max() < 1e-3)
         True
     """
 
@@ -210,6 +210,40 @@ class CurvilinearGrid:
             flux = sum(self.metric[..., j, i] * components[i] for i in range(self.ndim))
             result = result + self._d_xi[j](self.jacobian * flux)
         return result / self.jacobian
+
+    def curl(self, components: Sequence[Any]) -> np.ndarray:
+        r"""The curl of a vector field given by its Cartesian components.
+
+        In 2D, the scalar :math:`\partial_x F_y - \partial_y F_x`; in 3D,
+        the vector :math:`\nabla \times F` with the components along the
+        first axis. The derivatives are those of :meth:`diff`.
+
+        .. versionadded:: 0.17.0
+        """
+        if self.ndim not in (2, 3):
+            raise ValueError(
+                "The curl is defined in 2 and 3 dimensions, but the grid has %d."
+                % self.ndim
+            )
+        components = [np.asarray(c) for c in components]
+        if len(components) != self.ndim:
+            raise ValueError(
+                "The vector field needs %d components, got %d."
+                % (self.ndim, len(components))
+            )
+        for c in components:
+            self._check_shape(c)
+        d = [self.diff(i) for i in range(self.ndim)]
+        if self.ndim == 2:
+            return d[0](components[1]) - d[1](components[0])
+        F_x, F_y, F_z = components
+        return np.array(
+            [
+                d[1](F_z) - d[2](F_y),
+                d[2](F_x) - d[0](F_z),
+                d[0](F_y) - d[1](F_x),
+            ]
+        )
 
     def laplacian(self) -> Expression:
         r"""The Laplacian as an operator, in conservation form,

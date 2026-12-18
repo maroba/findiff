@@ -123,6 +123,44 @@ and above give complex ones:
     higher accuracy orders.
 
 
+Generating Non-Uniform Grids
+----------------------------
+
+:mod:`findiff.grids` creates the coordinates of common non-uniform grids,
+from `start` to `stop` with `num` points, both ends included:
+
+- :func:`~findiff.grids.tanh_stretched` clusters the points at both ends,
+  or with ``cluster="start"`` or ``"end"`` at one of them; ``strength``
+  sets how much;
+- :func:`~findiff.grids.geometric` makes each spacing ``ratio`` times the
+  one before, the usual grid for a boundary layer;
+- :func:`~findiff.grids.chebyshev_nodes` gives the Chebyshev points
+  :math:`\tfrac{a+b}{2} - \tfrac{b-a}{2} \cos(\pi k / (n-1))`, which
+  cluster quadratically at both ends.
+
+For the function above, with 20 points again:
+
+.. code:: python
+
+    from findiff.grids import chebyshev_nodes, geometric, tanh_stretched
+
+    for x in (
+        tanh_stretched(0, 10, 20, strength=3, cluster="start"),
+        geometric(0, 10, 20, ratio=1.15),
+        chebyshev_nodes(0, 10, 20),
+    ):
+        d_dx = Diff(0, x, acc=4)
+        print(np.abs(d_dx(f(x)) - df_dx(x)).max())  # 0.022, 0.0055, 0.037
+
+The grids whose spacing changes smoothly keep the accuracy order of the
+derivatives. Chebyshev points spend half of their points near the far end,
+where the function does not need them; they suit functions that vary near
+both ends. :func:`~findiff.grids.transfinite` builds two-dimensional
+curvilinear grids from their boundary curves, see :doc:`curvilinear-grids`.
+
+.. versionadded:: 0.17.0
+
+
 Periodic Grids
 --------------
 
