@@ -192,6 +192,13 @@
   offsets, acc, max_wavenumber=pi/2)` and `Diff(..., optimized=7, acc=4)`, which resolves waves
   down to 4.1 points per wavelength (1 % error) instead of 5.7 with the standard seven-point
   stencil. `findiff.analysis.resolving_efficiency` measures this for any derivative.
+- Operators in conservative form: `DivGrad(a, h=...)` is the diffusion operator
+  div(a grad u) with a variable coefficient on a staggered grid, with the coefficient carried
+  to the midpoints by an arithmetic or a harmonic mean (`average="harmonic"`, for jumping
+  coefficients) or given there. `Convection(v, h=..., form=...)` is the convection by a given
+  velocity in advective, conservative or skew-symmetric form; the skew-symmetric form keeps the
+  discrete energy on periodic grids. New guide "Conservative Form", gallery example "Heat flow
+  through a layered wall".
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

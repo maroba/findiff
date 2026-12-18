@@ -199,6 +199,14 @@ References
 - B. V. Numerov, "A Method of Extrapolation of Perturbations", *Monthly
   Notices of the Royal Astronomical Society* **84**, 592–601 (1924).
 
+**Conservative form**
+
+- S. V. Patankar, *Numerical Heat Transfer and Fluid Flow*, Hemisphere
+  (1980).
+- Y. Morinishi, T. S. Lund, O. V. Vasilyev and P. Moin, "Fully Conservative
+  Higher Order Finite Difference Schemes for Incompressible Flow", *Journal
+  of Computational Physics* **143**, 90–124 (1998).
+
 **Analysis of schemes**
 
 - C. K. W. Tam and J. C. Webb, "Dispersion-Relation-Preserving Finite

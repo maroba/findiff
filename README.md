@@ -65,7 +65,8 @@ result = L(f, acc=4)  # fourth order accurate
 * **Grids**: uniform, non-uniform, periodic (also non-uniform), staggered and curvilinear;
   domains with curved boundaries embedded in rectangular grids
 * **Operators**: arbitrary linear combinations of derivatives with constant or variable
-  coefficients; gradient, divergence, curl and Laplacian
+  coefficients; gradient, divergence, curl and Laplacian; diffusion with a jumping coefficient
+  and convection in conservative form
 * **Compact finite differences** with spectral-like resolution, dispersion-optimized stencils
   (Tam and Webb) and compact **filters**;
   **upwind**, **TVD** (flux limiters), **ENO** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
