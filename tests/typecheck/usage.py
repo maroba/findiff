@@ -30,6 +30,7 @@ from findiff import (
     DivGrad,
     EmbeddedDomain,
     ErrorEstimate,
+    FastPoisson,
     Filter,
     FractionalDiff,
     Gradient,
@@ -137,6 +138,14 @@ TimeDependentPDE(d2, f, bc, [0.0, 1.0]).solve(method="BDF", rtol=1e-8, atol=1e-1
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="bdf4")
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(method="leapfrog", asselin=0.05)
 TimeDependentPDE(d2, f, bc, np.linspace(0, 1, 5)).solve(asselin="strong")  # type: ignore[arg-type]
+
+# fast solvers with the FFT
+fast = FastPoisson((21, 21), 0.05, bc=("dirichlet", "periodic"))
+assert_type(fast.solve(np.zeros((21, 21)), boundary=1.0), np.ndarray)
+assert_type(fast.eigenvalues, np.ndarray)
+FastPoisson((21, 21), 0.05, bc=0)  # type: ignore[arg-type]
+PDE(d2, f, bc).solve(solver="fft")
+PDE(d2, f, bc).solve(solver="gmres", preconditioner="fft")
 
 # further Runge-Kutta methods and Butcher tableaux
 heun = ButcherTableau([[0, 0], [1, 0]], [0.5, 0.5])

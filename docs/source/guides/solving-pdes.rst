@@ -432,6 +432,10 @@ The following solvers are available:
    * - ``'multigrid'``
      - Geometric multigrid
      - Large elliptic problems, such as the Poisson equation (see below).
+   * - ``'fft'``
+     - Fourier and sine transforms
+     - Exact and fastest for operators with constant coefficients on
+       periodic grids or with Dirichlet conditions (see below).
 
 **Solver options** such as the tolerance, the maximum number of iterations and
 an initial guess are passed as keyword arguments:
@@ -444,7 +448,8 @@ an initial guess are passed as keyword arguments:
     u = pde.solve(solver="bicgstab", preconditioner="ilu", x0=u)
 
 **Preconditioners:** ``preconditioner="ilu"`` is an incomplete LU
-factorization, ``preconditioner="multigrid"`` one multigrid cycle (see
+factorization, ``preconditioner="multigrid"`` one multigrid cycle and
+``preconditioner="fft"`` the fast solver for averaged coefficients (see
 below). Any ``scipy.sparse.linalg.LinearOperator`` works as well:
 
 .. code:: python
@@ -533,6 +538,108 @@ are centered ones of lower order (see :doc:`grids`), can be smoothed
 at any accuracy order and need no detour. Neither can Newton's method,
 whose Jacobian has no operator to lower the order of: there, use operators
 of order 2 or with centered boundaries.
+
+Fast Solvers with the FFT
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+.. versionadded:: 0.17.0
+
+On an equidistant grid, the matrix of an operator with constant
+coefficients is diagonalized by the discrete Fourier transform along
+periodic axes and by the discrete sine transform along axes with Dirichlet
+conditions. Its system is then solved with two transforms, in
+:math:`O(N \log N)` operations. :class:`~findiff.FastPoisson` does this for
+the Poisson equation :math:`\nabla^2 u = f`, without building a matrix:
+
+.. code:: python
+
+    from findiff import FastPoisson
+
+    x = np.linspace(0, 1, 257)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    exact = np.sin(np.pi * X) * np.sinh(np.pi * Y) / np.sinh(np.pi)
+
+    solver = FastPoisson(X.shape, h)  # Dirichlet conditions on all faces
+    u = solver.solve(np.zeros_like(X), boundary=exact)
+    np.abs(u - exact).max()  # 4.4e-06, the error of the discretization
+
+It takes 0.03 seconds on this grid, where the sparse direct solver takes
+0.6. ``bc`` gives the kind of each axis, ``"dirichlet"`` or ``"periodic"``,
+and ``acc`` the accuracy order, which may be higher than 2 on periodic axes:
+
+.. code:: python
+
+    x = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    f = np.exp(np.sin(X)) * np.cos(Y)
+    u = FastPoisson(X.shape, x[1] - x[0], bc="periodic", acc=6).solve(f)
+
+On a periodic grid, the solution is determined up to a constant; the one of
+mean zero is returned (and :math:`f` must have mean zero, or a warning says
+that there is no solution).
+
+**Any operator with constant coefficients.** ``PDE.solve(solver="fft")``
+finds out from the matrix whether the transforms apply: Helmholtz terms,
+first and mixed derivatives on periodic axes, any accuracy order there, and
+on axes with Dirichlet conditions symmetric stencils of width 3. The result
+agrees with that of the direct solver up to rounding errors:
+
+.. code:: python
+
+    bc = BoundaryConditions(X.shape)  # periodic: no conditions
+    L = (Laplacian(h=[x[1] - x[0]] * 2, periodic=True, acc=4)
+         - 4 * Identity())
+    u = PDE(L, f, bc).solve(solver="fft")
+
+``pin=(index, value)`` fixes the constant of a periodic problem that is
+determined up to one. For other operators, a ``ValueError`` explains what
+does not fit: variable coefficients, non-uniform grids, Neumann or Robin
+conditions, boundary conditions on parts of a face, wider stencils next to
+Dirichlet conditions. Implicit time steps take ``solver="fft"`` as well,
+for example for diffusion on a periodic grid (:doc:`time-dependent-pdes`).
+
+**As a preconditioner.** For those operators, ``preconditioner="fft"``
+solves with the stencil averaged over the grid (stencils wider than 3 next
+to Dirichlet conditions are narrowed to width 3). For variable coefficients
+this works well as long as they vary moderately; the number of GMRES
+iterations then does not grow with the grid:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 129)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    bc = BoundaryConditions(X.shape)
+    bc.set_boundary(0)
+
+    L = Diff(0, h) ** 2 + (1 + X) * Diff(1, h) ** 2
+    pde = PDE(L, np.exp(X) * np.cos(3 * Y), bc)
+    u = pde.solve(solver="gmres", preconditioner="fft", rtol=1e-10)
+
+.. list-table:: GMRES iterations to a relative residual of :math:`10^{-11}`
+   :header-rows: 1
+
+   * - grid
+     - ``"fft"``
+     - ``"ilu"``
+     - ``"multigrid"``
+   * - :math:`65^2`
+     - 16
+     - 98
+     - 11
+   * - :math:`129^2`
+     - 17
+     - 446
+     - 12
+   * - :math:`257^2`
+     - 18
+     - 843
+     - 13
+
+The same Laplacian of order 4 with Dirichlet conditions needs 21
+iterations. See :doc:`../theory/boundary-value-problems` for the
+theory.
 
 **Custom solvers:** any function with the signature ``f(A, b, **kw) -> x`` or
 ``f(A, b, **kw) -> (x, info)`` can be used:

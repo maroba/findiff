@@ -109,6 +109,17 @@ References
   Approximations for Solving Space Fractional Diffusion Equations",
   *Mathematics of Computation* **84**, 1703–1727 (2015).
 
+**Fast Poisson solvers**
+
+- R. W. Hockney, "A Fast Direct Solution of Poisson's Equation Using
+  Fourier Analysis", *Journal of the ACM* **12**, 95–113 (1965).
+- B. L. Buzbee, G. H. Golub and C. W. Nielson, "On Direct Methods for
+  Solving Poisson's Equations", *SIAM Journal on Numerical Analysis* **7**,
+  627–656 (1970).
+- P. Concus and G. H. Golub, "Use of Fast Direct Methods for the Efficient
+  Numerical Solution of Nonseparable Elliptic Equations", *SIAM Journal on
+  Numerical Analysis* **10**, 1103–1120 (1973).
+
 **Multigrid**
 
 - A. Brandt, "Multi-Level Adaptive Solutions to Boundary-Value Problems",

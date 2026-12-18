@@ -303,6 +303,68 @@ multigrid works on them directly, at any order.
 introduction to all of this; the other books in :doc:`references` go
 further.
 
+Fast Solvers with the FFT
+-------------------------
+
+.. versionadded:: 0.17.0
+
+**Diagonalization.** On a periodic grid of :math:`n` points, an operator
+with constant coefficients acts on each grid function by the same stencil
+:math:`(c_d)` at every point: its matrix is *circulant*. The Fourier modes
+:math:`e^{2\pi i m j / n}` are its eigenvectors, with the eigenvalues
+
+.. math::
+
+    \lambda_m = \sum_d c_d\, e^{i d \theta_m}, \qquad
+    \theta_m = \frac{2 \pi m}{n},
+
+the symbol of the stencil (:doc:`../guides/analysis`). With Dirichlet
+conditions, the boundary values are known and the :math:`n` inner points
+remain. For a symmetric stencil of width 3, :math:`c_{-1} = c_1`, the modes
+:math:`\sin(\pi m j / (n+1))`, :math:`m = 1, \ldots, n`, vanish at the
+boundary points :math:`j = 0` and :math:`j = n + 1`, and the stencil maps them
+to multiples of themselves:
+
+.. math::
+
+    \lambda_m = c_0 + 2 c_1 \cos\theta_m, \qquad \theta_m = \frac{\pi m}{n+1}.
+
+For the second derivative, :math:`\lambda_m = -\frac{4}{h^2}\sin^2(\theta_m /
+2)`. In several dimensions, the modes are products of those along the axes,
+and the eigenvalues are the symbol at the product of the angles. The system
+:math:`A u = f` is then solved by transforming :math:`f` to the modes (the
+fast Fourier transform, and the discrete sine transform of type I),
+dividing by the eigenvalues and transforming back, with :math:`O(N \log N)`
+operations (Hockney, 1965; Buzbee, Golub and Nielson, 1970). The known
+boundary values enter the right-hand side of the inner points next to the
+boundary.
+
+Wider stencils, such as the second derivative of order 4, need values beyond
+the boundary point; *findiff* uses one-sided stencils there, which break the
+structure. On periodic axes, any stencil works, including first derivatives
+and mixed ones, which give complex eigenvalues. A mode of eigenvalue 0,
+such as the constant for the periodic Laplacian, makes the system singular:
+it has a solution only if the right-hand side has no part in that mode
+(mean zero), and the solution is determined up to the mode.
+
+**Checking the structure.** ``PDE.solve(solver="fft")`` reads the stencil
+from one row of the matrix in the middle of the grid, computes the
+eigenvalues, and verifies that the transforms reproduce the matrix for two
+random vectors. Variable coefficients and non-uniform grids, whose rows
+differ, are found this way.
+
+**Preconditioning.** For an operator :math:`A` with variable coefficients,
+the operator :math:`B` with the coefficients averaged over the grid is solved
+just as fast, and :math:`B^{-1}` is a preconditioner for :math:`A` (Concus
+and Golub, 1973). If the coefficient varies between :math:`a_{\min}` and
+:math:`a_{\max}`, the eigenvalues of :math:`B^{-1} A` lie in an interval
+that depends on :math:`a_{\max} / a_{\min}` but not on the grid, so that the
+number of Krylov iterations does not grow as the grid is refined. Stencils
+wider than 3 next to Dirichlet conditions are narrowed for :math:`B` to width
+3 with the weights of quadratic interpolation, which keep the sum and the
+first two moments of the stencil, so that :math:`B` approximates the same
+derivative.
+
 Eigenvalue Problems
 -------------------
 
