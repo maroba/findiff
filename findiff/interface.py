@@ -58,9 +58,10 @@ class Diff(_Diff):
             With `compact`, use a scheme with spectral-like resolution instead of
             maximal accuracy order.
         boundary : str
-            How points near a non-periodic boundary are treated on equidistant
-            grids: ``"one-sided"`` (default) uses one-sided stencils of order
-            `acc`; ``"centered"`` uses the widest centered stencil that fits.
+            How points near a non-periodic boundary are treated:
+            ``"one-sided"`` (default) uses one-sided stencils of order `acc`;
+            ``"centered"`` uses the widest centered stencil that fits, on
+            non-uniform grids the one with as many points on either side.
             The latter is less accurate near the boundary but keeps
             time-dependent problems stable for high `acc`.
         to : str, optional
@@ -76,7 +77,8 @@ class Diff(_Diff):
             flow, or just its sign. The stencils take one point more from the
             side the flow comes from (from the left for positive values); an
             array chooses the side at each grid point. With `upwind`, `acc`
-            can be any positive integer, e.g. 1 or 3.
+            can be any positive integer, e.g. 1 or 3. Powers apply the upwind
+            derivative repeatedly.
         period : float, optional
             For a periodic non-uniform grid: the length after which the grid
             repeats, for example 2*pi for points between 0 and 2*pi without

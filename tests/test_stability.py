@@ -78,8 +78,70 @@ def test_centered_boundary_invalid_use():
         Diff(0, 0.1, boundary="foo")(np.ones(10))
     with pytest.raises(ValueError, match="not supported for compact"):
         Diff(0, 0.1, compact=3, boundary="centered")(np.ones(10))
-    with pytest.raises(NotImplementedError, match="equidistant"):
-        Diff(0, np.linspace(0, 1, 10) ** 2, boundary="centered")(np.ones(10))
+
+
+def _random(n):
+    inner = np.random.default_rng(1).random(n - 2)
+    return np.sort(np.concatenate([[0.0, 1.0], inner]))
+
+
+def _power(n):
+    return np.linspace(0, 1, n) ** 1.3
+
+
+@pytest.mark.parametrize("grid", [_chebyshev, _tanh, _power, _random])
+@pytest.mark.parametrize("acc", [2, 4, 6, 8])
+def test_centered_boundary_on_non_uniform_grids_gives_real_negative_spectrum(grid, acc):
+    n = 41
+    ev = _spectrum(Diff(0, grid(n), acc=acc, boundary="centered") ** 2, n)
+    assert ev.real.max() < 0
+    assert np.abs(ev.imag).max() < 1e-6 * np.abs(ev).max()
+
+
+def test_one_sided_boundary_on_non_uniform_grids_gives_complex_spectrum():
+    # the reason for boundary="centered"
+    n = 41
+    ev = _spectrum(Diff(0, _power(n), acc=6) ** 2, n)
+    assert np.abs(ev.imag).max() > 1e-3 * np.abs(ev).max()
+
+
+@pytest.mark.parametrize("acc", [2, 4, 6])
+@pytest.mark.parametrize("order", [1, 2, 3])
+def test_centered_boundary_on_non_uniform_grids_keeps_the_order_inside(acc, order):
+    def errors(n):
+        x = 0.5 * (1 - np.cos(np.pi * np.linspace(0, 1, n)))
+        d = Diff(0, x, acc=acc, boundary="centered") ** order
+        f = np.sin(3 * x)
+        exact = [3 * np.cos(3 * x), -9 * np.sin(3 * x), -27 * np.cos(3 * x)][order - 1]
+        error = np.abs(d(f) - exact)
+        np.testing.assert_allclose(
+            d.matrix(x.shape) @ f, d(f), atol=1e-9 * np.abs(exact).max()
+        )
+        # inside, away from the boundary points with narrower stencils
+        return error[n // 4 : -n // 4].max(), error.max()
+
+    inner1, all1 = errors(41)
+    inner2, all2 = errors(81)
+    assert np.log2(inner1 / inner2) > acc - 0.5
+    assert all2 < all1
+
+
+def test_centered_boundary_on_non_uniform_grids_in_two_dimensions():
+    x = np.linspace(0, 1, 30) ** 1.5
+    y = np.linspace(0, 2, 25)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+    f = np.sin(2 * X) * np.cos(Y)
+    d = Diff(0, x, acc=4, boundary="centered") ** 2
+    np.testing.assert_allclose(
+        d.matrix(f.shape).dot(f.reshape(-1)).reshape(f.shape), d(f), atol=1e-9
+    )
+    # the boundary points keep their one-sided stencils, the next ones are
+    # centered
+    one_sided = Diff(0, x, acc=4) ** 2
+    np.testing.assert_allclose(d(f)[0], one_sided(f)[0])
+    np.testing.assert_allclose(d(f)[-1], one_sided(f)[-1])
+    np.testing.assert_allclose(d(f)[3:-3], one_sided(f)[3:-3])
+    assert np.abs(d(f)[1] - one_sided(f)[1]).max() > 1e-6
 
 
 @pytest.mark.parametrize("grid", [_chebyshev, _tanh])

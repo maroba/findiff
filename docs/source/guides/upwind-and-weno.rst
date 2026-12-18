@@ -55,7 +55,9 @@ grid point gets the stencil for its own direction:
 
 Upwind derivatives are linear operators like any other. They combine with
 other operators, have matrices, and work with all methods of
-``TimeDependentPDE``. Their main use is stability: they damp the shortest
+``TimeDependentPDE``. A power such as ``d_dx**2`` applies the upwind
+derivative repeatedly, which leans twice as far upstream; for diffusion
+terms, take a centered ``Diff`` instead. Their main use is stability: they damp the shortest
 waves on the grid, so that explicit time steps work where they fail with
 centered differences.
 
