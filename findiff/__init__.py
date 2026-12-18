@@ -27,7 +27,7 @@ Features:
 - Version 0.15.*: Compact schemes on non-uniform grids, optimal and spectral-like compact schemes
 - Version 0.16.*: Wave equations, time-dependent boundary values and sources, stable high-order operators
 - Version 0.17.*: Staggered grids, upwind, TVD, ENO and WENO schemes, compact filters, Mehrstellen Laplacian,
-  periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
+  periodic non-uniform, curvilinear and cell-centered grids, embedded boundaries, summation-by-parts
   operators with SAT boundary conditions, nonlinear problems with Newton's method, more time
   integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
   Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT),
@@ -38,6 +38,7 @@ Features:
 __version__ = "0.16.3"
 
 
+from .cells import CellBoundaryConditions
 from .coefs import coefficients
 from .compact import CompactScheme
 from .compatible import Coef, Coefficient, FinDiff, Id
@@ -76,6 +77,7 @@ from .weno import ENO, TVD, WENO
 
 __all__ = [
     "BlockOperator",
+    "CellBoundaryConditions",
     "ButcherTableau",
     "coefficients",
     "CompactScheme",

@@ -73,6 +73,7 @@ FIGURES = [
     "layered_wall",
     "timoshenko_beam",
     "stokes",
+    "finite_volume",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

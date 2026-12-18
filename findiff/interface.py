@@ -6,13 +6,11 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from .compact import CompactScheme
-from .grids import make_axis
+from .grids import GridAxis, make_axis
 from .operators import Diff as _Diff
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
-
-    from .grids import GridAxis
 
 
 class Diff(_Diff):
@@ -30,6 +28,7 @@ class Diff(_Diff):
         upwind: float | ArrayLike | None = None,
         period: float | None = None,
         optimized: int | None = None,
+        location: str | None = None,
     ) -> None:
         """Represents a partial derivative (along one axis).
 
@@ -94,6 +93,16 @@ class Diff(_Diff):
             one-sided stencils of order `acc` are used.
 
             .. versionadded:: 0.17.0
+        location : str, optional
+            Where the values live: ``"nodes"`` (default), the points of
+            `grid`, or ``"cells"``, the centers of cells. With ``"cells"``,
+            an array `grid` gives the coordinates of the cell faces (one more
+            than cells, or as many on a periodic axis with `period`), and the
+            derivative is taken at the centers; a number is the width of the
+            cells. Boundary conditions on the faces are set with
+            :class:`~findiff.CellBoundaryConditions`.
+
+            .. versionadded:: 0.17.0
 
         Examples
         --------
@@ -154,7 +163,20 @@ class Diff(_Diff):
             else:
                 scheme = CompactScheme.from_accuracy(acc, 1, compact)
 
-        grid_axis = make_axis(axis, grid, periodic, period)
+        if location not in (None, "nodes", "cells"):
+            raise ValueError(
+                "Unknown location %r; use 'nodes' or 'cells'." % (location,)
+            )
+        if location == "cells":
+            if to is not None:
+                raise ValueError(
+                    "location='cells' cannot be combined with `to`; for a "
+                    "derivative from the cells to their faces, give the faces "
+                    "as the grid and use to='nodes'."
+                )
+            grid_axis = _cell_axis(axis, grid, periodic, period)
+        else:
+            grid_axis = make_axis(axis, grid, periodic, period)
         super().__init__(
             axis,
             grid_axis,
@@ -165,6 +187,35 @@ class Diff(_Diff):
             upwind=upwind,
             optimized=optimized,
         )
+
+
+def _cell_axis(dim, grid, periodic, period):
+    """The grid axis of the cell centers, with the faces and the location."""
+    faces = None
+    if grid is not None and not isinstance(grid, GridAxis) and np.ndim(grid) == 1:
+        faces = np.asarray(grid, dtype=float)
+        if faces.size < 2 or np.any(np.diff(faces) <= 0):
+            raise ValueError(
+                "The faces of the cells must be strictly increasing coordinates, "
+                "at least two."
+            )
+        if period is not None:
+            if not period > faces[-1] - faces[0]:
+                raise ValueError(
+                    "The period must be larger than the span of the faces."
+                )
+            following = np.append(faces[1:], faces[0] + period)
+            grid_axis = make_axis(dim, (faces + following) / 2, periodic, period)
+            faces = None
+        else:
+            grid_axis = make_axis(dim, (faces[:-1] + faces[1:]) / 2, periodic, None)
+    elif grid is None:
+        raise ValueError("location='cells' needs the grid: a spacing or the faces.")
+    else:
+        grid_axis = make_axis(dim, grid, periodic, period)
+    grid_axis.location = "cells"
+    grid_axis.faces = faces
+    return grid_axis
 
 
 class Interpolation(_Diff):

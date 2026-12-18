@@ -291,6 +291,7 @@ Differential Equations
     gallery/tunneling
     gallery/ground_temperature
     gallery/layered_wall
+    gallery/finite_volume
     gallery/timoshenko_beam
     gallery/stokes
     gallery/hydrogen
@@ -428,6 +429,13 @@ Differential Equations
 
         :doc:`Heat flow through a layered wall <gallery/layered_wall>`:
         a jumping coefficient in conservative form.
+
+    .. figure:: images/gallery/finite_volume_preview.png
+        :target: gallery/finite_volume.html
+        :alt: The temperature and heat flux in a plate with a copper layer
+
+        :doc:`Finite volumes on a plate <gallery/finite_volume>`:
+        cells that keep the heat balance exactly.
 
     .. figure:: images/gallery/timoshenko_beam_preview.png
         :target: gallery/timoshenko_beam.html

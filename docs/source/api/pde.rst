@@ -6,6 +6,13 @@ Partial Differential Equations
     :members:
 
 
+Cell-Centered Grids
+-------------------
+
+.. autoclass:: findiff.CellBoundaryConditions
+    :members: dirichlet, neumann, apply, matrix
+
+
 Systems of Equations
 --------------------
 

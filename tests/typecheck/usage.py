@@ -22,6 +22,7 @@ from findiff import (
     BlockOperator,
     BoundaryConditions,
     ButcherTableau,
+    CellBoundaryConditions,
     Convection,
     CurvilinearGrid,
     Diff,
@@ -337,3 +338,15 @@ TimeDependentPDE(
     mass=(1, 0),
 ).solve("backward-euler")
 TimeDependentPDE(wave, f, (bc_u, bc_u), [0.0, 0.1])  # type: ignore[call-overload]
+
+# cell-centered grids
+faces = np.linspace(0, 1, 11)
+d_cells = Diff(0, faces, location="cells")
+cell_bc = CellBoundaryConditions(10)
+cell_bc.dirichlet(0, 0, 1.0)
+cell_bc.neumann(0, -1, np.zeros(()))
+assert_type(cell_bc.apply(d_cells**2, np.ones(10)), np.ndarray)
+cell_matrix, cell_rhs = cell_bc.matrix(DivGrad(1.0, h=0.1, location="cells"))
+assert_type(cell_rhs, np.ndarray)
+assert_type(PDE(d_cells**2, np.ones(10), cell_bc).solve(), np.ndarray)
+cell_bc.dirichlet(0, "left", 1.0)  # type: ignore[arg-type]

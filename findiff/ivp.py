@@ -1246,6 +1246,12 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
 # ---------------------------------------------------------------------------
 
 
+def _reject_cell_conditions(bcs, name):
+    from findiff.cells import _reject_cell_conditions as reject
+
+    reject(bcs, name)
+
+
 class TimeDependentPDE(Generic[_Solution]):
     r"""Solve a time-dependent PDE using the Method of Lines.
 
@@ -1472,6 +1478,7 @@ class TimeDependentPDE(Generic[_Solution]):
             from findiff.pde import BoundaryConditions
 
             bcs = BoundaryConditions(self.u0.shape)
+        _reject_cell_conditions(bcs, "TimeDependentPDE")
         self.bcs = bcs
         self.t = np.asarray(t, dtype=float)
         self.source = _make_source(source, self.u0.shape)

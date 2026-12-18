@@ -442,6 +442,9 @@ class NonlinearPDE:
                 "`lhs` must be a function of the solution or a findiff "
                 "operator, got %r." % (type(lhs).__name__,)
             )
+        from findiff.cells import _reject_cell_conditions
+
+        _reject_cell_conditions(bcs, "NonlinearPDE")
         self.lhs = lhs
         self.rhs = rhs
         self.bcs = bcs

@@ -10,7 +10,7 @@ with :doc:`../getting-started/index`.
 Derivatives
 -----------
 
-Differentiate arrays: on uniform, non-uniform, periodic, staggered and curvilinear grids, in
+Differentiate arrays: on uniform, non-uniform, periodic, staggered, cell-centered and curvilinear grids, in
 conservative form, in polar coordinates, with upwind, TVD, ENO, WENO and compact schemes, with filters, of fractional
 order and on the GPU.
 
@@ -20,6 +20,7 @@ order and on the GPU.
     basic-derivatives
     grids
     staggered-grids
+    cell-centered-grids
     upwind-and-weno
     vector-calculus
     conservative-form

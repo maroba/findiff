@@ -118,6 +118,17 @@ class DivGrad(_Combination):
     period : float or sequence of floats, optional
         The period of a periodic non-uniform grid, as for
         :class:`~findiff.Diff`.
+    location : str
+        ``"nodes"`` (default) or ``"cells"``. With ``"cells"``, the values
+        live at the centers of cells, `h` is the width of the cells and
+        `coords` gives the coordinates of their faces; the flux is taken at
+        the faces and its divergence in the cells, which is the finite
+        volume method. A coefficient array has the shape of the cells, or
+        per axis the values at the faces (one more along that axis). With
+        :class:`~findiff.CellBoundaryConditions`, the sum of the divergence
+        over the cells is the flux through the boundary, up to rounding.
+
+        .. versionadded:: 0.17.0
 
     Examples
     --------
@@ -140,7 +151,13 @@ class DivGrad(_Combination):
         average: str = "arithmetic",
         periodic: bool | Sequence[bool] = False,
         period: float | Sequence[float | None] | None = None,
+        location: str = "nodes",
     ) -> None:
+        if location not in ("nodes", "cells"):
+            raise ValueError(
+                "Unknown location %r; use 'nodes' or 'cells'." % (location,)
+            )
+        cells = location == "cells"
         if average not in ("arithmetic", "harmonic"):
             raise ValueError(
                 "Unknown average %r; use 'arithmetic' or 'harmonic'." % (average,)
@@ -153,8 +170,13 @@ class DivGrad(_Combination):
         if given_at_midpoints and len(coefficient) != ndim:
             raise ValueError(
                 "Got %d coefficient arrays for %d axes; give one array per axis "
-                "at the midpoints, or one array at the nodes."
-                % (len(coefficient), ndim)
+                "at the %s, or one array at the %s."
+                % (
+                    len(coefficient),
+                    ndim,
+                    "faces" if cells else "midpoints",
+                    "cells" if cells else "nodes",
+                )
             )
         if not given_at_midpoints and np.ndim(coefficient) not in (0, ndim):
             raise ValueError(
@@ -174,12 +196,18 @@ class DivGrad(_Combination):
             }
             to_mid = Diff(k, grid, to="midpoints", **options)
             to_nodes = Diff(k, grid, to="nodes", **options)
+            if cells:
+                # the grid is that of the faces: the gradient goes from the
+                # cells (its midpoints) to the faces, the divergence back
+                to_mid, to_nodes = to_nodes, to_mid
             if given_at_midpoints:
                 flux_coefficient = np.asarray(coefficient[k], dtype=float)
             elif np.ndim(coefficient) == 0:
                 flux_coefficient = coefficient
             else:
-                interpolate = Interpolation(k, grid, to="midpoints", **options)
+                interpolate = Interpolation(
+                    k, grid, to="nodes" if cells else "midpoints", **options
+                )
                 values = np.asarray(coefficient)
                 if average == "harmonic":
                     flux_coefficient = 1 / interpolate(1 / values)
@@ -191,6 +219,7 @@ class DivGrad(_Combination):
         super().__init__(expression)
         self.acc = acc
         self.average = average
+        self.location = location
 
     def __str__(self) -> str:
         return "div(a grad)"
