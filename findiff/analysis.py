@@ -36,6 +36,7 @@ from .ivp import (
     _extreme_eigenvalues,
     _get_dirichlet_data,
 )
+from .ivp import MULTISTEP_METHODS as _MULTISTEP_METHODS
 
 if TYPE_CHECKING:
     from numpy.typing import ArrayLike
@@ -425,7 +426,7 @@ def resolving_efficiency(operator: Expression, tol: float = 1e-3) -> float:
 # Time stepping
 # ---------------------------------------------------------------------------
 
-_A_STABLE = ("backward-euler", "crank-nicolson")
+_A_STABLE = ("backward-euler", "crank-nicolson", "bdf2")
 
 
 def stability_function(method: str) -> Callable[[Any], Any]:
@@ -441,13 +442,19 @@ def stability_function(method: str) -> Callable[[Any], Any]:
     method : str
         One of the methods of :class:`~findiff.TimeDependentPDE` for problems
         of first order in time: ``"forward-euler"``, ``"ssprk3"``, ``"rk4"``,
-        ``"backward-euler"``, ``"crank-nicolson"``.
+        ``"backward-euler"``, ``"crank-nicolson"``, or a multistep method
+        (``"ab2"`` to ``"ab4"``, ``"bdf2"`` to ``"bdf6"``, ``"leapfrog"``).
 
     Returns
     -------
     callable
         :math:`R`, which takes complex numbers or arrays (or SymPy
-        expressions).
+        expressions). For a multistep method, which has no single
+        amplification factor, it is the largest modulus of the roots
+        :math:`\zeta` of its characteristic polynomial
+        :math:`\rho(\zeta) - z \sigma(\zeta)`, and the method is stable
+        if it does not exceed 1 (the root condition); it takes complex
+        numbers or arrays.
 
     Examples
     --------
@@ -469,7 +476,10 @@ def _largest_step(stability, eigenvalues):
     """The largest step r such that |R(r z)| stays within the growth of the
     exact solution, for all steps up to r and all z in *eigenvalues*."""
     z = np.asarray(eigenvalues, dtype=complex)
-    z = z[z != 0]
+    # eigenvalues that are zero up to rounding errors (a constant mode) have
+    # no direction, which matters for methods that are stable only on part
+    # of a neighbourhood of 0 (leapfrog: only on the imaginary axis)
+    z = z[np.abs(z) > 1e-10 * np.abs(z).max()] if len(z) else z
 
     def stable(w):
         bound = np.maximum(1.0, np.exp(np.minimum(w.real, 700.0)))
@@ -808,6 +818,11 @@ def modified_equation(
         series = sigma
     else:
         stability = stability_function(method)
+        if method in _MULTISTEP_METHODS:
+            raise ValueError(
+                "The modified equation is available for one-step methods; the "
+                "multistep method %r has no single amplification factor." % method
+            )
         if dt is None or not dt > 0:
             raise ValueError("A positive time step `dt` is needed with `method`.")
         series = _log_series(stability, dt * sigma) / dt

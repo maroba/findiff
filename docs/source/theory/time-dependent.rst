@@ -146,6 +146,66 @@ the spatial one. With implicit methods, the time step is limited only by
 accuracy.
 
 
+Multistep Methods
+-----------------
+
+A linear :math:`k`-step method combines the last :math:`k` solutions and
+rates,
+
+.. math::
+
+    \sum_{j=0}^{k} \alpha_j\, u^{n+1-j} = \Delta t \sum_{j=0}^{k} \beta_j\,
+    f(u^{n+1-j}),
+
+and is explicit if :math:`\beta_0 = 0`. The Adams-Bashforth methods have
+:math:`u^{n+1} - u^n` on the left and extrapolate the rate from earlier
+steps, e.g. :math:`u^{n+1} = u^n + \Delta t\, (\tfrac32 f^n - \tfrac12
+f^{n-1})` for order 2. The backward differentiation formulas (BDF) take the
+rate at the new time only and differentiate the polynomial through
+:math:`u^{n+1}, \ldots, u^{n+1-k}`:
+:math:`\sum_{m=1}^{k} \tfrac{1}{m} \nabla^m u^{n+1} = \Delta t\, f(u^{n+1})`,
+with the backward difference :math:`\nabla u^{n+1} = u^{n+1} - u^n`
+(Curtiss and Hirschfelder, 1952). The leapfrog method is the central
+difference :math:`u^{n+1} = u^{n-1} + 2 \Delta t\, f(u^n)`.
+
+**Stability.** For :math:`y' = \lambda y`, the solutions grow like
+:math:`\zeta^n`, where :math:`\zeta` runs over the roots of the
+characteristic polynomial
+
+.. math::
+
+    \rho(\zeta) - z\, \sigma(\zeta) = 0, \qquad
+    \rho(\zeta) = \sum_j \alpha_j \zeta^{k-j}, \quad
+    \sigma(\zeta) = \sum_j \beta_j \zeta^{k-j}, \quad z = \lambda \Delta t.
+
+One root approximates :math:`e^z`; the others are *parasitic*. The method is
+stable for :math:`z` if all roots satisfy :math:`|\zeta| \le 1` (the root
+condition), and ``stability_function`` gives :math:`\max |\zeta|` in place
+of :math:`|R(z)|`. Two barriers of Dahlquist limit what is possible: a
+stable :math:`k`-step method has an order of at most :math:`k + 2`, and an
+A-stable one, stable for all :math:`\mathrm{Re}\, z \le 0`, has an order of
+at most 2. BDF2 is A-stable; BDF3 to BDF6 are stable in a sector
+:math:`|\arg(-z)| \le \alpha` with :math:`\alpha = 86°, 73°, 51°, 18°`,
+which contains the negative real axis and so all of diffusion, and BDF7 is
+not stable at all (Hairer and Wanner, 1996). Leapfrog is stable only on
+the imaginary segment :math:`|z| \le 1`: its parasitic root
+:math:`\zeta \approx -1 + z` grows for any damping. The filter of Robert
+(1966) and Asselin (1972),
+:math:`\bar u^n = u^n + \nu (u^{n+1} - 2 u^n + \bar u^{n-1})`, damps it, but
+also the physical modes slightly, and reduces the order to 1.
+
+**Starting.** The first :math:`k - 1` steps need another method. A local
+error :math:`O(\Delta t^{p+1})` in a fixed number of steps adds
+:math:`O(\Delta t^{p+1})` to the global error, so a starting method of order
+:math:`p \ge k - 1` keeps the order :math:`k`. *findiff* takes RK4 for the
+explicit methods and, for BDF, backward Euler extrapolated with the step
+sequence :math:`\Delta t, \Delta t/2, \ldots, \Delta t/(k-1)` (Aitken-Neville):
+it is accurate enough and, like BDF, damps stiff modes. Each BDF step is
+then a backward Euler step of length :math:`\Delta t / \alpha_0` from
+:math:`-\sum_{j \ge 1} \alpha_j u^{n+1-j} / \alpha_0`, with one
+factorization for all steps.
+
+
 Implicit-Explicit Methods
 -------------------------
 

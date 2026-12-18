@@ -236,7 +236,7 @@ def test_unknown_method_lists_the_new_methods():
     x, d2, bc, u0, lam = heat_1d()
     pde = TimeDependentPDE(d2, u0, bc, np.linspace(0, 0.1, 3))
     with pytest.raises(ValueError, match="imex-rk3.*adi|adi.*imex-rk3"):
-        pde.solve(method="leapfrog")
+        pde.solve(method="adams")
 
 
 # ---------------------------------------------------------------------------

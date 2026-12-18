@@ -65,8 +65,9 @@ For the practical use of each feature, see the :doc:`user guide
     from finite differences, and nonlinear implicit time steps.
 
 :doc:`time-dependent`
-    The method of lines, stability of time steps, systems with algebraic
-    equations, and the checks *findiff* makes before it integrates.
+    The method of lines, stability of time steps, multistep methods,
+    systems with algebraic equations, and the checks *findiff* makes before
+    it integrates.
 
 :doc:`summation-by-parts`
     Summation-by-parts operators and penalty terms for the boundary

@@ -140,6 +140,14 @@ References
   Stiff and Differential-Algebraic Problems*, 2nd ed., Springer (1996).
 - L. F. Shampine and M. W. Reichelt, "The MATLAB ODE Suite", *SIAM Journal
   on Scientific Computing* **18**, 1–22 (1997).
+- C. F. Curtiss and J. O. Hirschfelder, "Integration of Stiff Equations",
+  *Proceedings of the National Academy of Sciences* **38**, 235–243 (1952).
+  The backward differentiation formulas.
+- A. Robert, "The Integration of a Low Order Spectral Form of the Primitive
+  Meteorological Equations", *Journal of the Meteorological Society of
+  Japan* **44**, 237–245 (1966).
+- R. Asselin, "Frequency Filter for Time Integrations", *Monthly Weather
+  Review* **100**, 487–490 (1972).
 - U. M. Ascher, S. J. Ruuth and R. J. Spiteri, "Implicit-Explicit
   Runge-Kutta Methods for Time-Dependent Partial Differential Equations",
   *Applied Numerical Mathematics* **25**, 151–167 (1997).
