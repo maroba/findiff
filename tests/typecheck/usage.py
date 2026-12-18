@@ -110,6 +110,7 @@ pde = TimeDependentPDE(d_dx**2, f, bc, np.linspace(0, 1, 5))
 solution = pde.solve(method="crank-nicolson", store_every=1)
 if isinstance(solution, MOLSolution):
     assert_type(solution.u, np.ndarray)
+    assert_type(solution.final, np.ndarray)
 
 pde.solve(method="rk4", filter=lambda u: u)
 pde.solve(method="ssprk3")
@@ -281,3 +282,19 @@ assert_type(
 )
 assert_type(PDE(d_dx**2, f, bc_u).solve(pin=[(3, 0.0), (4, 1.0)]), np.ndarray)
 PDE(d_dx**2, f, bc_u).solve(pin=3)  # type: ignore[arg-type]
+
+# time-dependent systems
+wave = BlockOperator([[None, 1], [d_dx**2, None]])
+waves = TimeDependentPDE(wave, (f, f), (bc_u, bc_u), np.linspace(0, 1, 5))
+assert_type(waves.solve(), tuple[np.ndarray, ...] | MOLSolution[tuple[np.ndarray, ...]])
+stored = waves.solve(store_every=1)
+if isinstance(stored, MOLSolution):
+    assert_type(stored.final, tuple[np.ndarray, ...])
+TimeDependentPDE(
+    lambda fields: (fields[1], d_dx**2 * fields[0]),
+    (f, f),
+    (bc_u, None),
+    [0.0, 0.1],
+    mass=(1, 0),
+).solve("backward-euler")
+TimeDependentPDE(wave, f, (bc_u, bc_u), [0.0, 0.1])  # type: ignore[call-overload]

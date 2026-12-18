@@ -494,6 +494,101 @@ the boundary conditions are stable for any order, with a proof; see
 :doc:`summation-by-parts`.
 
 
+Systems of Equations
+--------------------
+
+Several coupled fields are one :class:`~findiff.BlockOperator` (see
+:doc:`systems-of-pdes`) with a tuple of initial fields and a tuple of
+boundary conditions, one ``BoundaryConditions`` or ``None`` per field.
+The fields may live on different grids. Maxwell's equations in one
+dimension, :math:`E_t = H_x`, :math:`H_t = E_x`, have the electric field
+on the nodes and the magnetic field on the midpoints of a staggered grid,
+with :math:`E = 0` on perfectly conducting walls:
+
+.. code:: python
+
+    import numpy as np
+    from findiff import BlockOperator, BoundaryConditions, Diff, TimeDependentPDE
+
+    n = 80
+    h = 1 / n
+    nodes = np.linspace(0, 1, n + 1)
+    midpoints = (np.arange(n) + 0.5) * h
+
+    maxwell = BlockOperator(
+        [
+            [None, Diff(0, h, to="nodes")],
+            [Diff(0, h, to="midpoints"), None],
+        ]
+    )
+    bc_E = BoundaryConditions(nodes.shape)
+    bc_E[0] = 0
+    bc_E[-1] = 0
+
+    k = 2 * np.pi
+    t = np.linspace(0, 1, 161)  # one period of the standing wave
+    E, H = TimeDependentPDE(
+        maxwell, (np.sin(k * nodes), np.zeros(n)), (bc_E, None), t
+    ).solve("rk4")
+    np.abs(E - np.sin(k * nodes)).max(), np.abs(H).max()  # 1.3e-06, 1.6e-03
+
+``solve`` returns one array per field, and with ``store_every`` a
+:class:`~findiff.ivp.MOLSolution` whose ``u`` is a tuple with the snapshots
+of each field. All methods but ``'adi'`` work for systems, as do the
+iterative solvers except multigrid. A source, the initial velocities
+``v0`` of a problem of second order in time and ``damping`` are tuples with
+one entry per field.
+
+The right-hand side can also be a function of the tuple of fields, ``L(fields)``
+or ``L(fields, t)``, which returns one array per equation; for the IMEX
+methods, the linear part is a block operator and the rest the ``explicit``
+term. A reaction between two diffusing species:
+
+.. code:: python
+
+    x = np.linspace(0, 1, 101)
+    h = x[1] - x[0]
+    d2 = Diff(0, h) ** 2
+    bc = BoundaryConditions(x.shape)
+    bc[0] = 0
+    bc[-1] = 0
+
+    diffusion = BlockOperator([[0.1 * d2, None], [None, 0.05 * d2]])
+
+    def reaction(fields):
+        u, v = fields
+        return -u * v, u * v
+
+    t = np.linspace(0, 2, 201)
+    start = (np.sin(np.pi * x), 0.1 * np.ones_like(x))
+    u, v = TimeDependentPDE(
+        diffusion, start, (bc, None), t, explicit=reaction
+    ).solve("imex-rk2")
+
+The field :math:`v` has no boundary conditions here: without them, the
+boundary points follow the equation like all others. A ``filter`` or a
+``callback`` receives the tuple of fields as well.
+:doc:`../gallery/gray_scott` grows patterns with the Gray-Scott system.
+
+**Algebraic equations.** An equation without a time derivative,
+:math:`0 = L_i(u)`, holds at all times and has a mass of 0 in
+``mass``, one entry per field. Such systems need the method
+``'backward-euler'``, which solves the algebraic equations at the end of
+each step. For :math:`u_t = u_{xx} - w` with :math:`w = 2u`:
+
+.. code:: python
+
+    system = BlockOperator([[d2, -1], [2, -1]])
+    t = np.linspace(0, 0.1, 101)
+    u, w = TimeDependentPDE(
+        system, (np.sin(np.pi * x), np.zeros_like(x)), (bc, None), t, mass=(1, 0)
+    ).solve("backward-euler")
+    np.abs(w - 2 * u).max()  # 3.5e-18
+
+.. versionadded:: 0.17.0
+    Systems of equations and ``mass``.
+
+
 Complex-Valued Problems
 -----------------------
 

@@ -11,7 +11,8 @@ from __future__ import annotations
 
 import numbers
 import warnings
-from typing import TYPE_CHECKING, Any, Callable
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Any, Callable, Generic, TypeVar, overload
 
 import numpy as np
 from scipy import sparse
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
 
     from findiff.operators import Expression
     from findiff.pde import BoundaryConditions
+    from findiff.systems import BlockOperator
 
 from findiff.pde import (
     _make_preconditioner,
@@ -30,8 +32,10 @@ from findiff.pde import (
     _solve_iteratively,
 )
 
+_Solution = TypeVar("_Solution")
 
-class MOLSolution:
+
+class MOLSolution(Generic[_Solution]):
     """Container for time-dependent PDE solutions.
 
     Returned by :meth:`TimeDependentPDE.solve` when ``store_every`` is set.
@@ -45,21 +49,36 @@ class MOLSolution:
     v : ndarray or None
         Snapshots of the time derivative :math:`u_t` for problems of second
         order in time, otherwise None.
+
+    For a system of equations, ``u`` (and ``v``) is a tuple with the
+    snapshots of each field, and ``solution[i]`` and ``final`` are tuples
+    with one array per field.
     """
 
-    def __init__(self, t: ArrayLike, u: ArrayLike, v: ArrayLike | None = None) -> None:
-        self.t = np.asarray(t)
-        self.u = np.asarray(u)
-        self.v = None if v is None else np.asarray(v)
+    u: _Solution
+    v: _Solution | None
 
-    def __getitem__(self, idx):
+    def __init__(self, t: ArrayLike, u: Any, v: Any = None) -> None:
+        self.t = np.asarray(t)
+        self.u = _as_snapshots(u)
+        self.v = None if v is None else _as_snapshots(v)
+
+    def __getitem__(self, idx: Any) -> _Solution:
         """Index into time steps: ``solution[i]`` returns *u* at time ``t[i]``."""
-        return self.u[idx]
+        if isinstance(self.u, tuple):
+            return tuple(f[idx] for f in self.u)  # type: ignore[return-value]
+        return self.u[idx]  # type: ignore[index, no-any-return]
 
     @property
-    def final(self) -> np.ndarray:
+    def final(self) -> _Solution:
         """Solution at the final time."""
-        return self.u[-1]
+        return self[-1]
+
+
+def _as_snapshots(u):
+    if isinstance(u, tuple):
+        return tuple(np.asarray(f) for f in u)
+    return np.asarray(u)
 
 
 # ---------------------------------------------------------------------------
@@ -285,6 +304,7 @@ class _ImplicitStepper:
         self._B = None  # (I + (1-theta)*dt*L)
         self._lu = None  # LU factorization of A for the direct solver
         self._preconditioner = None  # preconditioner built from A by name
+        self.mass = None  # the diagonal of the mass matrix of a system, or None
 
     def step(self, u, t, dt):
         if self._cached_dt is None or not np.isclose(
@@ -315,7 +335,10 @@ class _ImplicitStepper:
 
     def _build_system(self, dt):
         N = self._L_mat.shape[0]
-        eye = sparse.eye(N, format="csr")
+        if self.mass is None:
+            eye = sparse.eye(N, format="csr")
+        else:
+            eye = sparse.diags(self.mass, format="csr")
 
         # LHS: I - theta*dt*L, with BC rows replaced
         A = eye - self.theta * dt * self._L_mat
@@ -493,6 +516,7 @@ class _NonlinearThetaStepper:
         self._bc_values = _BCValues(bcs, self._bc_rows)
         self.newton_tol = newton_tol
         self.newton_maxiter = newton_maxiter
+        self.mass = None  # the diagonal of the mass matrix of a system, or None
 
     def _rate(self, u, t):
         rate = np.asarray(self._operator_at(u, t))
@@ -504,13 +528,17 @@ class _NonlinearThetaStepper:
         from findiff.nonlinear import _newton
 
         theta, t_new = self.theta, t + dt
-        known = u
+        mass = 1.0 if self.mass is None else self.mass.reshape(u.shape)
+        known = mass * u
         if theta < 1.0:
-            known = u + (1.0 - theta) * dt * self._rate(u, t)
-        eye = sparse.eye(int(np.prod(self.shape)), format="csr")
+            known = known + (1.0 - theta) * dt * self._rate(u, t)
+        if self.mass is None:
+            eye = sparse.eye(int(np.prod(self.shape)), format="csr")
+        else:
+            eye = sparse.diags(self.mass, format="csr")
 
         def residual(w):
-            return w - theta * dt * self._rate(w, t_new) - known
+            return mass * w - theta * dt * self._rate(w, t_new) - known
 
         def jacobian(w):
             return eye - theta * dt * self._jacobian(w, t_new)
@@ -943,7 +971,7 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
         f"'{method}': the solution is unstable and will grow without "
         f"bound. {advice}",
         RuntimeWarning,
-        stacklevel=3,
+        stacklevel=4,
     )
 
 
@@ -952,7 +980,7 @@ def _warn_if_time_step_unstable(method, operator, shape, bcs, dt, second_order):
 # ---------------------------------------------------------------------------
 
 
-class TimeDependentPDE:
+class TimeDependentPDE(Generic[_Solution]):
     r"""Solve a time-dependent PDE using the Method of Lines.
 
     Solves problems of the form
@@ -1021,6 +1049,22 @@ class TimeDependentPDE:
         a function. The IMEX methods (``imex-euler``, ``imex-rk2``,
         ``imex-rk3``) treat *L* implicitly and *N* explicitly; all other
         methods treat both alike.
+    mass : tuple of 0 and 1, or None
+        For a system: 1 for each field whose equation has a time derivative,
+        0 for an algebraic equation :math:`0 = L_i(u)`, which holds at all
+        times. Algebraic equations need the method ``'backward-euler'``.
+
+    **Systems of equations.** For several coupled fields, pass a
+    :class:`~findiff.BlockOperator` (or a function ``L(fields)`` or
+    ``L(fields, t)`` that returns a tuple with one array per field) as
+    *lhs*, a tuple of initial arrays as *u0* and a tuple with one
+    ``BoundaryConditions`` (or None) per field as *bcs*. ``source``,
+    ``v0`` and ``damping`` are then tuples with one entry per field, and
+    ``explicit`` a block operator or a function of the fields. All methods
+    but ``'adi'`` and multigrid are available, and :meth:`solve` returns a
+    tuple with one array per field. The fields may live on different grids,
+    as on a staggered grid, if each equation lives on the points of its
+    field.
 
     Examples
     --------
@@ -1058,8 +1102,41 @@ class TimeDependentPDE:
         "crank-nicolson": _SecondOrderCrankNicolsonStepper,
     }
 
+    @overload
     def __init__(
-        self,
+        self: TimeDependentPDE[tuple[np.ndarray, ...]],
+        lhs: BlockOperator,
+        u0: Sequence[ArrayLike],
+        bcs: Sequence[BoundaryConditions | None] | None,
+        t: ArrayLike,
+        source: Sequence[ArrayLike] | Callable | None = None,
+        v0: Sequence[ArrayLike] | None = None,
+        jacobian: Callable | None = None,
+        sparsity: Any = None,
+        explicit: BlockOperator | Callable | None = None,
+        damping: ArrayLike | Sequence[ArrayLike] | None = None,
+        mass: Sequence[float] | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self: TimeDependentPDE[tuple[np.ndarray, ...]],
+        lhs: Callable[..., Any],
+        u0: Sequence[ArrayLike],
+        bcs: Sequence[BoundaryConditions | None],
+        t: ArrayLike,
+        source: Sequence[ArrayLike] | Callable | None = None,
+        v0: Sequence[ArrayLike] | None = None,
+        jacobian: Callable | None = None,
+        sparsity: Any = None,
+        explicit: BlockOperator | Callable | None = None,
+        damping: ArrayLike | Sequence[ArrayLike] | None = None,
+        mass: Sequence[float] | None = None,
+    ) -> None: ...
+
+    @overload
+    def __init__(
+        self: TimeDependentPDE[np.ndarray],
         lhs: Expression | Callable[..., Any],
         u0: ArrayLike,
         bcs: BoundaryConditions | None,
@@ -1070,7 +1147,46 @@ class TimeDependentPDE:
         sparsity: Any = None,
         explicit: Callable | None = None,
         damping: ArrayLike | None = None,
+    ) -> None: ...
+
+    def __init__(
+        self,
+        lhs: Any,
+        u0: Any,
+        bcs: Any,
+        t: ArrayLike,
+        source: Any = None,
+        v0: Any = None,
+        jacobian: Callable | None = None,
+        sparsity: Any = None,
+        explicit: Any = None,
+        damping: Any = None,
+        mass: Sequence[float] | None = None,
     ) -> None:
+        from findiff.operators import Expression
+        from findiff.systems import BlockOperator, _StackedProblem
+
+        self._system = None
+        self._mass = None
+        if isinstance(lhs, BlockOperator) or isinstance(bcs, (list, tuple)):
+            system = _StackedProblem(
+                lhs, u0, bcs, source, v0, jacobian, sparsity, explicit, damping, mass
+            )
+            self._system = system
+            self._mass = system.mass
+            lhs, u0, bcs, source = system.lhs, system.u0, system.bcs, system.source
+            v0, jacobian, sparsity = system.v0, system.jacobian, system.sparsity
+            explicit, damping = system.explicit, system.damping
+            if self._mass is not None and v0 is not None:
+                raise ValueError(
+                    "`mass` is for systems of first order in time; for second "
+                    "order, write the algebraic equations into the operator."
+                )
+        elif mass is not None:
+            raise ValueError(
+                "`mass` is for systems of equations (several fields) with "
+                "algebraic equations."
+            )
         if not callable(lhs):
             raise TypeError(
                 "`lhs` must be a findiff operator or a function of the "
@@ -1125,7 +1241,13 @@ class TimeDependentPDE:
                     "On a staggered grid, combine operators to the midpoints "
                     "and back to the nodes." % (self.u0.shape, out)
                 )
-        _warn_if_unstable(lhs, self.v0 is not None, self.u0.shape)
+        if self._system is None:
+            _warn_if_unstable(lhs, self.v0 is not None, self.u0.shape)
+        elif self._system.block is not None:
+            for row in self._system.block.blocks:
+                for entry, shape in zip(row, self._system.shapes):
+                    if isinstance(entry, Expression):
+                        _warn_if_unstable(entry, self.v0 is not None, shape)
 
         if self.t.ndim != 1 or len(self.t) < 2:
             raise ValueError("t must be a 1D array with at least 2 points")
@@ -1154,7 +1276,7 @@ class TimeDependentPDE:
         newton_tol: float = 1.0e-10,
         newton_maxiter: int = 20,
         **solver_options: Any,
-    ) -> np.ndarray | MOLSolution:
+    ) -> _Solution | MOLSolution[_Solution]:
         """Advance the solution in time.
 
         Parameters
@@ -1222,10 +1344,14 @@ class TimeDependentPDE:
         Returns
         -------
         ndarray
-            Final solution (when ``store_every`` is ``None``).
+            Final solution (when ``store_every`` is ``None``); for a system,
+            a tuple with one array per field.
         MOLSolution
             Solution container (when ``store_every`` is set). For problems
             of second order in time it also holds the velocities ``v``.
+
+        For a system, ``callback`` receives and ``filter`` receives and
+        returns the tuple of fields.
 
         Warns
         -----
@@ -1235,6 +1361,74 @@ class TimeDependentPDE:
             would grow without bound; the message states the largest stable
             time step. Also if the solution is not finite.
         """
+        system = self._system
+        if system is None:
+            return self._solve(  # type: ignore[no-any-return]
+                method,
+                solver,
+                store_every,
+                callback,
+                filter,
+                newton_tol,
+                newton_maxiter,
+                solver_options,
+            )
+        if method == "adi":
+            raise ValueError("ADI is not available for systems of equations.")
+        if solver == "multigrid" or solver_options.get("preconditioner") == "multigrid":
+            raise ValueError(
+                "Multigrid is not available for systems of equations; use the "
+                "direct solver, or 'gmres' with preconditioner='ilu'."
+            )
+        if self._mass is not None and method != "backward-euler":
+            raise ValueError(
+                "Algebraic equations (a mass of 0) need the method "
+                "'backward-euler', got '%s'." % method
+            )
+        flat_filter = flat_callback = None
+        if filter is not None:
+            if not callable(filter):
+                raise TypeError("`filter` must be callable, got %r." % (filter,))
+            from findiff.systems import _join
+
+            def flat_filter(u):
+                return _join(filter(system.split(u)), system.shapes, "The filter")
+
+        if callback is not None:
+
+            def flat_callback(step, t_i, u):
+                return callback(step, t_i, system.split(u))
+
+        result = self._solve(
+            method,
+            solver,
+            store_every,
+            flat_callback,
+            flat_filter,
+            newton_tol,
+            newton_maxiter,
+            solver_options,
+        )
+        if isinstance(result, MOLSolution):
+            return MOLSolution(
+                result.t,
+                system.split_series(result.u),
+                None if result.v is None else system.split_series(result.v),
+            )
+        return system.split(result)  # type: ignore[return-value]
+
+    def _solve(
+        self,
+        method,
+        solver,
+        store_every,
+        callback,
+        filter,
+        newton_tol,
+        newton_maxiter,
+        solver_options,
+    ):
+        """solve() for the state vector, a single array."""
         from findiff.integrators import (
             IMEX_METHODS,
             SCIPY_METHODS,
@@ -1374,6 +1568,8 @@ class TimeDependentPDE:
 
         if self.damping is not None:
             stepper.damping = self.damping
+        if self._mass is not None:
+            stepper.mass = self._mass
 
         # Time-stepping loop
         nt = len(self.t)
@@ -1430,7 +1626,7 @@ class TimeDependentPDE:
                 "stepping is unstable; use a smaller time step or an "
                 "implicit method ('crank-nicolson', 'backward-euler').",
                 RuntimeWarning,
-                stacklevel=2,
+                stacklevel=3,
             )
 
         if store_every is not None:

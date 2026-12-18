@@ -289,6 +289,7 @@ Differential Equations
     gallery/capacitor
     gallery/plucked_string
     gallery/yee_cavity
+    gallery/gray_scott
     gallery/advection_schemes
     gallery/flux_limiters
     gallery/burgers
@@ -461,6 +462,13 @@ Differential Equations
 
         :doc:`Light in a box <gallery/yee_cavity>`:
         Maxwell's equations on a Yee grid, animated.
+
+    .. figure:: images/gallery/gray_scott_preview.png
+        :target: gallery/gray_scott.html
+        :alt: Spots and stripes of the Gray-Scott reaction-diffusion system
+
+        :doc:`Patterns from chemistry <gallery/gray_scott>`:
+        a time-dependent system of two fields, animated.
 
     .. figure:: images/gallery/advection_schemes_preview.png
         :target: gallery/advection_schemes.html
