@@ -70,7 +70,7 @@ Derivatives of Data
         :alt: Error of the derivative of noisy data against the grid spacing
 
         :doc:`Noisy data <gallery/noisy_data>`:
-        where noise beats accuracy, and how averaging helps.
+        where noise beats accuracy, and how smoothing helps.
 
     .. figure:: images/gallery/step_size_preview.png
         :target: gallery/step_size.html

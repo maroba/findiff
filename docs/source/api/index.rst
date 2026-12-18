@@ -18,4 +18,5 @@ Complete reference for all public modules in *findiff*.
     calculus
     analysis
     functions
+    smoothing
     legacy

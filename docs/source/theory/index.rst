@@ -92,6 +92,11 @@ For the practical use of each feature, see the :doc:`user guide
     balances truncation and round-off, error estimates, Ridders'
     extrapolation and the complex step.
 
+:doc:`noisy-data`
+    How differentiation amplifies noise, least squares polynomials
+    (Savitzky-Golay), and derivatives regularized by Tikhonov's penalty or
+    the total variation.
+
 :doc:`difference-calculus`
     The classical calculus of finite differences: operators as power series,
     interpolation, Gregory's formula, Euler-Maclaurin and difference
@@ -126,6 +131,7 @@ For the practical use of each feature, see the :doc:`user guide
     summation-by-parts
     error-estimation
     derivatives-of-functions
+    noisy-data
     difference-calculus
     fractional-derivatives
     references

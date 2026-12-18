@@ -21,6 +21,24 @@ References
   *Numerical Recipes*, 3rd ed., Cambridge University Press (2007),
   Section 5.7.
 
+**Derivatives of noisy data**
+
+- A. Savitzky and M. J. E. Golay, "Smoothing and Differentiation of Data by
+  Simplified Least Squares Procedures", *Analytical Chemistry* **36**,
+  1627–1639 (1964).
+- R. W. Schafer, "What Is a Savitzky-Golay Filter?", *IEEE Signal
+  Processing Magazine* **28**, 111–117 (2011).
+- J. Cullum, "Numerical Differentiation and Regularization", *SIAM Journal
+  on Numerical Analysis* **8**, 254–265 (1971).
+- L. I. Rudin, S. Osher and E. Fatemi, "Nonlinear Total Variation Based
+  Noise Removal Algorithms", *Physica D* **60**, 259–268 (1992).
+- R. Chartrand, "Numerical Differentiation of Noisy, Nonsmooth Data",
+  *ISRN Applied Mathematics* **2011**, 164564 (2011).
+- S. Boyd, N. Parikh, E. Chu, B. Peleato and J. Eckstein, "Distributed
+  Optimization and Statistical Learning via the Alternating Direction
+  Method of Multipliers", *Foundations and Trends in Machine Learning*
+  **3**, 1–122 (2011).
+
 **Compact schemes**
 
 - S. K. Lele, "Compact Finite Difference Schemes with Spectral-like

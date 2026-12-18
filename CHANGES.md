@@ -271,6 +271,15 @@
   `richardson=True` Ridders' extrapolation to the step zero. `findiff.functions.gradient`,
   `jacobian` and `hessian` do the same for functions of several variables. Gallery example
   "The step size of a finite difference".
+- Derivatives of noisy data: `SmoothDiff(axis, grid, window=11, degree=3, deriv=1)` takes the
+  derivative of the least squares polynomial over a window of points (Savitzky and Golay), an
+  operator with a matrix like `Diff`, also on non-uniform grids and for periodic data; on
+  uniform grids it equals `scipy.signal.savgol_filter(..., mode="interp")`, and `noise_gain`
+  tells by how much it amplifies noise. `findiff.coefs.least_squares_coefficients(deriv,
+  offsets, degree)` gives its weights for any offsets. `tikhonov_derivative(f, h, alpha)` and
+  `tv_derivative(f, h, alpha)` find the derivative whose integral fits the data, with a penalty
+  on its slope or on its total variation (Chartrand); the latter keeps jumps of the derivative
+  sharp. The gallery example "Noisy data" shows all of them.
 - Corrected the docstring examples of `DivGrad`, `Filter`, `richardson` and `CurvilinearGrid`,
   which claimed wrong results; all docstring examples are tested now.
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability
