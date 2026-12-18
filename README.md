@@ -66,7 +66,8 @@ result = L(f, acc=4)  # fourth order accurate
   domains with curved boundaries embedded in rectangular grids
 * **Operators**: arbitrary linear combinations of derivatives with constant or variable
   coefficients; gradient, divergence, curl and Laplacian
-* **Compact finite differences** with spectral-like resolution and compact **filters**;
+* **Compact finite differences** with spectral-like resolution, dispersion-optimized stencils
+  (Tam and Webb) and compact **filters**;
   **upwind**, **TVD** (flux limiters), **ENO** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
   Laplacian
 * **Building blocks**: raw finite difference coefficients and interpolation weights, sparse matrix representations,

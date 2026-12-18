@@ -74,6 +74,15 @@ in the first derivative:
 
 Going from second to fourth order saves a factor of three in each direction,
 27 in three dimensions. Beyond that, the gains shrink.
+
+The accuracy order is not the only way to use the points of a stencil.
+*Dispersion-relation-preserving* stencils (Tam and Webb, 1993) keep a lower
+order and choose the remaining weights such that :math:`k'h` stays close to
+:math:`kh` up to a given wavenumber, in the least squares sense. The seven-point
+stencil of fourth order with :math:`kh \le \pi/2` needs 4.1 points per
+wavelength for 1 % error, where the standard seven-point stencil of sixth
+order needs 5.7 (``Diff(..., optimized=7, acc=4)``, see
+:doc:`../guides/coefficients-and-stencils`).
 :doc:`../gallery/modified_wavenumber` shows the curves, and
 :doc:`../gallery/short_waves` the error for a concrete function.
 

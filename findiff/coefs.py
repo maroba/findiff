@@ -131,6 +131,116 @@ def coefficients(
     return ret
 
 
+def optimized_coefficients(
+    deriv: int,
+    offsets: Sequence[float] | np.ndarray,
+    acc: int,
+    max_wavenumber: float = np.pi / 2,
+) -> dict:
+    r"""Dispersion-relation-preserving coefficients (Tam and Webb, 1993).
+
+    A stencil with more points than its accuracy order needs has free
+    weights. Instead of a higher order, they are chosen to minimize the error
+    of the modified wavenumber over the wavenumbers :math:`k h` from 0 to
+    `max_wavenumber`:
+
+    .. math::
+
+        \int_0^{\eta} \Big| \sum_j c_j e^{i j \theta} - (i\theta)^n
+        \Big|^2 d\theta \to \min, \qquad \eta = \text{max\_wavenumber},
+
+    subject to accuracy order `acc` (the Taylor conditions). Such stencils
+    resolve short waves with fewer points per wavelength than the standard
+    stencil of the same width, which has the highest order instead. For the
+    first derivative on seven points with ``acc=4`` and
+    :math:`\eta = \pi/2`, these are the weights of Tam and Webb:
+    :math:`c_1 = 0.79926643`, :math:`c_2 = -0.18941314`,
+    :math:`c_3 = 0.02651995` (and :math:`c_{-j} = -c_j`).
+
+    .. versionadded:: 0.17.0
+
+    :param deriv: The derivative order.
+    :type deriv: int > 0
+
+    :param offsets: The offsets of the stencil, in units of the grid spacing.
+    :type offsets: list of numbers
+
+    :param acc: The accuracy order to keep. The stencil needs more than
+        ``deriv + acc`` points, so that weights are left to optimize.
+    :type acc: int > 0
+
+    :param max_wavenumber: The largest scaled wavenumber :math:`k h` of the
+        optimization, in :math:`(0, \pi]`.
+    :type max_wavenumber: float
+
+    :return: dict with the coefficients, the offsets and the accuracy order,
+        as :func:`coefficients` returns them for given offsets.
+
+    **Example**:
+
+    >>> import numpy as np
+    >>> from findiff.coefs import optimized_coefficients
+    >>> c = optimized_coefficients(1, [-3, -2, -1, 0, 1, 2, 3], acc=4)
+    >>> np.round(c["coefficients"][4:], 8)
+    array([ 0.79926643, -0.18941314,  0.02651995])
+    """
+    _validate_deriv(deriv)
+    if isinstance(acc, bool) or not isinstance(acc, numbers.Integral) or acc < 1:
+        raise ValueError("acc must be a positive integer, got %r." % (acc,))
+    offsets = [float(o) for o in np.asarray(offsets, dtype=float).reshape(-1)]
+    if len(set(offsets)) != len(offsets):
+        raise ValueError("The offsets must be distinct.")
+    num_conditions = deriv + acc
+    if len(offsets) < num_conditions:
+        raise ValueError(
+            "A stencil of accuracy order %d for derivative order %d needs at "
+            "least %d points, got %d." % (acc, deriv, num_conditions, len(offsets))
+        )
+    if not 0 < max_wavenumber <= np.pi:
+        raise ValueError(
+            "max_wavenumber must lie in (0, pi], got %r." % (max_wavenumber,)
+        )
+
+    off = np.array(offsets)
+    # Taylor conditions: sum_j c_j off_j^m / m! = delta_{m, deriv}
+    conditions = np.array([off**m / math.factorial(m) for m in range(num_conditions)])
+    rhs = np.zeros(num_conditions)
+    rhs[deriv] = 1.0
+
+    # The integral of the squared error, by Gauss-Legendre quadrature, as a
+    # least squares problem; the weights that satisfy the Taylor conditions
+    # are c = c0 + N z with the null space N of the conditions.
+    nodes, weights = np.polynomial.legendre.leggauss(200)
+    theta = (nodes + 1) * max_wavenumber / 2
+    root = np.sqrt(weights * max_wavenumber / 2)
+    basis = root[:, None] * np.exp(1j * np.outer(theta, off))
+    target = root * (1j * theta) ** deriv
+    particular = np.linalg.lstsq(conditions, rhs, rcond=None)[0]
+    _, singular, vt = np.linalg.svd(conditions)
+    null = vt[np.sum(singular > 1e-12 * singular[0]) :].T
+    residual = target - basis @ particular
+    matrix = basis @ null
+    z = np.linalg.lstsq(
+        np.vstack([matrix.real, matrix.imag]),
+        np.concatenate([residual.real, residual.imag]),
+        rcond=None,
+    )[0]
+    solution = particular + null @ z
+    coefs = solution
+    if np.allclose(np.sort(off), np.sort(-off)):
+        # symmetric offsets: remove the rounding errors from the symmetry
+        mirror = np.array([coefs[offsets.index(-o)] for o in offsets])
+        sign = -1 if deriv % 2 else 1
+        coefs = (coefs + sign * mirror) / 2
+    accuracy = Solver().calc_accuracy(deriv, offsets, list(coefs), {0: 1})
+    order = np.argsort(off)
+    return {
+        "coefficients": coefs[order],
+        "offsets": off[order],
+        "accuracy": accuracy,
+    }
+
+
 def calc_coefs(deriv, offsets, symbolic=False, analytic_inv=False, alphas=None):
     """The working horse for calculating finite difference coefficients on equidistant grids.
 

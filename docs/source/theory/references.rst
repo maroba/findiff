@@ -201,6 +201,9 @@ References
 
 **Analysis of schemes**
 
+- C. K. W. Tam and J. C. Webb, "Dispersion-Relation-Preserving Finite
+  Difference Schemes for Computational Acoustics", *Journal of Computational
+  Physics* **107**, 262–281 (1993).
 - R. Vichnevetsky and J. B. Bowles, *Fourier Analysis of Numerical
   Approximations of Hyperbolic Equations*, SIAM (1982).
 - R. F. Warming and B. J. Hyett, "The Modified Equation Approach to the

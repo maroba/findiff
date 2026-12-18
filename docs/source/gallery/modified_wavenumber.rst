@@ -26,6 +26,10 @@ the grid points.
 
 The legend lists how many points per wavelength each scheme needs for an error
 below 1 %. The second order scheme needs about 25, the tenth order scheme 4.2.
+The dispersion-optimized stencil of Tam and Webb (``optimized=7``) has seven
+points like the sixth order scheme, but only fourth order; it spends its free
+weight on the short waves and needs 4.1 points instead of 5.7. Its curve
+overshoots the diagonal slightly, by at most 1 %.
 The compact scheme of sixth order gets by with 4.0, and the spectral-like
 compact scheme, which trades accuracy order for resolution, with 2.6, not far
 from the limit of two.

@@ -20,6 +20,7 @@ and :doc:`../theory/time-dependent`.
         leading_error_term,
         modified_equation,
         modified_wavenumber,
+        resolving_efficiency,
         stability_function,
         stable_time_step,
         symbol,
@@ -79,7 +80,17 @@ the mode):
 
 For compact schemes, the real part is
 :meth:`CompactScheme.modified_wavenumber
-<findiff.CompactScheme.modified_wavenumber>`. The gallery example
+<findiff.CompactScheme.modified_wavenumber>`. ``resolving_efficiency`` gives
+the fraction of :math:`[0, \pi]` that a derivative resolves with a relative
+error below ``tol`` (Lele, 1992); a scheme with efficiency :math:`e` needs about
+:math:`2/e` points per wavelength:
+
+.. code:: python
+
+    resolving_efficiency(Diff(0, h, acc=6), tol=0.01)               # 0.35
+    resolving_efficiency(Diff(0, h, acc=4, optimized=7), tol=0.01)  # 0.49
+
+The gallery example
 :doc:`../gallery/modified_wavenumber` compares the modified wavenumbers of
 several schemes.
 

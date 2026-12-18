@@ -695,9 +695,13 @@ def test_gallery_modified_wavenumber():
 
     # every scheme is exact for long waves, too slow for short ones (the
     # spectral-like scheme overshoots by less than 1e-4) and zero at k h = pi
-    for k in modified.values():
+    for name, k in modified.items():
         assert abs(k[0] - w[0]) < 1e-6
-        assert np.all(k <= w + 1e-4)
+        if name.startswith("optimized"):
+            # the optimized stencil trades a small overshoot for resolution
+            assert np.all(k <= w + 0.011)
+        else:
+            assert np.all(k <= w + 1e-4)
         assert abs(k[-1]) < 1e-12
     expected = {
         "explicit, acc=2": 25.5,
@@ -705,6 +709,7 @@ def test_gallery_modified_wavenumber():
         "explicit, acc=6": 5.7,
         "explicit, acc=8": 4.7,
         "explicit, acc=10": 4.2,
+        "optimized=7, acc=4": 4.1,
         "compact=3, acc=6": 4.0,
         "compact=5, spectral": 2.6,
     }

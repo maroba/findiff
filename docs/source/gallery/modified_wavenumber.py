@@ -14,6 +14,7 @@ from findiff import Diff
 from findiff.analysis import modified_wavenumber
 
 EXPLICIT = (2, 4, 6, 8, 10)
+OPTIMIZED = {"optimized=7, acc=4": {"optimized": 7, "acc": 4}}
 COMPACT = {
     "compact=3, acc=6": {"compact": 3, "acc": 6},
     "compact=5, spectral": {"compact": 5, "acc": 4, "spectral": True},
@@ -32,7 +33,7 @@ def compute(samples=2001):
     and the points per wavelength each scheme needs for 1 % accuracy."""
     w = np.linspace(1e-4, np.pi, samples)
     schemes = {f"explicit, acc={acc}": Diff(0, 1.0, acc=acc) for acc in EXPLICIT}
-    for name, options in COMPACT.items():
+    for name, options in {**OPTIMIZED, **COMPACT}.items():
         schemes[name] = Diff(0, 1.0, **options)
     # centered schemes do not damp, so the modified wavenumber is real
     modified = {name: modified_wavenumber(d, w).real for name, d in schemes.items()}
@@ -51,6 +52,7 @@ def plot(result, path):
         "#257de0",
         "#1b5aa3",
         "#0f3466",
+        "#c58f00",
         "#f47230",
         "#00b894",
     ]

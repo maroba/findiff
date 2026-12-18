@@ -49,6 +49,7 @@ __all__ = [
     "leading_error_term",
     "modified_equation",
     "modified_wavenumber",
+    "resolving_efficiency",
     "stability_function",
     "stable_time_step",
     "symbol",
@@ -185,10 +186,18 @@ def _diff_rational(d, ndim):
     # The stencil in the interior of a 1D grid that is large enough.
     from .operators import Diff
 
-    d_1d = Diff(0, h, acc=d.acc, boundary=d.boundary, to=d.to, upwind=_scalar(d.upwind))
+    d_1d = Diff(
+        0,
+        h,
+        acc=d.acc,
+        boundary=d.boundary,
+        to=d.to,
+        upwind=_scalar(d.upwind),
+        optimized=d.optimized,
+    )
     d_1d.set_axis(type(d.axis)(0, h, periodic=d.axis.periodic))
     d_1d._order = d.order
-    n = 4 * (d.acc + d.order) + 41
+    n = 4 * (d.acc + d.order + (d.optimized or 0)) + 41
     stencil = d_1d.stencil((n,)).data[("C",)]
     return _on_axis(((off[0], w) for off, w in stencil.items()), dim, ndim), (
         _constant(1, ndim)
@@ -363,6 +372,47 @@ def modified_wavenumber(operator: Expression, theta: ArrayLike) -> np.ndarray:
     h = _spacing(d)
     sigma = symbol(d, theta)
     return np.asarray(sigma * h**d.order / 1j**d.order)
+
+
+def resolving_efficiency(operator: Expression, tol: float = 1e-3) -> float:
+    r"""The fraction of the wavenumbers :math:`k h \in [0, \pi]` that a
+    derivative resolves with a relative error below `tol` (Lele, 1992).
+
+    The error is the one of the :func:`modified_wavenumber`, dispersion and
+    dissipation together. A scheme with resolving efficiency *e* needs about
+    :math:`2 / e` points per wavelength. For compact schemes, the result
+    agrees with :meth:`CompactScheme.resolving_efficiency
+    <findiff.CompactScheme.resolving_efficiency>`.
+
+    .. versionadded:: 0.17.0
+
+    Parameters
+    ----------
+    operator : Diff
+        The derivative, on a uniform grid.
+    tol : float
+        The largest relative error of the modified wavenumber.
+
+    Returns
+    -------
+    float
+        The resolving efficiency, between 0 and 1.
+
+    Examples
+    --------
+    >>> from findiff import Diff
+    >>> from findiff.analysis import resolving_efficiency
+    >>> round(resolving_efficiency(Diff(0, 0.1, acc=6), tol=0.01), 2)
+    0.35
+    >>> round(resolving_efficiency(Diff(0, 0.1, acc=4, optimized=7), tol=0.01), 2)
+    0.49
+    """
+    d = _single_diff(operator, "resolving_efficiency")
+    w = np.linspace(1e-3, np.pi, 20001)
+    exact = w**d.order
+    error = np.abs(modified_wavenumber(d, w) - exact)
+    bad = np.nonzero(error > tol * exact)[0]
+    return float((w[bad[0]] if len(bad) else np.pi) / np.pi)
 
 
 # ---------------------------------------------------------------------------

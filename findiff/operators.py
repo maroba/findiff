@@ -656,6 +656,7 @@ class Diff(Expression):
         boundary: str = "one-sided",
         to: str | None = None,
         upwind: Any = None,
+        optimized: int | None = None,
     ) -> None:
         """Initializes a Diff instance.
 
@@ -687,6 +688,11 @@ class Diff(Expression):
             derivative, which take one point more from the side the flow
             comes from. An array chooses the side point by point. With
             `upwind`, `acc` can be any positive integer.
+        optimized: int or None
+            The number of points of a dispersion-optimized stencil in the
+            interior (Tam and Webb), which keeps the accuracy order `acc` and
+            uses the remaining weights to resolve short waves. None
+            (default) uses the standard stencil.
         """
         super().__init__()
 
@@ -709,6 +715,18 @@ class Diff(Expression):
             )
         if upwind is not None and boundary != "one-sided":
             raise ValueError("boundary='centered' is not supported with `upwind`.")
+        _check_optimized(optimized)
+        if optimized is not None and (
+            scheme is not None
+            or to is not None
+            or upwind is not None
+            or boundary != "one-sided"
+        ):
+            raise ValueError(
+                "Optimized stencils (`optimized`) cannot be combined with compact "
+                "schemes, staggered grids, upwind stencils or boundary='centered'."
+            )
+        self.optimized = optimized
         self.to = to
         self.upwind = upwind
         self.set_axis(axis)
@@ -868,6 +886,7 @@ class Diff(Expression):
             self.boundary,
             self.to,
             id(self.upwind),
+            self.optimized,
         )
         if key not in cache:
             if len(cache) >= 8:
@@ -898,7 +917,9 @@ class Diff(Expression):
                     dim, order, axis, self.scheme.staggered(order), self.to
                 )
             return StaggeredDifferentiator(dim, order, axis, acc, self.to)
-        return build_differentiator(order, axis, acc, self.scheme, self.boundary)
+        return build_differentiator(
+            order, axis, acc, self.scheme, self.boundary, self.optimized
+        )
 
     @property
     def differentiator(self):
@@ -966,17 +987,19 @@ class Diff(Expression):
             scheme=scheme,
             boundary=self.boundary,
             to=self.to,
+            optimized=self.optimized,
         )
         new_diff._order = order
         return new_diff
 
     def _has_same_settings(self, other):
         """Checks if `other` differs from this instance at most in the derivative order."""
-        if (self.dim, self.acc, self.boundary, self.to) != (
+        if (self.dim, self.acc, self.boundary, self.to, self.optimized) != (
             other.dim,
             other.acc,
             other.boundary,
             other.to,
+            other.optimized,
         ):
             return False
         if self.upwind is not None or other.upwind is not None:
@@ -990,6 +1013,19 @@ class Diff(Expression):
         if self.scheme is None or other.scheme is None:
             return self.scheme is other.scheme
         return self.scheme._family() == other.scheme._family()
+
+
+def _check_optimized(optimized):
+    if optimized is not None and (
+        isinstance(optimized, bool)
+        or not isinstance(optimized, numbers.Integral)
+        or optimized < 3
+        or optimized % 2 == 0
+    ):
+        raise ValueError(
+            "`optimized` must be an odd integer >= 3 (the number of points of "
+            "the stencil), got %r" % (optimized,)
+        )
 
 
 def _check_scheme(scheme):
