@@ -164,6 +164,10 @@
   stable. Like any operator, it has a matrix and works in `PDE` and `TimeDependentPDE`.
   `findiff.fractional.fractional_weights` gives the weights. With a guide, a theory page and a
   gallery example.
+- `coefficients(0, offsets=[...])` gives interpolation weights, e.g. -1/16, 9/16, 9/16, -1/16 for
+  the midpoint of four points, with the accuracy order, also with `symbolic=True`. Symbolic
+  coefficients of half-integer or other float offsets are now exact fractions, and the offsets
+  may be a NumPy array.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

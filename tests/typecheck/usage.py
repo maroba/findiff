@@ -186,8 +186,11 @@ assert_type(half + Identity(), Expression)
 assert_type(fractional_weights(0.5, 10, acc=2), np.ndarray)
 
 coefficients(deriv=1, acc=2)
+coefficients(0, offsets=[-1.5, -0.5, 0.5, 1.5], symbolic=True)
+coefficients(1, offsets=np.array([-1, 0, 1]))
 
 # wrong calls
+coefficients(0, offsets=0.5)  # type: ignore[arg-type]
 FractionalDiff(0, 0.5, h=dx, shifted="yes")  # type: ignore[arg-type]
 Diff("x", dx)  # type: ignore[arg-type]
 Diff(0, dx, acc="high")  # type: ignore[arg-type]

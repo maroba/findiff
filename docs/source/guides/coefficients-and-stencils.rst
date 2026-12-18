@@ -72,6 +72,31 @@ accuracy order of the resulting scheme is then computed:
      'offsets': [-2, 1, 0, 2, 3, 4, 7],
      'accuracy': 5}
 
+Interpolation Weights
+---------------------
+
+.. versionadded:: 0.17.0
+
+With ``deriv=0``, the weights interpolate the function itself at the point
+of the offset 0 from the grid points at the given offsets. Half-integer
+offsets give the value at a midpoint, as on a staggered grid:
+
+.. code:: python
+
+    coefficients(deriv=0, offsets=[-1.5, -0.5, 0.5, 1.5], symbolic=True)
+
+.. code:: python
+
+    {'coefficients': [-1/16, 9/16, 9/16, -1/16],
+     'offsets': [-3/2, -1/2, 1/2, 3/2],
+     'accuracy': 4}
+
+The accuracy order is the number of points: the weights are exact for
+polynomials of degree up to three here, and the error falls like
+:math:`h^4`. Interpolation needs the offsets; an accuracy order alone, or
+offsets that contain 0, where the value needs no stencil, raise a
+``ValueError``.
+
 
 The Stencils of an Operator
 ===========================

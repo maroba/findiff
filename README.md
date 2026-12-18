@@ -69,7 +69,7 @@ result = L(f, acc=4)  # fourth order accurate
 * **Compact finite differences** with spectral-like resolution and compact **filters**;
   **upwind**, **TVD** (flux limiters), **ENO** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
   Laplacian
-* **Building blocks**: raw finite difference coefficients, sparse matrix representations,
+* **Building blocks**: raw finite difference coefficients and interpolation weights, sparse matrix representations,
   custom stencils and symbolic schemes, and the classical calculus of finite differences
   (operator series, Newton and Stirling interpolation, Gregory's formula, Euler-Maclaurin)
 * **Fractional derivatives** of Grünwald-Letnikov, Riemann-Liouville, Caputo and Riesz type, of
