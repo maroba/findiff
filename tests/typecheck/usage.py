@@ -276,3 +276,8 @@ assert_type(
     (system - 2 * system).eigs([x.shape, x.shape], k=2, bcs=[bc_u, bc_u])[0], np.ndarray
 )
 PDE(system, (f, f), bc_u)  # type: ignore[call-overload]
+assert_type(
+    PDE(system, (f, f), (bc_u, bc_u)).solve(pin=(1, 3, 0.0)), tuple[np.ndarray, ...]
+)
+assert_type(PDE(d_dx**2, f, bc_u).solve(pin=[(3, 0.0), (4, 1.0)]), np.ndarray)
+PDE(d_dx**2, f, bc_u).solve(pin=3)  # type: ignore[arg-type]

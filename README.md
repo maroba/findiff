@@ -82,7 +82,7 @@ result = L(f, acc=4)  # fourth order accurate
 * **GPU**: operators accept JAX and CuPy arrays and work with `jax.jit`
 * Fully vectorized and typed; depends on NumPy, SciPy and SymPy only
 * On top of that, a solver for differential equations: linear boundary value, eigenvalue and
-  time-dependent problems, also systems of equations for several fields, with summation-by-parts operators that are stable for any order,
+  time-dependent problems, also systems of equations for several fields such as the Stokes equations on staggered grids, with summation-by-parts operators that are stable for any order,
   nonlinear problems with Newton's method, IMEX, ADI and adaptive (SciPy) time integrators,
   perfectly matched layers for waves, and multigrid for large elliptic problems
 

@@ -87,7 +87,11 @@ class PDE(Generic[_Solution]):
         return "PDE(%s, grid shape %r)" % (self.lhs, tuple(self.bcs.shape))
 
     def solve(
-        self, solver: str | Callable | None = None, **solver_options: Any
+        self,
+        solver: str | Callable | None = None,
+        *,
+        pin: tuple[Any, ...] | list[tuple[Any, ...]] | None = None,
+        **solver_options: Any,
     ) -> _Solution:
         """
         Solves the PDE.
@@ -122,6 +126,19 @@ class PDE(Generic[_Solution]):
               ``f(A, b, **kw) -> (x, info)``.  If the callable returns a
               2-tuple the second element is treated as a convergence flag
               (0 = success).
+
+        pin : tuple or list of tuples, optional
+            Fixes the value of the solution at one point, for problems whose
+            solution is only determined up to a constant, such as the
+            pressure of incompressible flow or the Poisson equation with
+            Neumann conditions on the whole boundary. Give
+            ``(index, value)`` for a single PDE and ``(field, index, value)``
+            for a system, where ``field`` is the number of the field and
+            ``index`` the grid index of the point (an int on a 1D grid, a
+            tuple otherwise). The condition replaces the equation of that
+            point, which is redundant in such problems; the point must not
+            carry a boundary condition. A list of such tuples pins several
+            points.
 
         \\*\\*solver_options
             Additional keyword arguments passed to the iterative solver.
@@ -165,7 +182,7 @@ class PDE(Generic[_Solution]):
         from findiff.systems import BlockOperator
 
         if isinstance(self.lhs, BlockOperator):
-            return self._solve_system(solver, solver_options)  # type: ignore[return-value]
+            return self._solve_system(solver, pin, solver_options)  # type: ignore[return-value]
 
         shape = tuple(self.bcs.shape)
         if getattr(self.bcs, "is_time_dependent", False):
@@ -197,6 +214,8 @@ class PDE(Generic[_Solution]):
         L = _with_boundary_rows(self._L, self.bcs.lhs, rows)
         if len(rows):
             f_flat[rows] = np.asarray(self.bcs.rhs.tocsr()[rows].toarray()).reshape(-1)
+        if pin is not None:
+            L, f_flat = _apply_pins(L, f_flat, pin, [shape], [0], rows, False)
 
         if solver_options.get("x0") is not None:
             x0 = np.asarray(solver_options["x0"])
@@ -224,12 +243,14 @@ class PDE(Generic[_Solution]):
         )
         return x.reshape(shape)  # type: ignore[return-value]
 
-    def _solve_system(self, solver, solver_options):
+    def _solve_system(self, solver, pin, solver_options):
         """Solves a system of PDEs with a BlockOperator on the left hand side;
         returns one array per field."""
         from findiff.systems import _system_parts
 
-        L, f_flat, shapes, offsets = _system_parts(self.lhs, self.rhs, self.bcs)
+        L, f_flat, shapes, offsets, rows = _system_parts(self.lhs, self.rhs, self.bcs)
+        if pin is not None:
+            L, f_flat = _apply_pins(L, f_flat, pin, shapes, offsets, rows, True)
         if solver == "multigrid" or solver_options.get("preconditioner") == "multigrid":
             raise ValueError(
                 "Multigrid is not available for systems of PDEs; use the direct "
@@ -376,6 +397,62 @@ def _solve_linear_system(
         f"solver must be None, 'direct', a solver name string, "
         f"or a callable, got {type(solver)}"
     )
+
+
+def _apply_pins(L, f_flat, pin, shapes, offsets, bc_rows, system):
+    """Replaces the equations of the pinned points by the conditions that
+    fix their values."""
+    pins = pin if isinstance(pin, list) else [pin]
+    size = 3 if system else 2
+    example = "(field, index, value)" if system else "(index, value)"
+    bc_rows = set(np.asarray(bc_rows, dtype=int).tolist())
+    rows, values = [], []
+    for entry in pins:
+        if not isinstance(entry, tuple) or len(entry) != size:
+            raise ValueError(
+                "pin must be a tuple %s or a list of such tuples, got %r."
+                % (example, entry)
+            )
+        if system:
+            field, index, value = entry
+            if not isinstance(field, numbers.Integral) or not (
+                0 <= field < len(shapes)
+            ):
+                raise ValueError(
+                    "pin names field %r, but the system has the fields 0 to %d."
+                    % (field, len(shapes) - 1)
+                )
+        else:
+            field = 0
+            index, value = entry
+        shape = shapes[field]
+        index = (index,) if isinstance(index, numbers.Integral) else tuple(index)
+        try:
+            if len(index) != len(shape):
+                raise ValueError
+            point = tuple(int(i) + n if i < 0 else int(i) for i, n in zip(index, shape))
+            flat = int(np.ravel_multi_index(point, shape))
+        except (TypeError, ValueError):
+            raise ValueError(
+                "pin gives the index %r, which is not a point of the grid of "
+                "shape %r." % (index, shape)
+            ) from None
+        row = int(offsets[field]) + flat
+        if row in bc_rows:
+            raise ValueError(
+                "The pinned point %r has a boundary condition. Pin a point "
+                "whose equation is redundant, usually one inside the domain." % (index,)
+            )
+        rows.append(row)
+        values.append(value)
+    rows_arr = np.array(rows, dtype=int)
+    pinned = sparse.csr_matrix(
+        (np.ones(len(rows)), (rows_arr, rows_arr)), shape=L.shape
+    )
+    L = _with_boundary_rows(L, pinned, rows_arr)
+    f_flat = f_flat.astype(np.result_type(f_flat.dtype, *values), copy=True)
+    f_flat[rows_arr] = values
+    return L, f_flat
 
 
 def _check_linear(lhs):

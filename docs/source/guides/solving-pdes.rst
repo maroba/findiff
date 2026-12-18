@@ -273,7 +273,12 @@ select one of the solutions:
     bc = BoundaryConditions(x.shape)
     bc[0] = Diff(0, dx), 0
     bc[-1] = Diff(0, dx), 0
-    bc[1] = 0                       # pins the constant
+    u = PDE(Diff(0, dx)**2, np.cos(x), bc).solve(pin=(50, 0.0))  # u[50] = 0
+
+``pin=(index, value)`` replaces the equation at that point by the condition
+(a Dirichlet condition there, ``bc[50] = 0``, does the same). For systems
+of equations, ``pin=(field, index, value)`` fixes, for example, the
+pressure of incompressible flow, see :doc:`systems-of-pdes`.
 
 The check applies to the direct solver, which is the default. To turn the
 warning into an error, use the ``warnings`` module of the standard library:

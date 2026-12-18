@@ -199,6 +199,7 @@ FIGURES = [
     "staggered_compact",
     "stencils",
     "stiff_integrators",
+    "stokes",
     "strain",
     "timoshenko_beam",
     "vortices",
@@ -1364,3 +1365,18 @@ def test_gallery_timoshenko_beam():
         5 * example.KAPPA * example.G * area * example.SLENDERNESS**2
     )
     np.testing.assert_allclose(ratios, formula, rtol=1e-8)
+
+
+def test_gallery_stokes():
+    import numpy as np
+
+    example = _gallery_example("stokes")
+    h, (u, v, p), psi, errors = example.compute(n=32)
+    # the primary eddy of Stokes flow in the cavity, psi = -0.100 near (0.5, 0.765)
+    assert psi.min() == pytest.approx(-0.100, abs=2e-3)
+    i, j = np.unravel_index(psi.argmin(), psi.shape)
+    assert (i * h, j * h) == pytest.approx((0.5, 0.77), abs=0.04)
+    # the velocity converges with order 2 and is free of divergence
+    orders = np.log2(errors[:-1, :3] / errors[1:, :3])
+    assert np.all(orders > 1.8)
+    assert np.all(errors[:, 3] < 1e-9)

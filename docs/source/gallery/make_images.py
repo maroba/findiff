@@ -71,6 +71,7 @@ FIGURES = [
     "staggered_compact",
     "layered_wall",
     "timoshenko_beam",
+    "stokes",
 ]
 # name: number of colors of the palette
 ANIMATIONS = {

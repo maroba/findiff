@@ -204,6 +204,11 @@ References
 - S. P. Timoshenko, "On the Correction for Shear of the Differential
   Equation for Transverse Vibrations of Prismatic Bars", *Philosophical
   Magazine* **41**, 744–746 (1921).
+- F. H. Harlow and J. E. Welch, "Numerical Calculation of Time-Dependent
+  Viscous Incompressible Flow of Fluid with Free Surface", *Physics of
+  Fluids* **8**, 2182–2189 (1965).
+- P. N. Shankar and M. D. Deshpande, "Fluid Mechanics in the Driven
+  Cavity", *Annual Review of Fluid Mechanics* **32**, 93–136 (2000).
 
 **Explicit filters and artificial dissipation**
 
