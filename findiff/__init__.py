@@ -30,7 +30,7 @@ Features:
   periodic non-uniform and curvilinear grids, embedded boundaries, summation-by-parts
   operators with SAT boundary conditions, nonlinear problems with Newton's method, more time
   integrators (multistep, strong-stability-preserving and low-storage Runge-Kutta methods,
-  Butcher tableaux), absorbing layers, multigrid, the calculus of finite differences and fractional
+  Butcher tableaux), absorbing layers, multigrid, fast Poisson solvers (FFT), the calculus of finite differences and fractional
   derivatives
 """
 
@@ -43,6 +43,7 @@ from .compatible import Coef, Coefficient, FinDiff, Id
 from .conservative import Convection, DivGrad
 from .curvilinear import CurvilinearGrid
 from .embedded import EmbeddedDomain
+from .fast_poisson import FastPoisson
 from .filters import Dissipation, Filter
 from .findiff import GridSizeError
 from .fractional import FractionalDiff
@@ -83,6 +84,7 @@ __all__ = [
     "DivGrad",
     "Dissipation",
     "ErrorEstimate",
+    "FastPoisson",
     "FinDiff",
     "Filter",
     "FractionalDiff",

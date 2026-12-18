@@ -32,3 +32,10 @@ Multigrid
 
 .. autoclass:: findiff.Multigrid
     :members: solve, cycle, aslinearoperator, grids
+
+
+Fast Poisson Solver
+-------------------
+
+.. autoclass:: findiff.FastPoisson
+    :members: solve, eigenvalues

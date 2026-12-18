@@ -230,6 +230,13 @@
   algebraic equations and nonlinear operators) and `"leapfrog"` with the Robert-Asselin filter
   (`asselin=`). They start with RK4 or extrapolated backward Euler and keep their order; the
   check of the time step and `findiff.analysis` know their stability regions (root condition).
+- Fast solvers with the FFT: `FastPoisson(shape, h, bc=("dirichlet", "periodic"), acc=2)` solves
+  the Poisson equation with the discrete Fourier and sine transforms in O(N log N);
+  `PDE.solve(solver="fft")` does the same for any operator with constant coefficients on a
+  periodic grid or with Dirichlet conditions (also for implicit time steps), and explains with a
+  `ValueError` why other operators are not suited. `preconditioner="fft"` preconditions iterative
+  solvers with the operator of averaged coefficients, so that the number of iterations does not
+  grow with the grid for variable coefficients.
 - More explicit Runge-Kutta methods for `TimeDependentPDE.solve`: the strong stability
   preserving methods `"ssprk2"`, `"ssprk43"` (order 3, SSP coefficient 2) and `"ssprk104"`
   (order 4, SSP coefficient 6, low storage), the low-storage method `"lsrk45"` of Carpenter and

@@ -122,6 +122,13 @@ class PDE(Generic[_Solution]):
               whose one-sided boundary stencils the smoothers cannot
               smooth, the cycles are built from the operator of order 2
               and precondition GMRES for the system of the given order.
+            - ``'fft'``: the fast Fourier and sine transforms (see
+              :class:`~findiff.FastPoisson`), for operators with constant
+              coefficients on equidistant grids that are periodic or have
+              Dirichlet conditions on whole faces, with stencils of width 3
+              along the axes with Dirichlet conditions (``acc=2``). Exact up
+              to rounding errors, with :math:`O(N \\log N)` operations; a
+              ``ValueError`` explains why another operator is not suited.
             - A callable with signature ``f(A, b, **kw) -> x`` or
               ``f(A, b, **kw) -> (x, info)``.  If the callable returns a
               2-tuple the second element is treated as a convergence flag
@@ -153,7 +160,10 @@ class PDE(Generic[_Solution]):
             - ``preconditioner`` (str or LinearOperator): If ``'ilu'``,
               an incomplete LU preconditioner is built automatically; if
               ``'multigrid'``, one multigrid V-cycle (built from the
-              operator of order 2 if that of the problem has a higher one).
+              operator of order 2 if that of the problem has a higher one);
+              if ``'fft'``, the fast solver for the operator with the
+              coefficients averaged over the grid (for variable coefficients,
+              higher orders or other boundary conditions).
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
               to use as the preconditioner ``M``.
 
@@ -214,6 +224,10 @@ class PDE(Generic[_Solution]):
         L = _with_boundary_rows(self._L, self.bcs.lhs, rows)
         if len(rows):
             f_flat[rows] = np.asarray(self.bcs.rhs.tocsr()[rows].toarray()).reshape(-1)
+        if solver == "fft":
+            return _solve_with_fft(  # type: ignore[return-value]
+                L, f_flat, shape, rows, pin, solver_options
+            )
         if pin is not None:
             L, f_flat = _apply_pins(L, f_flat, pin, [shape], [0], rows, False)
 
@@ -255,6 +269,12 @@ class PDE(Generic[_Solution]):
             raise ValueError(
                 "Multigrid is not available for systems of PDEs; use the direct "
                 "solver, an iterative solver or the 'ilu' preconditioner."
+            )
+        if solver == "fft" or solver_options.get("preconditioner") == "fft":
+            raise ValueError(
+                "The FFT solver is not available for systems of PDEs; use the "
+                "direct solver, or an iterative solver with the 'ilu' "
+                "preconditioner."
             )
         x0 = solver_options.get("x0")
         if x0 is not None:
@@ -397,6 +417,51 @@ def _solve_linear_system(
         f"solver must be None, 'direct', a solver name string, "
         f"or a callable, got {type(solver)}"
     )
+
+
+def _solve_with_fft(L, f_flat, shape, rows, pin, solver_options):
+    """PDE.solve(solver='fft')."""
+    from findiff.fast_poisson import _fft_solve
+
+    if solver_options:
+        raise ValueError(
+            "solver='fft' solves the system directly and takes no options, got %s."
+            % ", ".join(sorted(solver_options))
+        )
+    solver, x = _fft_solve(L, f_flat, shape, rows, stacklevel=4)
+    if pin is not None:
+        spectral = solver.spectral
+        constant = (
+            all(kind == "periodic" for kind in solver.kinds)
+            and spectral.zero.sum() == 1
+            and spectral.zero.flat[0]
+        )
+        if not constant:
+            raise ValueError(
+                "With solver='fft', pin fixes the constant of a periodic problem "
+                "that is determined up to a constant only; this problem is not of "
+                "that kind."
+            )
+        pins = pin if isinstance(pin, list) else [pin]
+        if len(pins) != 1 or not isinstance(pins[0], tuple) or len(pins[0]) != 2:
+            raise ValueError(
+                "With solver='fft', pin must be a single tuple (index, value), got "
+                "%r." % (pin,)
+            )
+        index, value = pins[0]
+        try:
+            current = x.reshape(shape)[index]
+        except (IndexError, TypeError):
+            raise ValueError(
+                "The pinned point %r is not a point of the grid of shape %r."
+                % (index, shape)
+            ) from None
+        if np.ndim(current) != 0:
+            raise ValueError(
+                "The pinned point %r is not a single point of the grid." % (index,)
+            )
+        x = x + (value - current)
+    return x.reshape(shape)
 
 
 def _apply_pins(L, f_flat, pin, shapes, offsets, bc_rows, system):
@@ -637,10 +702,18 @@ def _make_preconditioner(A, name, shape=None, rows=None, approximation=None):
         from findiff.multigrid import _build
 
         return _build(A, shape, rows, {}, approximation).aslinearoperator()
+    if name == "fft":
+        if shape is None:
+            raise ValueError(
+                "The FFT preconditioner is not available for this problem."
+            )
+        from findiff.fast_poisson import _fft_preconditioner
+
+        return _fft_preconditioner(A, shape, rows if rows is not None else [])
     if name != "ilu":
         raise ValueError(
-            f"Unknown preconditioner '{name}'. Use 'ilu', 'multigrid' or pass "
-            f"a scipy.sparse.linalg.LinearOperator."
+            f"Unknown preconditioner '{name}'. Use 'ilu', 'multigrid', 'fft' or "
+            f"pass a scipy.sparse.linalg.LinearOperator."
         )
     from scipy.sparse.linalg import LinearOperator, spilu
 

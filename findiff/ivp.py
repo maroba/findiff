@@ -462,6 +462,23 @@ class _ImplicitStepper:
                 "time; use the direct solver, or 'gmres' with "
                 "preconditioner='ilu'."
             )
+        uses_fft = self.solver == "fft" or opts.get("preconditioner") == "fft"
+        if uses_fft and not grid:
+            raise ValueError(
+                "The FFT solver is not available for problems of second order "
+                "in time; use the direct solver, or 'gmres' with "
+                "preconditioner='ilu'."
+            )
+        if self.solver == "fft":
+            if opts:
+                raise ValueError(
+                    "solver='fft' solves the system directly and takes no options."
+                )
+            if self._preconditioner is None:
+                from findiff.fast_poisson import _MatrixSolver
+
+                self._preconditioner = _MatrixSolver(A, self.shape, self._bc_rows)
+            return self._preconditioner.solve(b)
         if self.solver == "multigrid":
             if self._preconditioner is None:
                 from findiff.multigrid import _multigrid_solver
@@ -1655,6 +1672,11 @@ class TimeDependentPDE(Generic[_Solution]):
             raise ValueError(
                 "Multigrid is not available for systems of equations; use the "
                 "direct solver, or 'gmres' with preconditioner='ilu'."
+            )
+        if solver == "fft" or solver_options.get("preconditioner") == "fft":
+            raise ValueError(
+                "The FFT solver is not available for systems of equations; use "
+                "the direct solver, or 'gmres' with preconditioner='ilu'."
             )
         if self._mass is not None and not (
             method == "backward-euler"
