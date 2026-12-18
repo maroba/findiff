@@ -146,6 +146,63 @@ cell faces, where it is the flux through them. :doc:`../gallery/yee_cavity`
 uses this for Maxwell's equations, where the divergence of the magnetic field
 stays zero.
 
+Variable Coefficients
+---------------------
+
+The diffusion operator :math:`(a u')'` with a variable coefficient is,
+written out, :math:`a u'' + a' u'`. Discretizing this *non-conservative*
+form is consistent, but the discrete fluxes between neighboring points no
+longer cancel, and the derivative :math:`a'` is large where the coefficient
+jumps, for instance between two materials. The *conservative* form keeps the
+structure of the operator: the flux :math:`a u'` at the midpoints, with the
+derivative to the midpoints, and its derivative back at the nodes,
+
+.. math::
+
+   \left. (a u')' \right|_i \approx
+   \frac{a_{i+1/2} (u_{i+1} - u_i) - a_{i-1/2} (u_i - u_{i-1})}{h^2},
+
+which is :class:`~findiff.DivGrad`. The sum of these values times :math:`h`
+telescopes to the difference of the boundary fluxes, as the integral does,
+and with :math:`D_\text{nodes} = -D_\text{mid}^T` the matrix
+:math:`-D_\text{mid}^T A D_\text{mid}` (with :math:`A` the diagonal matrix
+of the :math:`a_{i+1/2}`) is symmetric, and negative semidefinite for
+positive coefficients.
+
+The coefficient is needed at the midpoints. If it is known at the nodes,
+the mean of the two neighbors is natural, but for a jumping coefficient the
+*harmonic* mean :math:`2 / (1/a_i + 1/a_{i+1})` is better: in 1D the flux
+:math:`q = a u'` is continuous, so between two nodes
+:math:`u_{i+1} - u_i = q \int_{x_i}^{x_{i+1}} dx / a`. The resistances
+:math:`1/a` add up, like those of layers in series. With the exact mean
+:math:`h / \int_{x_i}^{x_{i+1}} dx / a` at each midpoint, the scheme gives the
+exact solution at the nodes of :math:`(a u')' = 0` for any coefficient,
+which :doc:`../gallery/layered_wall` shows. This is the classical
+recommendation of Patankar (1980) for heat conduction.
+
+Convection has a similar choice. The advective form
+:math:`\mathbf{v} \cdot \nabla u` and the conservative form
+:math:`\nabla \cdot (\mathbf{v} u)` agree for a divergence-free velocity, but
+their discretizations do not. The conservative one keeps the total amount
+:math:`\sum u`, its matrix has columns that sum to zero on a periodic grid.
+Their mean, the *skew-symmetric* form, has an antisymmetric matrix for any
+velocity (with centered derivatives on a periodic grid), so it keeps
+:math:`\sum u^2`, the discrete energy, which the advective and the
+conservative form do not (Morinishi et al., 1998):
+
+.. code:: python
+
+    from findiff import Convection
+
+    x = np.linspace(0, 2 * np.pi, 64, endpoint=False)
+    v = 1 + 0.5 * np.sin(x)
+    for form in ("advective", "conservative", "skew"):
+        A = Convection(v, h=x[1] - x[0], form=form, periodic=True).matrix(x.shape)
+        print(form, abs(A.sum(axis=0)).max(), abs(A + A.T).max())
+    # advective 0.5 0.25
+    # conservative 0.0 0.25
+    # skew 0.25 0.0
+
 Boundaries
 ----------
 

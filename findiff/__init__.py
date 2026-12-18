@@ -7,6 +7,7 @@ Features:
 - Differentiate arrays of any number of dimensions along any axis with any desired accuracy order
 - Accurate treatment of grid boundary
 - Includes standard operators from vector calculus like gradient, divergence and curl
+- Diffusion and convection operators in conservative form
 - Can handle uniform and non-uniform grids
 - Can handle arbitrary linear combinations of derivatives with constant and variable coefficients
 - Fully vectorized for speed
@@ -35,6 +36,7 @@ __version__ = "0.16.3"
 from .coefs import coefficients
 from .compact import CompactScheme
 from .compatible import Coef, Coefficient, FinDiff, Id
+from .conservative import Convection, DivGrad
 from .curvilinear import CurvilinearGrid
 from .embedded import EmbeddedDomain
 from .filters import Filter
@@ -59,6 +61,8 @@ __all__ = [
     "CurvilinearGrid",
     "Coef",
     "Coefficient",
+    "Convection",
+    "DivGrad",
     "ErrorEstimate",
     "FinDiff",
     "Filter",

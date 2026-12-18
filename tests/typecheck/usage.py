@@ -19,8 +19,10 @@ from findiff import (
     TVD,
     WENO,
     BoundaryConditions,
+    Convection,
     CurvilinearGrid,
     Diff,
+    DivGrad,
     EmbeddedDomain,
     ErrorEstimate,
     Filter,
@@ -224,3 +226,15 @@ assert_type(leading_error_term(d_dx), ErrorTerm)
 assert_type(modified_equation(-d_dx, "rk4", 0.01), dict[int, complex])
 assert_type(resolving_efficiency(Diff(0, dx, acc=4, optimized=7), tol=0.01), float)
 assert_type(optimized_coefficients(1, [-3, -2, -1, 0, 1, 2, 3], 4), dict[Any, Any])
+
+# conservative form
+div_grad = DivGrad(1 + np.arange(21.0), h=dx, average="harmonic")
+assert_type(div_grad(f), np.ndarray)
+DivGrad([np.ones(20)], coords=[np.linspace(0, 1, 21)], acc=4)
+convection = Convection(
+    [np.ones((21, 21)), 0.5], h=(dx, dx), form="skew", periodic=True
+)
+assert_type(convection.matrix((21, 21)), Any)
+TimeDependentPDE(
+    -1 * Convection(1.0, h=dx, periodic=True), f, None, np.linspace(0, 1, 11)
+)

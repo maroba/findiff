@@ -282,6 +282,7 @@ Differential Equations
     gallery/double_slit
     gallery/tunneling
     gallery/ground_temperature
+    gallery/layered_wall
     gallery/hydrogen
     gallery/capacitor
     gallery/plucked_string
@@ -409,6 +410,13 @@ Differential Equations
 
         :doc:`The daily temperature in the ground <gallery/ground_temperature>`:
         a boundary value that changes in time.
+
+    .. figure:: images/gallery/layered_wall_preview.png
+        :target: gallery/layered_wall.html
+        :alt: The temperature in a wall of brick, insulation and render
+
+        :doc:`Heat flow through a layered wall <gallery/layered_wall>`:
+        a jumping coefficient in conservative form.
 
     .. figure:: images/gallery/hydrogen_preview.png
         :target: gallery/hydrogen.html

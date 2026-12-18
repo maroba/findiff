@@ -26,6 +26,17 @@ Vector Calculus
     :members: rhs, matrix
 
 
+
+Conservative Form
+-----------------
+
+.. autoclass:: findiff.DivGrad
+    :members: matrix
+
+.. autoclass:: findiff.Convection
+    :members: matrix
+
+
 Curvilinear Grids
 -----------------
 

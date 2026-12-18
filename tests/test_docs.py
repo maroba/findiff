@@ -183,6 +183,7 @@ FIGURES = [
     "hydrogen",
     "kepler",
     "laplace_poisson",
+    "layered_wall",
     "matrices",
     "mehrstellen",
     "modified_wavenumber",
@@ -1320,3 +1321,27 @@ def test_readme_figure(tmp_path):
 
     module.make_figure(tmp_path / "derivatives.png")
     assert (tmp_path / "derivatives.png").stat().st_size > 1000
+
+
+def test_gallery_layered_wall():
+    import numpy as np
+
+    example = _gallery_example("layered_wall")
+    profiles, sizes, errors = example.compute(sizes=(20, 40, 80))
+
+    # 0.27 W/(m^2 K): the wall loses 8 W per square meter
+    assert 1 / example.RESISTANCE == pytest.approx(0.267, abs=1e-3)
+    assert example.FLUX == pytest.approx(8.0, abs=0.01)
+    # the mean of 1/k over each cell gives the exact temperatures
+    assert max(errors["cell"]) < 1e-11
+    # the arithmetic mean is worse than the harmonic one, both converge
+    for arithmetic, harmonic in zip(errors["arithmetic"], errors["harmonic"]):
+        assert harmonic < arithmetic
+    assert errors["arithmetic"][0] == pytest.approx(4.13, abs=0.01)
+    assert errors["harmonic"][0] == pytest.approx(2.19, abs=0.01)
+    assert errors["harmonic"][-1] < errors["harmonic"][0] / 4
+    # the heat flux in the brick on the coarse grid
+    for average, flux in (("arithmetic", 9.24), ("harmonic", 8.00), ("cell", 8.00)):
+        x, u = profiles[average]
+        assert -0.8 * (u[1] - u[0]) / (x[1] - x[0]) == pytest.approx(flux, abs=0.01)
+    np.testing.assert_allclose(profiles["cell"][1], example.exact(profiles["cell"][0]))
