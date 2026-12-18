@@ -297,8 +297,8 @@ matrix therefore has :math:`n^3` non-zero entries.
 Limitations
 -----------
 
-- The ``stencil()`` method is not supported for compact schemes.
-- ``estimate_error()`` does not support compact schemes and raises an error.
+- Compact schemes have no stencils, as every derivative couples all points
+  along the axis: ``stencil()`` raises an error; use ``matrix()`` instead.
 - Compact schemes run on NumPy / SciPy only. JAX or CuPy arrays are converted
   to NumPy arrays (see :doc:`gpu-backends`).
 - The grid must have at least as many points along the differentiation axis as

@@ -32,6 +32,7 @@ from findiff import (
     MehrstellenLaplacian,
     Multigrid,
     NonlinearPDE,
+    StencilSet,
     TimeDependentPDE,
     calculus,
     coefficients,
@@ -57,6 +58,9 @@ Diff(0, dx, compact=3, acc=6, to="midpoints")
 d_mid = Diff(0, dx, acc=4, to="midpoints")
 assert_type(d_mid(f), np.ndarray)
 assert_type(d_mid.output_shape(f.shape), tuple[int, ...])
+assert_type(d_mid.estimate_error(f), ErrorEstimate)
+assert_type(d_mid.stencil(f.shape), StencilSet)
+assert_type(Diff(0, dx, compact=3).estimate_error(f), ErrorEstimate)
 assert_type(Interpolation(0, acc=4, to="nodes")(f[:-1]), np.ndarray)
 
 # upwind and WENO

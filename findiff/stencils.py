@@ -20,24 +20,25 @@ class StencilSet:
 
     def __init__(self, diff_op, shape, old_stl=None):
         """
-        Constructor for Stencil objects.
+        Constructor for StencilSet objects.
+
+        :param diff_op: Expression
+            The differential operator, e.g. a :class:`~findiff.Diff`.
 
         :param shape: tuple of ints
             Shape of the grid on which the stencil should be applied.
 
-        :param axis: int >= 0
-            The coordinate axis along which to take the partial derivative.
-
-        :param order: int > 0
-            The order of the derivative.
-
-        :param h: float
-            The spacing of the (equidistant) grid
-
+        On a staggered grid (operators with ``to``), the result lies on other
+        points than the input: the offsets of the stencils are counted from
+        the point of the result and are half-integers along the staggered
+        axis, e.g. ``(-0.5,)`` and ``(0.5,)`` for the first derivative at the
+        midpoints.
         """
 
-        self.shape = shape
+        self.shape = tuple(shape)
         self.diff_op = diff_op
+        self.output_shape = tuple(diff_op.output_shape(self.shape))
+        self._shift = tuple(diff_op._output_shift(self.shape))
         self.char_pts = self._det_characteristic_points()
 
         self.data = {}
@@ -57,7 +58,8 @@ class StencilSet:
             An array with the function to differentiate.
 
         :param idx0: int or tuple of ints
-            The index of the grid point where to differentiate the function.
+            The index of the grid point where to differentiate the function
+            (on a staggered grid, the index of the point of the result).
 
         :return:
             The derivative at the given point.
@@ -73,7 +75,7 @@ class StencilSet:
 
         index = []
         for axis, i in enumerate(idx0):
-            n = self.shape[axis]
+            n = self.output_shape[axis]
             if not -n <= i < n:
                 raise IndexError(
                     "Index %d is out of bounds for axis %d with size %d." % (i, axis, n)
@@ -84,7 +86,7 @@ class StencilSet:
         # corners, edges and the interior. Points close to the boundary
         # have stencils of their own, so use the row of the operator matrix
         # that belongs to this very grid point.
-        row = self._matrix[to_long_index(tuple(index), self.shape), :]
+        row = self._matrix[to_long_index(tuple(index), self.output_shape), :]
         return (row @ np.asarray(u).reshape(-1))[0]
 
     def apply_all(self, u: ArrayLike) -> np.ndarray:
@@ -94,7 +96,8 @@ class StencilSet:
             An array with the function to differentiate.
 
         :return:
-            An array with the derivative.
+            An array with the derivative (on a staggered grid, with the shape
+            of the result, see :meth:`~findiff.Diff.output_shape`).
         """
 
         u = np.asarray(u)
@@ -104,7 +107,7 @@ class StencilSet:
                 % (u.shape, tuple(self.shape))
             )
 
-        return (self._matrix @ u.reshape(-1)).reshape(u.shape)
+        return (self._matrix @ u.reshape(-1)).reshape(self.output_shape)
 
     def _create_stencil(self):
 
@@ -116,20 +119,25 @@ class StencilSet:
             self.data[pt] = char_point_stencil
 
             index_tuple_for_char_pt = self._typical_index_tuple_for_char_point(pt)
-            long_index_for_char_pt = to_long_index(index_tuple_for_char_pt, self.shape)
+            long_index_for_char_pt = to_long_index(
+                index_tuple_for_char_pt, self.output_shape
+            )
 
             row = matrix[long_index_for_char_pt, :]
             long_row_inds, long_col_inds = row.nonzero()
 
-            for long_offset_ind in long_col_inds:
-                offset_ind_tuple = np.array(
-                    to_index_tuple(long_offset_ind, self.shape), dtype=int
+            for long_offset_ind in sorted(long_col_inds):
+                col_index = to_index_tuple(long_offset_ind, self.shape)
+                # Offsets from the point of the result; half-integers along
+                # the axes where it lies between the points of the input.
+                # Plain Python numbers print without NumPy type names.
+                offset = tuple(
+                    int(j) - i - shift if shift else int(j) - i
+                    for j, i, shift in zip(
+                        col_index, index_tuple_for_char_pt, self._shift
+                    )
                 )
-                offset_ind_tuple -= np.array(index_tuple_for_char_pt, dtype=int)
-                # plain Python numbers print without NumPy type names
-                char_point_stencil[tuple(offset_ind_tuple.tolist())] = row[
-                    0, long_offset_ind
-                ].item()
+                char_point_stencil[offset] = row[0, long_offset_ind].item()
 
     def _typical_index_tuple_for_char_point(self, pt):
         index_tuple_for_char_pt = []
@@ -137,9 +145,9 @@ class StencilSet:
             if key == "L":
                 index_tuple_for_char_pt.append(0)
             elif key == "C":
-                index_tuple_for_char_pt.append(self.shape[axis] // 2)
+                index_tuple_for_char_pt.append(self.output_shape[axis] // 2)
             else:
-                index_tuple_for_char_pt.append(self.shape[axis] - 1)
+                index_tuple_for_char_pt.append(self.output_shape[axis] - 1)
         return tuple(index_tuple_for_char_pt)
 
     def _det_characteristic_points(self):

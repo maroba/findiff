@@ -215,15 +215,109 @@ class TestEstimateErrorUnpacking:
         assert hasattr(result, "extrapolated")
 
 
-class TestEstimateErrorCompactScheme:
-    def test_compact_scheme_raises(self):
-        x = np.linspace(0, 2 * np.pi, 100)
-        dx = x[1] - x[0]
-        f = np.sin(x)
+def _within_factor_two(result, exact):
+    """The estimated error is within a factor of 2 of the true error."""
+    true = np.abs(result.derivative - exact)
+    ratio = result.error.max() / true.max()
+    assert 0.5 < ratio < 2, ratio
 
-        d_dx = Diff(0, dx, compact=3)
-        with pytest.raises(NotImplementedError, match="compact"):
-            d_dx.estimate_error(f)
+
+_X = np.linspace(0, 2 * np.pi, 60)
+_H = _X[1] - _X[0]
+_XP = np.linspace(0, 2 * np.pi, 48, endpoint=False)
+_HP = _XP[1] - _XP[0]
+_XMID = _X[:-1] + _H / 2
+
+
+class TestEstimateErrorCompactScheme:
+    @pytest.mark.parametrize(
+        "kwargs",
+        [
+            {"compact": 3, "acc": 4},
+            {"compact": 3, "acc": 6},
+            {"compact": 5, "acc": 8},
+            {"compact": 3, "acc": 4, "spectral": True},
+        ],
+    )
+    def test_first_derivative(self, kwargs):
+        d_dx = Diff(0, _H, **kwargs)
+        _within_factor_two(d_dx.estimate_error(np.sin(_X)), np.cos(_X))
+
+    def test_periodic(self):
+        d_dx = Diff(0, _HP, periodic=True, compact=3, acc=4)
+        result = d_dx.estimate_error(np.sin(3 * _XP))
+        _within_factor_two(result, 3 * np.cos(3 * _XP))
+
+    def test_periodic_non_uniform(self):
+        x = _XP + 0.05 * np.sin(_XP)
+        d_dx = Diff(0, x, periodic=True, period=2 * np.pi, compact=3, acc=4)
+        _within_factor_two(d_dx.estimate_error(np.sin(x)), np.cos(x))
+
+    def test_second_derivative(self):
+        d2_dx2 = Diff(0, _H, compact=3, acc=4) ** 2
+        _within_factor_two(d2_dx2.estimate_error(np.sin(_X)), -np.sin(_X))
+
+    def test_compares_with_next_higher_order(self):
+        d_dx = Diff(0, _HP, periodic=True, compact=3, acc=4)
+        higher = d_dx._more_accurate_scheme()
+        assert higher.get_accuracy(1) == 6
+        assert len(higher.left) == 3
+        result = d_dx.estimate_error(np.sin(_XP))
+        expected = Diff(0, _HP, periodic=True, compact=3, acc=6)(np.sin(_XP))
+        np.testing.assert_allclose(result.extrapolated, expected, atol=1e-14)
+
+    def test_operator_is_restored(self):
+        d_dx = Diff(-1, _H, compact=3, acc=4)
+        scheme = d_dx.scheme
+        f = np.sin(_X)
+        before = d_dx(f)
+        d_dx.estimate_error(f)
+        assert d_dx.scheme is scheme
+        assert d_dx.acc == 4
+        np.testing.assert_array_equal(d_dx(f), before)
+
+    def test_mixed_with_explicit(self):
+        x = np.linspace(0, 2 * np.pi, 50)
+        h = x[1] - x[0]
+        X, Y = np.meshgrid(x, x, indexing="ij")
+        f = np.sin(X) * np.sin(Y)
+        laplacian = Diff(0, h, compact=3, acc=4) ** 2 + Diff(1, h, acc=2) ** 2
+        result = laplacian.estimate_error(f)
+        _within_factor_two(result, -2 * f)
+
+
+class TestEstimateErrorStaggered:
+    @pytest.mark.parametrize("acc", [2, 4, 6])
+    def test_to_midpoints(self, acc):
+        d_dx = Diff(0, _H, to="midpoints", acc=acc)
+        result = d_dx.estimate_error(np.sin(_X))
+        assert result.error.shape == _XMID.shape
+        _within_factor_two(result, np.cos(_XMID))
+
+    @pytest.mark.parametrize("acc", [2, 4])
+    def test_to_nodes(self, acc):
+        d_dx = Diff(0, _H, to="nodes", acc=acc)
+        result = d_dx.estimate_error(np.sin(_XMID))
+        assert result.error.shape == _X.shape
+        _within_factor_two(result, np.cos(_X))
+
+    @pytest.mark.parametrize("to", ["midpoints", "nodes"])
+    def test_compact(self, to):
+        d_dx = Diff(0, _H, to=to, compact=3, acc=6)
+        if to == "midpoints":
+            result, exact = d_dx.estimate_error(np.sin(_X)), np.cos(_XMID)
+        else:
+            result, exact = d_dx.estimate_error(np.sin(_XMID)), np.cos(_X)
+        _within_factor_two(result, exact)
+
+    def test_compact_periodic(self):
+        d_dx = Diff(0, _HP, periodic=True, to="midpoints", compact=3, acc=6)
+        result = d_dx.estimate_error(np.sin(_XP))
+        _within_factor_two(result, np.cos(_XP + _HP / 2))
+
+    def test_compact_interpolation(self):
+        to_mid = Diff(0, _H, to="midpoints", compact=3, acc=6) ** 0
+        _within_factor_two(to_mid.estimate_error(np.sin(_X)), np.sin(_XMID))
 
 
 class TestEstimateErrorCompositeExpressions:

@@ -177,6 +177,11 @@
   also on non-uniform and periodic axes. `CompactScheme.from_accuracy(..., staggered=True)` and
   `CompactScheme.staggered()` give the schemes. Compact schemes also work on periodic
   non-uniform grids (`period=`). With a gallery example.
+- `estimate_error` works for compact schemes, comparing with the compact scheme of the next
+  higher order and the same LHS width, and `stencil()` for operators on staggered grids, with
+  half-integer offsets from the point of the result. For compact schemes, `stencil()` now raises
+  an error that points to `matrix()`, as the guide said; it used to return the dense rows of the
+  matrix.
 - New file `CITATION.cff`, so that GitHub offers "Cite this repository".
 
 ## Version 0.16.x

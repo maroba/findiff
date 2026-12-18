@@ -85,8 +85,34 @@ class Expression(ABC):
         return self.matrix(shape)
 
     def stencil(self, shape: Shape) -> StencilSet:
-        """Returns a stencil representation of the differential operator for a given grid shape."""
+        """Returns a stencil representation of the differential operator for a given grid shape.
+
+        On a staggered grid (operators with ``to``), the offsets are counted
+        from the point of the result and are half-integers along the
+        staggered axis. Compact schemes have no stencils of their own, as
+        every derivative couples all points along the axis; use
+        :meth:`matrix` for them.
+        """
+        if self._has_compact_scheme():
+            raise NotImplementedError(
+                "Stencils are not available for compact schemes, whose "
+                "derivatives couple all points along the axis; use matrix() "
+                "instead."
+            )
         return StencilSet(self, shape)
+
+    def _output_shift(self, shape: Shape) -> tuple[float, ...]:
+        """Where the points of the result lie relative to the points of the
+        input, per axis and in units of the grid index: 1/2 for the midpoints
+        of a staggered grid, -1/2 for the nodes computed from midpoints, 0
+        otherwise."""
+        shape = _as_shape(shape)
+        if self.output_shape(shape) != shape:
+            raise NotImplementedError(
+                "Stencils are not available for %s; use matrix() instead."
+                % type(self).__name__
+            )
+        return (0,) * len(shape)
 
     def __add__(self, other: Any) -> Expression:
         """Allows to add differential operator expressions."""
@@ -192,10 +218,12 @@ class Expression(ABC):
             - **error** – estimated pointwise absolute truncation error.
             - **extrapolated** – result at accuracy order *p + 2*.
 
-        Raises
-        ------
-        NotImplementedError
-            If compact finite difference schemes are in use.
+        Notes
+        -----
+        A derivative with a compact scheme (``compact=`` or ``scheme=``) is
+        compared with the compact scheme of maximal order with the same
+        left-hand side width and an accuracy order higher by two; its
+        accuracy order is the one of its scheme, so `acc` does not change it.
 
         Examples
         --------
@@ -207,29 +235,34 @@ class Expression(ABC):
         >>> result.derivative.shape
         (200,)
         """
-        if self._has_compact_scheme():
-            raise NotImplementedError(
-                "estimate_error does not support compact finite difference schemes"
-            )
-
         if acc is not None:
             # An explicitly requested accuracy becomes the accuracy of the operator.
             self.set_accuracy(acc)
 
         # Each derivative in the expression is evaluated at its own accuracy
-        # order and at the next higher one.
+        # order and at the next higher one; a compact derivative with the
+        # compact scheme of the next higher order and the same LHS width.
         leaves = self._diff_leaves()
-        state = [(leaf, leaf.acc, leaf._differentiator) for leaf in leaves]
+        state = [(leaf, leaf.acc, leaf.scheme, leaf._differentiator) for leaf in leaves]
+        higher = [
+            None if leaf.scheme is None else leaf._more_accurate_scheme()
+            for leaf in leaves
+        ]
 
         result_low = self(f)
         try:
-            for leaf, leaf_acc, _ in state:
-                leaf.set_accuracy(leaf_acc + 2)
+            for (leaf, leaf_acc, _, _), scheme in zip(state, higher):
+                if scheme is None:
+                    leaf.set_accuracy(leaf_acc + 2)
+                else:
+                    leaf.set_scheme(scheme)
             result_high = self(f)
         finally:
             # Restore the operator to its original accuracy
-            for leaf, leaf_acc, differentiator in state:
+            for leaf, leaf_acc, scheme, differentiator in state:
                 leaf.set_accuracy(leaf_acc)
+                if leaf.scheme is not scheme:
+                    leaf.set_scheme(scheme)
                 leaf._differentiator = differentiator
 
         xp = get_namespace(result_low)
@@ -562,6 +595,16 @@ class Add(BinaryOperation):
             )
         return left
 
+    def _output_shift(self, shape: Shape) -> tuple[float, ...]:
+        left = self.left._output_shift(shape)
+        right = self.right._output_shift(shape)
+        if left != right:
+            raise ValueError(
+                "Cannot add operators that return values at different points "
+                "of a staggered grid."
+            )
+        return left
+
 
 class Mul(BinaryOperation):
     def __init__(self, left, right):
@@ -590,6 +633,15 @@ class Mul(BinaryOperation):
 
     def output_shape(self, shape: Shape) -> tuple[int, ...]:
         return self.left.output_shape(self.right.output_shape(shape))
+
+    def _output_shift(self, shape: Shape) -> tuple[float, ...]:
+        inner = self.right.output_shape(shape)
+        return tuple(
+            a + b
+            for a, b in zip(
+                self.left._output_shift(inner), self.right._output_shift(shape)
+            )
+        )
 
 
 class Diff(Expression):
@@ -674,6 +726,7 @@ class Diff(Expression):
     def set_axis(self, axis: GridAxis):
         self._axis = axis
         self._differentiator = None
+        self.__dict__.pop("_other_differentiators", None)
 
     def __str__(self):
         if self._order == 0:
@@ -714,6 +767,26 @@ class Diff(Expression):
         _check_scheme(scheme)
         self.scheme = scheme
         self._differentiator = None
+        # The cached differentiators are looked up by the id of the scheme,
+        # which a new scheme can reuse once the old one is gone.
+        self.__dict__.pop("_other_differentiators", None)
+
+    def _effective_scheme(self):
+        """The compact scheme this derivative is computed with."""
+        if self.to is not None:
+            return self.scheme.staggered(self.order)
+        return self.scheme.for_deriv(self.order)
+
+    def _more_accurate_scheme(self):
+        """A compact scheme like the one of this derivative, but with an
+        accuracy order higher by two (for estimate_error)."""
+        from findiff.compact import CompactScheme
+
+        scheme = self._effective_scheme()
+        acc = scheme.get_accuracy(self.order)
+        return CompactScheme.from_accuracy(
+            acc + 2, self.order, len(scheme.left), staggered=scheme._staggered
+        )
 
     @property
     def axis(self):
@@ -843,13 +916,13 @@ class Diff(Expression):
             return shape
         return self._differentiator_for(self.acc, len(shape)).output_shape(shape)
 
-    def stencil(self, shape: Shape) -> StencilSet:
+    def _output_shift(self, shape: Shape) -> tuple[float, ...]:
+        shape = _as_shape(shape)
+        shift: list[float] = [0] * len(shape)
         if self.to is not None:
-            raise NotImplementedError(
-                "Stencils are not available for operators on staggered grids; "
-                "use matrix() instead."
-            )
-        return super().stencil(shape)
+            dim = self.dim + len(shape) if self.dim < 0 else self.dim
+            shift[dim] = 0.5 if self.to == "midpoints" else -0.5
+        return tuple(shift)
 
     def __pow__(self, power: int) -> Expression:
         """Returns a Diff instance for a higher order derivative.

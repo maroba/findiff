@@ -148,7 +148,11 @@ A stencil set can also be evaluated at a single grid point:
     stencils.apply(f, (100, 100))  # the corner: 12, the Laplacian of x**3 + y**3
 
 The gallery example :doc:`../gallery/stencils` draws the stencils in the
-interior, at an edge and in a corner.
+interior, at an edge and in a corner. For operators on a staggered grid, the
+offsets of the stencils are half-integers (see
+:doc:`staggered-grids`). Compact schemes have no stencils, since each of their
+derivatives couples all points along the axis; ``matrix()`` gives their
+matrix instead.
 
 
 Stencils of Your Own
