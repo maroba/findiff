@@ -93,8 +93,6 @@ def _rational(op, ndim):
     polynomials over *ndim* axes."""
     from .operators import Add, Diff, FieldOperator, Mul
 
-    if isinstance(op, numbers.Number):
-        return _constant(op, ndim), _constant(1, ndim)
     if isinstance(op, Add):
         n1, d1 = _rational(op.left, ndim)
         n2, d2 = _rational(op.right, ndim)
@@ -233,12 +231,6 @@ def _evaluate(poly, theta):
         phase = sum(o * t for o, t in zip(off, theta) if o)
         total = total + c * np.exp(1j * phase)
     return total
-
-
-def _ndim_of(theta):
-    if isinstance(theta, tuple):
-        return len(theta)
-    return None
 
 
 def _axes_of(op):
@@ -464,8 +456,6 @@ def _largest_step(stability, eigenvalues):
     exact solution, for all steps up to r and all z in *eigenvalues*."""
     z = np.asarray(eigenvalues, dtype=complex)
     z = z[z != 0]
-    if not len(z):
-        return math.inf
 
     def stable(w):
         bound = np.maximum(1.0, np.exp(np.minimum(w.real, 700.0)))
@@ -822,10 +812,7 @@ def _log_series(stability, z):
     # R(z) as a series: evaluate R on the truncated power series by Horner's
     # scheme for polynomials, and for rational functions via 1/(1 - z).
     probe = _SeriesValue(np.asarray(z, dtype=complex))
-    r = stability(probe)
-    if not isinstance(r, _SeriesValue):
-        r = _SeriesValue(np.full_like(z, 0).astype(complex) + np.eye(1, len(z))[0] * r)
-    r = r.coefs
+    r = stability(probe).coefs
     if abs(r[0]) == 0:
         raise ValueError("The amplification factor vanishes for k = 0.")
     if r[0].real <= 0 and abs(r[0].imag) < 1e-14:
