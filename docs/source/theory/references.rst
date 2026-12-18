@@ -199,6 +199,19 @@ References
 - B. V. Numerov, "A Method of Extrapolation of Perturbations", *Monthly
   Notices of the Royal Astronomical Society* **84**, 592–601 (1924).
 
+**Explicit filters and artificial dissipation**
+
+- R. Shapiro, "Smoothing, Filtering, and Boundary Effects", *Reviews of
+  Geophysics and Space Physics* **8**, 359–387 (1970).
+- H.-O. Kreiss and J. Oliger, *Methods for the Approximate Solution of Time
+  Dependent Problems*, GARP Publications Series No. 10, World Meteorological
+  Organization (1973).
+- C. Bogey and C. Bailly, "A Family of Low Dispersive and Low Dissipative
+  Explicit Schemes for Flow and Noise Computations", *Journal of
+  Computational Physics* **194**, 194–214 (2004).
+- K. Mattsson, M. Svärd and J. Nordström, "Stable and Accurate Artificial
+  Dissipation", *Journal of Scientific Computing* **21**, 57–79 (2004).
+
 **Conservative form**
 
 - S. V. Patankar, *Numerical Heat Transfer and Fluid Flow*, Hemisphere

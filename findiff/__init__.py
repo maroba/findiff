@@ -8,6 +8,7 @@ Features:
 - Accurate treatment of grid boundary
 - Includes standard operators from vector calculus like gradient, divergence and curl
 - Diffusion and convection operators in conservative form
+- Explicit filters (Shapiro, Bogey and Bailly) and artificial dissipation (Kreiss and Oliger)
 - Can handle uniform and non-uniform grids
 - Can handle arbitrary linear combinations of derivatives with constant and variable coefficients
 - Fully vectorized for speed
@@ -39,7 +40,7 @@ from .compatible import Coef, Coefficient, FinDiff, Id
 from .conservative import Convection, DivGrad
 from .curvilinear import CurvilinearGrid
 from .embedded import EmbeddedDomain
-from .filters import Filter
+from .filters import Dissipation, Filter
 from .findiff import GridSizeError
 from .fractional import FractionalDiff
 from .interface import Diff, Interpolation
@@ -63,6 +64,7 @@ __all__ = [
     "Coefficient",
     "Convection",
     "DivGrad",
+    "Dissipation",
     "ErrorEstimate",
     "FinDiff",
     "Filter",

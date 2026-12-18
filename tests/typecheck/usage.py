@@ -22,6 +22,7 @@ from findiff import (
     Convection,
     CurvilinearGrid,
     Diff,
+    Dissipation,
     DivGrad,
     EmbeddedDomain,
     ErrorEstimate,
@@ -163,6 +164,13 @@ assert_type(
 
 # filters and the Mehrstellen Laplacian
 filt = Filter(0, acc=8, alpha=0.45, periodic=True)
+Filter(0, acc=6, kind="shapiro", strength=0.5)
+assert_type(Filter(0, kind="bogey-bailly", periodic=True)(f), np.ndarray)
+damping = Dissipation(0, h=dx, order=6, strength=0.5, periodic=True)
+assert_type(damping(f), np.ndarray)
+TimeDependentPDE(
+    -1 * Diff(0, dx, periodic=True) + damping, f, None, np.linspace(0, 1, 5)
+)
 assert_type(filt(f), np.ndarray)
 assert_type(filt.transfer_function(np.linspace(0, np.pi, 5)), np.ndarray)
 mehrstellen = MehrstellenLaplacian(h=[dx, dx], periodic=[True, False])

@@ -72,6 +72,65 @@ amplifies a wave. Typical values are 0.4 to 0.49, with the order 8 or 10.
 The gallery example :doc:`../gallery/filtering` shows the transfer
 functions.
 
+Explicit Filters
+----------------
+
+With :math:`\alpha = 0` and the largest possible order on
+:math:`2N + 1` points, the conditions above give the filter of Shapiro
+(1970),
+
+.. math::
+
+   \hat f_i = f_i - \left(-\frac{\delta^2}{4}\right)^N f_i,
+   \qquad T(\omega) = 1 - \sin^{2N}(\omega / 2),
+
+where :math:`\delta^2 f_i = f_{i+1} - 2 f_i + f_{i-1}`: the second difference
+has the symbol :math:`-4 \sin^2(\omega/2)`. All of its freedom goes into
+the order, none into the cutoff, so it starts to damp early. Bogey and
+Bailly (2004) use the freedom differently: their 11-point filter
+:math:`\hat f_i = f_i - \sigma \sum_{j=-5}^{5} d_j f_{i+j}` is only of
+second order, but its coefficients minimize the damping of the waves
+between :math:`\omega = \pi/16` and :math:`\pi/2`, so it keeps waves with
+more than about four points per wavelength to a few parts in a thousand
+and removes the shorter ones. The strength :math:`0 < \sigma \le 1`
+scales the part that is removed, :math:`T = 1 - \sigma D(\omega)`; for
+time stepping, :math:`\sigma` between 0.1 and 1 is common.
+
+Artificial Dissipation
+----------------------
+
+A filter acts between the time steps; artificial dissipation acts within
+the equation. Kreiss and Oliger (1973) add to the right-hand side
+
+.. math::
+
+   Q u = \sigma\, (-1)^{p+1} \frac{h^{2p-1}}{4^p} (D_+ D_-)^p u,
+   \qquad \hat Q(\theta) = -\frac{\sigma}{h} \sin^{2p}(\theta / 2),
+
+where :math:`D_+ D_-` is the standard second difference quotient. The
+symbol is never positive, so every wave decays; the shortest at the rate
+:math:`\sigma / h`, the long waves only like :math:`\theta^{2p}`. The term is
+of the size :math:`h^{2p-1} u^{(2p)}` for smooth solutions, so it does not
+lower the order of a scheme of accuracy order up to :math:`2p - 1`: with
+central differences of order ``acc``, ``order=acc + 2`` is the usual
+choice.
+
+At a boundary, :math:`(D_+ D_-)^p` does not fit. Mattsson, Svärd and
+Nordström (2004) write the dissipation as
+
+.. math::
+
+   Q = -\frac{\sigma}{4^p h} \Delta_p^T \Delta_p,
+
+where :math:`\Delta_p` is the matrix of the undivided differences of order
+:math:`p`, with :math:`N - p` rows for :math:`N` points. In the interior this is
+the same operator, near the boundary the rows change by themselves, and the
+matrix is symmetric and negative semidefinite: :math:`u^T Q u = -\sigma
+\|\Delta_p u\|^2 / (4^p h) \le 0`. So :math:`\frac{d}{dt} \|u\|^2` can only
+decrease by the dissipation, which keeps a scheme stable whose other part
+does not let :math:`\|u\|` grow. :class:`~findiff.Dissipation` is built this
+way.
+
 Filtering Many Times
 --------------------
 

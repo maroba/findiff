@@ -68,7 +68,7 @@ result = L(f, acc=4)  # fourth order accurate
   coefficients; gradient, divergence, curl and Laplacian; diffusion with a jumping coefficient
   and convection in conservative form
 * **Compact finite differences** with spectral-like resolution, dispersion-optimized stencils
-  (Tam and Webb) and compact **filters**;
+  (Tam and Webb), compact and explicit **filters** and artificial dissipation;
   **upwind**, **TVD** (flux limiters), **ENO** and **WENO** schemes for advection and shocks; the fourth-order **Mehrstellen**
   Laplacian
 * **Building blocks**: raw finite difference coefficients and interpolation weights, sparse matrix representations,
