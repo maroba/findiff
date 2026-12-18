@@ -10,7 +10,7 @@ Features:
 - Can handle uniform and non-uniform grids
 - Can handle arbitrary linear combinations of derivatives with constant and variable coefficients
 - Fully vectorized for speed
-- Calculate raw finite difference coefficients for any order and accuracy for uniform and non-uniform grids
+- Calculate raw finite difference coefficients for any order and accuracy for uniform and non-uniform grids, and interpolation weights
 - Generate matrix representations of arbitrary linear differential operators
 - Solve partial differential equations with Dirichlet, Neumann or Robin boundary conditions
 - Generate differential operators for generic stencils

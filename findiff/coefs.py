@@ -36,7 +36,7 @@ def _sympy():
 def coefficients(
     deriv: int,
     acc: int | None = None,
-    offsets: Sequence[int] | None = None,
+    offsets: Sequence[float] | np.ndarray | None = None,
     symbolic: bool = False,
     analytic_inv: bool = False,
 ) -> dict:
@@ -54,8 +54,10 @@ def coefficients(
     Assumes that the underlying grid is uniform. This function is available at the `findiff`
     package level.
 
-    :param deriv: The derivative order.
-    :type deriv: int > 0
+    :param deriv: The derivative order. With ``deriv=0`` and `offsets`, the
+        weights interpolate the function at the point of the offset 0, e.g.
+        at a midpoint with half-integer offsets.
+    :type deriv: int >= 0
 
     :param acc: The accuracy order.
     :type acc:  even int > 0:
@@ -70,12 +72,29 @@ def coefficients(
     :return: dict with the finite difference coefficients and corresponding offsets
     """
 
-    _validate_deriv(deriv)
+    _validate_deriv(deriv, allow_zero=True)
+    if offsets is not None:
+        offsets = list(offsets)
 
     if acc is not None and offsets:
         raise ValueError("acc and offsets cannot both be given")
 
+    if deriv == 0 and not offsets:
+        raise ValueError(
+            "The weights for deriv=0 interpolate between grid points, so they "
+            "need the offsets of the stencil, relative to the point of "
+            "interpolation, e.g. offsets=[-1.5, -0.5, 0.5, 1.5] for the "
+            "midpoint of four points. At a grid point itself, the value needs "
+            "no stencil."
+        )
+
     if offsets:
+        if deriv == 0 and any(off == 0 for off in offsets):
+            raise ValueError(
+                "The offsets for deriv=0 contain 0, the point of interpolation "
+                "itself, where the value needs no stencil: its weight is 1 and "
+                "all others are 0."
+            )
         if deriv >= len(offsets):
             raise ValueError(
                 f"can not compute derivative of order {deriv} using {len(offsets)} offsets."
@@ -139,6 +158,10 @@ def calc_coefs(deriv, offsets, symbolic=False, analytic_inv=False, alphas=None):
         )
     if not alphas:
         alphas = {0: 1}
+
+    if symbolic:
+        # exact offsets, so that half-integer ones give exact fractions
+        offsets = [_exact(off) for off in offsets]
 
     if analytic_inv:
         if symbolic:
@@ -391,8 +414,17 @@ def _validate_acc(acc):
         )
 
 
-def _validate_deriv(deriv):
-    if isinstance(deriv, bool) or not isinstance(deriv, numbers.Integral) or deriv < 1:
+def _validate_deriv(deriv, allow_zero=False):
+    lowest = 0 if allow_zero else 1
+    if (
+        isinstance(deriv, bool)
+        or not isinstance(deriv, numbers.Integral)
+        or deriv < lowest
+    ):
+        if allow_zero:
+            raise ValueError(
+                "Derive degree must be a non-negative integer, got %r" % (deriv,)
+            )
         raise ValueError("Derive degree must be positive integer, got %r" % (deriv,))
 
 
@@ -584,6 +616,14 @@ def _solve_exactly_cached(deriv, nodes, weights):
             b[i] -= b[i + 1]
 
     return tuple(float(c) for c in b)
+
+
+def _exact(value):
+    """A float offset as a SymPy rational number, from its decimal
+    representation (1.5 -> 3/2, 0.1 -> 1/10)."""
+    if isinstance(value, (float, np.floating)):
+        return _sympy().Rational(repr(float(value)))
+    return value
 
 
 def _to_fraction(value):

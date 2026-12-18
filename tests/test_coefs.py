@@ -260,3 +260,96 @@ def test_accuracy_of_irregular_offsets(symbolic, analytic_inv):
     )
 
     assert scheme["accuracy"] == 5
+
+
+# --- interpolation weights (deriv=0) ---
+
+
+@pytest.mark.parametrize("analytic_inv", [True, False])
+def test_interpolation_weights_at_the_midpoint(analytic_inv):
+    scheme = coefficients(0, offsets=[-1.5, -0.5, 0.5, 1.5], analytic_inv=analytic_inv)
+    np.testing.assert_allclose(
+        scheme["coefficients"], [-1 / 16, 9 / 16, 9 / 16, -1 / 16], rtol=1e-14
+    )
+    assert scheme["accuracy"] == 4
+
+    scheme = coefficients(
+        0, offsets=[-1.5, -0.5, 0.5, 1.5], symbolic=True, analytic_inv=analytic_inv
+    )
+    assert scheme["coefficients"] == [
+        Rational(-1, 16),
+        Rational(9, 16),
+        Rational(9, 16),
+        Rational(-1, 16),
+    ]
+    assert scheme["offsets"] == [
+        Rational(-3, 2),
+        Rational(-1, 2),
+        Rational(1, 2),
+        Rational(3, 2),
+    ]
+    assert scheme["accuracy"] == 4
+
+
+@pytest.mark.parametrize(
+    "offsets, accuracy",
+    [
+        ([0.5], 1),
+        ([-0.5, 0.5], 2),
+        ([0.25, 1.25, 2.25], 3),
+        ([-2.5, -1.5, -0.5, 0.5, 1.5, 2.5], 6),
+    ],
+)
+def test_measured_order_of_interpolation(offsets, accuracy):
+    scheme = coefficients(0, offsets=offsets)
+    assert scheme["accuracy"] == accuracy
+    errors = []
+    for h in (0.1, 0.05):
+        x = 0.3
+        value = sum(
+            c * np.exp(np.sin(x + o * h))
+            for c, o in zip(scheme["coefficients"], scheme["offsets"])
+        )
+        errors.append(abs(value - np.exp(np.sin(x))))
+    order = np.log2(errors[0] / errors[1])
+    assert abs(order - accuracy) < 0.3
+
+
+def test_interpolation_is_exact_for_polynomials():
+    offsets = [-1.5, -0.5, 0.5, 1.5, 2.5]
+    scheme = coefficients(0, offsets=offsets, symbolic=True)
+    assert scheme["accuracy"] == 5
+    for degree in range(5):
+        assert sum(
+            c * o**degree for c, o in zip(scheme["coefficients"], scheme["offsets"])
+        ) == (1 if degree == 0 else 0)
+
+
+def test_symbolic_coefficients_of_float_offsets_are_exact():
+    scheme = coefficients(1, offsets=np.array([-1.5, -0.5, 0.5, 1.5]), symbolic=True)
+    assert scheme["coefficients"] == [
+        Rational(1, 24),
+        Rational(-9, 8),
+        Rational(9, 8),
+        Rational(-1, 24),
+    ]
+    scheme = coefficients(1, offsets=[-0.1, 0.1], symbolic=True)
+    assert scheme["coefficients"] == [-5, 5]
+
+
+def test_offsets_as_an_array():
+    scheme = coefficients(1, offsets=np.array([-1, 0, 1]))
+    np.testing.assert_allclose(scheme["coefficients"], [-0.5, 0, 0.5])
+
+
+def test_interpolation_weights_need_offsets_off_the_point():
+    with pytest.raises(ValueError, match="need the offsets"):
+        coefficients(0, acc=2)
+    with pytest.raises(ValueError, match="need the offsets"):
+        coefficients(0)
+    with pytest.raises(ValueError, match="contain 0"):
+        coefficients(0, offsets=[-1, 0, 1])
+    with pytest.raises(ValueError, match="non-negative integer"):
+        coefficients(-1, offsets=[1, 2])
+    with pytest.raises(ValueError, match="positive integer"):
+        coefficients_non_uni(0, 2, None, None)

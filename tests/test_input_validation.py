@@ -209,10 +209,14 @@ class TestOrdersAndAccuracies:
             Diff(0, x[1] - x[0], acc=acc)(x**2), 2 * x, atol=1e-9
         )
 
-    @pytest.mark.parametrize("deriv", [0, -1, 1.5, "1", True])
+    @pytest.mark.parametrize("deriv", [-1, 1.5, "1", True])
     def test_invalid_derivative_order_for_coefficients(self, deriv):
-        with pytest.raises(ValueError, match="positive integer"):
+        with pytest.raises(ValueError, match="non-negative integer"):
             coefficients(deriv, 2)
+
+    def test_interpolation_weights_need_offsets(self):
+        with pytest.raises(ValueError, match="need the offsets"):
+            coefficients(0, 2)
 
     def test_coefficients_need_exactly_one_of_acc_and_offsets(self):
         with pytest.raises(ValueError):
