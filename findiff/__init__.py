@@ -42,7 +42,7 @@ Features:
   noisy data, xarray and dask arrays
 """
 
-__version__ = "0.16.3"
+__version__ = "0.17.0"
 
 
 from .cells import CellBoundaryConditions
