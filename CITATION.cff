@@ -11,8 +11,8 @@ abstract: >-
 authors:
   - given-names: Matthias
     family-names: Baer
-version: 0.16.3
-date-released: "2026-12-14"
+version: 0.17.0
+date-released: "2026-12-19"
 license: MIT
 repository-code: https://github.com/maroba/findiff
 url: https://maroba.github.io/findiff/
