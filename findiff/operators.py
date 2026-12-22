@@ -344,6 +344,11 @@ class Expression(ABC):
         # order and at the next higher one; a compact derivative with the
         # compact scheme of the next higher order and the same LHS width.
         leaves = self._diff_leaves()
+        if not leaves:
+            raise ValueError(
+                "The error of %s cannot be estimated: it has no derivative "
+                "whose accuracy order could be raised." % type(self).__name__
+            )
         state = [(leaf, leaf.acc, leaf.scheme, leaf._differentiator) for leaf in leaves]
         higher = [
             None if leaf.scheme is None else leaf._more_accurate_scheme()
@@ -1142,6 +1147,10 @@ class Diff(Expression):
             return False
         if not _is_same_axis(self.axis, other.axis):
             return False
+        if not _is_same_named(
+            getattr(self, "_named", None), getattr(other, "_named", None)
+        ):
+            return False
         if self.scheme is None or other.scheme is None:
             return self.scheme is other.scheme
         return self.scheme._family() == other.scheme._family()
@@ -1197,6 +1206,24 @@ def _require_hermitian(mat, name):
             "conditions or non-uniform grids lead to non-symmetric matrices. "
             "Use eigs instead."
         )
+
+
+def _is_same_named(named, other):
+    """Whether two derivatives along a dimension given by its name, which
+    get their axes from the array, have the same settings."""
+    if named is None or other is None:
+        return named is other
+    if set(named) != set(other):
+        return False
+    for key, value in named.items():
+        if value is other[key]:
+            continue
+        if is_array(value) or is_array(other[key]):
+            if not np.array_equal(value, other[key]):
+                return False
+        elif value != other[key]:
+            return False
+    return True
 
 
 def _is_same_axis(axis, other):

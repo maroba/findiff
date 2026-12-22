@@ -235,9 +235,8 @@ class WENO(_Reconstruction):
         self.eps = eps
 
     def _interface(self, values, exists, scale, xp):
-        eps = self.eps * (scale * scale + 1e-300)
         valid = None if exists is None else (exists[-2], exists[-1], exists[2])
-        return _reconstruct(values, valid, eps, xp)
+        return _reconstruct(values, valid, self.eps, xp, scale)
 
 
 def _candidates(values):
@@ -251,11 +250,16 @@ def _candidates(values):
     )
 
 
-def _reconstruct(values, valid, eps, xp):
+def _reconstruct(values, valid, eps, xp, scale=1.0):
     """The WENO5 value at the interfaces i + 1/2 from the values at
-    i - 2, ..., i + 2, with candidate stencils masked by `valid`."""
-    fm2, fm1, f0, fp1, fp2 = values
+    i - 2, ..., i + 2, with candidate stencils masked by `valid`.
+
+    The smoothness is measured in units of `scale`, the size of the data,
+    so that `eps` is relative to it and the squares of small data do not
+    underflow; data that vanish have the scale 0."""
     candidates = _candidates(values)
+    unit = xp.where(scale > 0, scale, 1.0)
+    fm2, fm1, f0, fp1, fp2 = [value / unit for value in values]
     smoothness = (
         13 / 12 * (fm2 - 2 * fm1 + f0) ** 2 + 1 / 4 * (fm2 - 4 * fm1 + 3 * f0) ** 2,
         13 / 12 * (fm1 - 2 * f0 + fp1) ** 2 + 1 / 4 * (fm1 - fp1) ** 2,

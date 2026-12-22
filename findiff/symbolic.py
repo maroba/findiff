@@ -112,19 +112,18 @@ class SymbolicDiff:
         # the first row always contains 1s:
         matrix = [[1] * n]
 
-        def spac(off):
-            """A helper function to get the spacing between grid points."""
+        def distance(off):
+            """The distance of the grid point at the offset from the point
+            of evaluation."""
             if self.mesh.equidistant:
-                h = self.mesh.spacing[self.axis]
-            else:
-                x = self.mesh.coord[self.axis]
-                h = x[at[self.axis] + off] - x[at[self.axis]]
-            return h
+                return off * self.mesh.spacing[self.axis]
+            x = self.mesh.coord[self.axis]
+            return x[at[self.axis] + off] - x[at[self.axis]]
 
         # build up the matrix incrementally:
         for i in range(1, n):
             ifac = Rational(1, factorial(i))
-            row = [ifac * (off * spac(off)) ** i for off in offsets]
+            row = [ifac * distance(off) ** i for off in offsets]
             matrix.append(row)
 
         # only the entry corresponding to the requested derivative degree

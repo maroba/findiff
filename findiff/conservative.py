@@ -201,7 +201,9 @@ class DivGrad(_Combination):
                 # cells (its midpoints) to the faces, the divergence back
                 to_mid, to_nodes = to_nodes, to_mid
             if given_at_midpoints:
-                flux_coefficient = np.asarray(coefficient[k], dtype=float)
+                flux_coefficient = np.asarray(coefficient[k])
+                if flux_coefficient.dtype.kind not in "fc":
+                    flux_coefficient = flux_coefficient.astype(float)
             elif np.ndim(coefficient) == 0:
                 flux_coefficient = coefficient
             else:

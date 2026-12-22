@@ -177,6 +177,11 @@ def _halo(diff, acc):
         return acc + 1
     if diff.optimized is not None:
         return max(diff.optimized // 2, 1)
+    if isinstance(diff.axis, NonEquidistantAxis):
+        # non-uniform stencils get no bonus from symmetry and take
+        # order + acc points, one more for the centered ones of even
+        # derivatives
+        return (order + acc) // 2
     offsets = coefficients(order, acc=acc)["center"]["offsets"]
     return int(np.max(np.abs(offsets)))
 
@@ -264,7 +269,8 @@ def _merge_small(chunks, minimum):
         else:
             merged.append(size)
     if len(merged) > 1 and merged[-1] < minimum:
-        merged[-2] += merged.pop()
+        last = merged.pop()
+        merged[-1] += last
     return tuple(merged)
 
 
@@ -291,6 +297,8 @@ def _apply_dask(expr, x, args, kwargs):
         x = x.rechunk(chunks)
     starts = [np.concatenate([[0], np.cumsum(c)]) for c in x.chunks]
     dtype = np.result_type(x.dtype, float)
+    if any(np.iscomplexobj(getattr(leaf, "value", 0)) for leaf in _leaves(expr)):
+        dtype = np.result_type(dtype, complex)
 
     def block(values, block_info=None):
         location = block_info[0]["chunk-location"]
@@ -318,7 +326,23 @@ def _apply_dask(expr, x, args, kwargs):
             for name in ("location", "faces"):
                 if hasattr(axis, name):
                     setattr(new_axis, name, getattr(axis, name))
-            return _with_axis(diff, dim, new_axis)
+            new = _with_axis(diff, dim, new_axis)
+            if (
+                isinstance(axis, NonEquidistantAxis)
+                and axis.periodic
+                and diff.order > 0
+                and diff.upwind is None
+            ):
+                # the stencils of the periodic axis, which differ from those
+                # of a non-periodic one
+                from findiff.findiff import _FinDiffNonUniformPeriodic
+
+                if acc is not None:
+                    new.acc = acc
+                new._differentiator = _FinDiffNonUniformPeriodic(
+                    new_axis, diff.order, new.acc
+                )
+            return new
 
         local = _rebuild(expr, replace)
         return np.asarray(local(values, **kwargs), dtype=dtype)

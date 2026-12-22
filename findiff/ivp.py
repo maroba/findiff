@@ -2021,7 +2021,7 @@ class TimeDependentPDE(Generic[_Solution]):
 
             if callback is not None:
                 result = callback(i, self.t[i], u)
-                if result is False:
+                if result is False or (isinstance(result, np.bool_) and not result):
                     if store_every is not None:
                         # Ensure the last computed step is stored
                         if stored_t[-1] != self.t[i]:

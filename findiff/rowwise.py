@@ -183,9 +183,13 @@ def window(src, src_float, t, n, period, shift=0):
     (positions beyond the grid are shifted by the period).
     """
     n_src = len(src)
+    decreasing = n_src > 1 and src_float[0] > src_float[-1]
+    if decreasing:
+        # count the points from the other end, where they increase
+        src_float = src_float[::-1]
     # index of the first source point at or to the right of t
     right = int(np.searchsorted(src_float, float(t)))
-    if right < n_src and src[right] == t:
+    if right < n_src and src_float[right] == float(t):
         start = right - (n - 1) // 2
     else:
         start = right - n // 2
@@ -193,6 +197,8 @@ def window(src, src_float, t, n, period, shift=0):
     if period is None:
         start = min(max(start, 0), n_src - n)
         idx = list(range(start, start + n))
+        if decreasing:
+            idx = [n_src - 1 - i for i in idx]
         return idx, [src[i] for i in idx]
     idx, pos = [], []
     for i in range(start, start + n):

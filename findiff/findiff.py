@@ -52,11 +52,11 @@ def build_differentiator(
         if isinstance(axis, EquidistantAxis):
             if axis.periodic:
                 return _CompactDiffUniformPeriodic(
-                    axis.dim, order, axis.spacing, scheme
+                    axis.dim, order, axis.spacing, scheme.for_deriv(order)
                 )
             else:
                 return _CompactDiffUniformNonPeriodic(
-                    axis.dim, order, axis.spacing, scheme
+                    axis.dim, order, axis.spacing, scheme.for_deriv(order)
                 )
         if isinstance(axis, NonEquidistantAxis):
             if axis.periodic:

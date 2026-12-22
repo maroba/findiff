@@ -403,8 +403,12 @@ def tv_derivative(
     normal = h * B.T @ B
     rhs = h * B.T @ f
     DtD = D.T @ D
-    # the typical size of u, for the absolute tolerances
-    size = max(np.ptp(f), np.finfo(float).tiny) / ((n - 1) * h)
+    if np.ptp(f) == 0:
+        # constant data: the tolerances below would vanish
+        return np.zeros(n)
+    # the typical size of u, for the absolute tolerances; data that are
+    # constant up to rounding count with the size of their rounding errors
+    size = max(np.ptp(f), np.finfo(float).eps * np.max(np.abs(f))) / ((n - 1) * h)
     # ADMM for alpha |z|_1 + fit(u) with the constraint z = D u
     rho = np.linalg.norm(normal, 2) / 4
     factor = linalg.cho_factor(normal + rho * DtD)

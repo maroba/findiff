@@ -41,6 +41,45 @@
 - `eigs`, `eigsh` and `stencil` accept the shape of a 1D grid as a number, as `matrix` does.
   The matrix of a complex multiple of the identity (`ScalarOperator(2j)`) is complex instead
   of failing.
+- `SymbolicDiff` on a mesh that is not equidistant returned wrong formulas for all stencils
+  but those with the offsets 0 and 1: the distances between the points were multiplied by the
+  offsets again.
+- Upwind derivatives, derivatives on staggered grids and `Interpolation` gave wrong values
+  without a warning on coordinates that decrease, such as a latitude from north to south: the
+  points of the stencils were searched as if the coordinates increased. "Upstream" refers to
+  the coordinate, as before, not to the index.
+- dask arrays: a last chunk smaller than the stencil, as in 101 points in chunks of 100,
+  failed with an `IndexError`; a complex coefficient applied to a real array lost its
+  imaginary part; and even derivatives on non-uniform grids, and all derivatives on periodic
+  non-uniform grids, differed from the result for the whole array next to the borders between
+  chunks.
+- `Diff("x", periodic=True) * Diff("x")` and other products of derivatives along a named
+  dimension with different settings were merged into one derivative with the settings of the
+  left factor. They are now applied one after the other, as for axes given by their index.
+- `tv_derivative` of constant data failed with a `LinAlgError` or ran through all its
+  iterations; it returns zeros.
+- `estimate_error` of operators without a derivative whose accuracy order can be raised
+  (`FractionalDiff`, `SmoothDiff`) reported an error of exactly zero; it raises a
+  `ValueError`.
+- `TimeDependentPDE.solve` with the SciPy integrators (`"RK45"`, `"DOP853"`, `"BDF"`, ...)
+  dropped the imaginary part of the time derivative for an operator with complex coefficients
+  and real initial values, and returned a real, wrong solution.
+- `WENO` returned NaN for an array of zeros, for example for a wave that enters an empty
+  domain, and for data so small or large that their squares underflow or overflow. The
+  smoothness of the data is now measured relative to their size.
+- A callback of `TimeDependentPDE.solve` that returns a NumPy `False`, as a comparison of
+  NumPy numbers does, stops the integration, like the Python `False`.
+- `MehrstellenLaplacian.set_accuracy` replaced the second differences inside the scheme by
+  wider ones and reduced it to second order without a warning; it raises a
+  `NotImplementedError`, as `set_grid` does.
+- `DivGrad` dropped the imaginary part of a coefficient given at the midpoints.
+- `indefinite_sum` and `euler_maclaurin` with the summand given as a string treated it as a
+  constant if the summation variable was a symbol with assumptions, such as
+  `symbols("k", positive=True)`.
+- `Diff(axis, h, scheme=scheme)` with a compact scheme defined for another derivative than the
+  one taken, on a uniform grid, used the left-hand side of the scheme as it was, with a larger
+  error than on the same grid given by its coordinates and than `symbol` reports. It now uses
+  the scheme of the same family for the derivative taken, as on non-uniform grids.
 
 ## Version 0.17.0
 

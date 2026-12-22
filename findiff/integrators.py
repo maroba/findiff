@@ -156,6 +156,9 @@ def solve_with_scipy(pde, lhs, method, store_every, options):
         or (second_order and np.iscomplexobj(pde.v0))
         or eliminate.complex_values(t[0])
         or (source is not None and np.iscomplexobj(source(t[0])))
+        # an operator with complex coefficients, e.g. the Schroedinger
+        # equation with real initial values
+        or np.iscomplexobj(rate_full(np.asarray(pde.u0).reshape(-1), t[0]))
     )
     dtype = complex if complex_data else float
 
