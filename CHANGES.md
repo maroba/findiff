@@ -119,6 +119,80 @@
 - `PDE.solve(correct=4)` with `DivGrad` or `Convection` in the operator gained no order,
   without a warning: the derivatives inside got the higher order, the coefficient between
   them did not. It raises a `ValueError` now; create these operators with the higher `acc`.
+- `DivGrad` with `acc` of 4 and above gave negative coefficients at the midpoints next to a
+  jump of a positive coefficient, and a matrix with positive eigenvalues: the interpolation of
+  order `acc` overshoots there, between the values 1, 1, 1, 100 to -5.2 (largest eigenvalue
+  1.1e+04 for a jump from 1 to 100 on 40 periodic points, where `u_t = L u` blows up). Where
+  the interpolated value is not between half the smaller and twice the larger of its two
+  neighbors, the interpolation of order 2 now takes its place, also with `average="harmonic"`
+  (for `1/a`), for the real and the imaginary part of complex coefficients and on non-uniform
+  and periodic grids. A positive coefficient is positive at the midpoints for every `acc`, and
+  the matrix on a periodic uniform grid has no positive eigenvalue. Coefficients that the grid
+  resolves are interpolated as before and keep the order `acc`.
+- `DivGrad(..., location="cells")` extrapolated the coefficient to the faces at the boundary
+  without a bound, for every `acc`: next to the cells 1, 100 the face got -48.5 with `acc=2`,
+  and with `acc=4` and `average="harmonic"` next to the cells 1, 1, 100, 100 the value 100.
+  The value at a boundary face is now kept between half and twice the value of its cell, or
+  between zero and twice of it where the coefficient falls towards the boundary, as the
+  radius does on an axis; otherwise the value of the cell is used.
+- `CellBoundaryConditions` continued coefficient arrays into the ghost cells with a
+  polynomial of the degree `acc - 1` also through a jump, which left the range of the values
+  by a multiple of the jump (for a jump from 1 to 100 behind the fifth cell, the face
+  coefficients of `DivGrad` with `acc=6` were continued down to -25089, and still down to
+  -6236 with the bounded coefficients). Where the values next to the boundary are not
+  resolved (their differences of the order `acc - 1` are larger than half their largest
+  first difference), the array is now continued with its value at the boundary. Together
+  with the two changes above, the matrix for a coefficient that jumps from 1 to 100 one to
+  five cells from the boundary has no eigenvalue with a positive real part for `acc` 2, 4
+  and 6 (before: for 30 of 48 combinations of the place of the jump, `acc`, `average` and the
+  kind of boundary condition). With `acc` of 4 and above, other jumps within a few cells of
+  the boundary can still give such eigenvalues (for a jump from 100 to 1 behind the first
+  cell, for example); the guide on the conservative form recommends `acc=2` for coefficients
+  that jump.
+- `Laplacian` differentiated along fewer axes than the array has, without a warning:
+  `Laplacian(h=0.1)(f)` and `Laplacian()(f)` for an array `f` with two axes returned only the
+  second derivative along the first axis. Applying a `Laplacian`, a `Biharmonic` or a
+  `DirectionalDerivative` to an array, or asking for its matrix for a shape, with another
+  number of axes than `h` or `coords` has entries raises a `ValueError`. `Laplacian(h=[dx,
+  dy])` and the forms for one axis, `Laplacian(h=dx)` and `Laplacian(h=[dx])`, work as before.
+- `SphericalGrid.ball`: the Laplacian, the divergence and the curl had errors that did not
+  fall with the step next to the origin and the axis for `acc=2` (order `acc - 2`; the
+  Laplacian of `x * exp(z)` was wrong by 1.1 to 1.2 on every grid, the divergence of a field
+  that does not vanish at the origin by 3.0), where the documentation promised one order less
+  than `acc`. The derivatives with respect to the angle of the functions `cos(phi)` and
+  `sin(phi)`, which smooth fields follow next to the origin and the axis, had a relative error
+  of the order `step**acc`, divided there by `r * sin(theta)` of the order `step**2`. The
+  stencils of the angular derivatives of `PolarGrid`, `CylindricalGrid` and `SphericalGrid`
+  are now scaled so that they are exact for `cos(phi)` and `sin(phi)`, which changes them by
+  the order of their error (for `acc=2` the first derivative is divided by `2 * sin(step)`
+  instead of `2 * step`). The gradient, the divergence and the curl have the order `acc` at
+  all grid points of disks, cylinders, balls and shells (divergence and curl were one order
+  less accurate next to the origin of a disk), and the Laplacian is one order less accurate
+  in the rings next to the origin and the poles, as documented. Results on these grids change
+  by the order of their error.
+- `CurvilinearGrid.laplacian()` was one order less accurate than `acc` on the grid lines next
+  to a boundary that is not periodic (for `acc=2` of first order at best on the first two
+  lines): the error of the metric terms inside the outer derivative changes where the
+  one-sided stencils take over. The coefficients inside the outer derivative
+  are now computed with differences of the order `acc + 2`, on grids with enough points for
+  them, and the Laplacian with `acc=2` is of second order at all grid points. From `acc=4`
+  on, it remains one order less accurate on the `acc - 1` lines next to such a boundary, like
+  `DivGrad`, because the stencils at the first midpoints are one-sided; the documentation says
+  so now, also for `DivGrad`. Solutions of boundary value problems had and have the order
+  `acc`.
+- The documentation said that `DivGrad(..., location="cells")` with `CellBoundaryConditions`
+  balances the sum of the divergence over the cells with the flux through the boundary up to
+  rounding. This holds for `acc=2`. For higher orders the fluxes through the inner faces
+  cancel as well, but the sum differs from the flux through the boundary by the order `h**2`
+  (5.6e-04 for `a = 1 + x**2`, `u = sin(2 * x)` on 20 cells), like the midpoint rule for the
+  integral of the exact divergence; the docstrings, the guide and the theory page on
+  cell-centered grids say so now. The exact solution for a coefficient that jumps at a
+  midpoint with `average="harmonic"` is likewise a property of `acc=2`.
+- `CompactScheme.get_accuracy` reported an accuracy order for coefficients given to the
+  constructor that do not fit the left-hand side, for example 2 for `CompactScheme(1, {-1:
+  0.25, 0: 1, 1: 0.25}, [-1, 0, 1], coefficients=[-0.5, 0, 0.5])`, whose error is 0.33 for
+  `sin` on every grid. It returns 0 for such a scheme, and a negative number if the error
+  grows on finer grids. The scheme itself is used as before.
 
 ## Version 0.17.0
 

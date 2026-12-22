@@ -57,13 +57,16 @@ arrays:
 
 .. code:: python
 
-    np.abs(grid.laplacian()(f) - 2 * Y).max()  # 1.2e-04
+    np.abs(grid.laplacian()(f) - 2 * Y).max()  # 1.3e-04
     div = grid.divergence([X, Y])              # 2, up to round-off
     curl = grid.curl([-Y, X])                  # 2, a rotation
 
 ``grid.curl`` takes the Cartesian components of a field and returns the
 scalar :math:`\partial_x F_y - \partial_y F_x` in 2D and the three
-components of the curl in 3D.
+components of the curl in 3D. From ``acc=4`` on, the Laplacian is one order
+less accurate on the ``acc - 1`` grid lines next to a boundary that is not
+periodic; solutions of boundary value problems keep the order ``acc`` (see
+:doc:`../theory/curvilinear-grids`).
 
 .. versionadded:: 0.17.0
 
@@ -92,7 +95,7 @@ circle.
     bc[-1, :] = u[-1, :]  # r = 2
 
     solution = PDE(grid.laplacian(), source, bc).solve()
-    np.abs(solution - u).max()  # 1.4e-05
+    np.abs(solution - u).max()  # 1.5e-05
 
 Boundary conditions with a derivative are combinations of ``grid.diff``.
 The derivative along the radius on the inner circle, for example, is
@@ -130,7 +133,7 @@ same number of points. A channel with a bump on its floor:
         np.stack([s, 1 + 0 * s], axis=1),   # the ceiling
     )
     channel = CurvilinearGrid([X, Y], acc=4)
-    np.abs(channel.laplacian()(X**2 - Y**2)).max()  # 5.4e-03, exact: 0
+    np.abs(channel.laplacian()(X**2 - Y**2)).max()  # 3.7e-03, exact: 0
 
 The points keep the distribution of the boundary curves, so a curve with
 points crowded somewhere, for example from

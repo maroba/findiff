@@ -37,7 +37,8 @@ coordinates of the grid points are enough. The mapping must be invertible
 (:math:`J \ne 0`, so grid lines do not cross) and smooth: like on a
 non-uniform grid (see :doc:`non-uniform-grids`), the error then behaves
 like the error on the uniform grid in :math:`\xi`, with the local size of
-the cells in the role of :math:`h`, and the accuracy order is ``acc``.
+the cells in the role of :math:`h`, and the accuracy order is ``acc``
+(for the Laplacian next to a boundary, see below).
 
 For a polar grid :math:`x = r\cos\varphi`, :math:`y = r\sin\varphi` with
 spacings :math:`\Delta r, \Delta\varphi`, the determinant is
@@ -87,6 +88,19 @@ three-point stencil :math:`\big(a_{i+1/2}(u_{i+1} - u_i) - a_{i-1/2}(u_i -
 u_{i-1})\big)/h^2` along each axis, without the odd-even decoupling of two
 first derivatives in a row. On a rectangular grid, the result is the
 standard 5-point Laplacian.
+
+The coefficients :math:`J g^{jk}` stand inside the outer derivative, which
+divides a change of their error from one grid point to the next by the
+spacing. The error of metric terms of the order ``acc`` changes in this way
+next to a boundary, where one-sided stencils take over from the centered
+ones, and the Laplacian would lose an order there. It therefore takes these
+coefficients from differences of the order ``acc + 2`` (on grids with enough
+points for them), and with ``acc=2`` it is of second order at all grid
+points. From ``acc=4`` on, the derivatives to the first midpoints have
+one-sided stencils, too, and the Laplacian is one order less accurate on the
+``acc - 1`` grid lines next to a boundary that is not periodic, like
+:class:`~findiff.DivGrad` on a rectangular grid. The solution of a boundary
+value problem keeps the order ``acc``.
 
 Free-Stream Preservation
 ------------------------

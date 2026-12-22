@@ -29,7 +29,7 @@ through the origin and over the poles to the points opposite. With
 eigenvalues come out in groups of 1, 3, 5, 1 and 7 (left panel), as the
 degrees :math:`l = 0, 1, 2, 0, 3` demand: :math:`\pi^2 = 9.8696` is
 9.8698, :math:`j_{1,1}^2 = 20.191` is 20.185, and the groups split a little
-(33.127 to 33.136 for 33.217), since the grid is not symmetric under all
+(33.128 to 33.137 for 33.217), since the grid is not symmetric under all
 rotations. The eigenvectors of a group are any combinations of its
 harmonics; the one in the middle panel is :math:`Y_2^0`, which does not
 depend on the azimuth.

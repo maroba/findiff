@@ -90,10 +90,10 @@ only needed on the rim, the last radius:
     bc[-1, :] = 0
 
     u = PDE(L, -np.ones(grid.shape), bc).solve()
-    np.abs(u - (1 - grid.R**2) / 4).max()  # 8.9e-15
+    np.abs(u - (1 - grid.R**2) / 4).max()  # 2.1e-13
 
     values, modes = L.eigs(grid.shape, k=4, sigma=0, bc=bc)
-    np.sort(-values.real)  # 5.78318, 14.68196, 14.68196, 26.37448
+    np.sort(-values.real)  # 5.78318, 14.68196, 14.68196, 26.37449
 
 These are the vibrations of a drum: the exact eigenvalues are the squared
 zeros of the Bessel functions, :math:`j_{0,1}^2 = 5.78319`, :math:`j_{1,1}^2
@@ -161,7 +161,7 @@ azimuths. ``ball`` includes the origin:
     ball.shape  # (16, 16, 32)
 
     harmonic = ball.R**2 * (3 * np.cos(ball.Theta) ** 2 - 1)
-    np.abs(ball.laplacian()(harmonic)).max()  # 6.2e-03, exact: 0
+    np.abs(ball.laplacian()(harmonic)).max()  # 5.8e-03, exact: 0
 
     grad = ball.gradient(ball.Z)  # (cos θ, -sin θ, 0)
 
@@ -187,9 +187,14 @@ All derivatives keep their accuracy order for smooth fields, also next to
 the origin and the poles: the values on the other side continue a smooth
 function along the line through the singular point. The terms divided by
 :math:`r` or :math:`\sin\theta` multiply the error of the derivatives in the
-rings next to them, so there the operators are one order less accurate. In
-the solution of an equation, these few rings hardly count, and it keeps the
-full order; see :doc:`../theory/coordinate-systems`.
+rings next to them. Next to the origin and the axis, fields vary with the
+angle like :math:`\cos\varphi` and :math:`\sin\varphi`, so the stencils of
+the angular derivatives are scaled to be exact for these two functions,
+which changes them by no more than their error. With that, the gradient,
+the divergence and the curl keep the order ``acc`` in these rings as well,
+and the Laplacian is one order less accurate there. In the solution of an
+equation, these few rings hardly count, and it keeps the full order; see
+:doc:`../theory/coordinate-systems`.
 
 Near the origin, the grid points of the angle lie close together. Explicit
 time steps of diffusion or wave equations must therefore be small, as on

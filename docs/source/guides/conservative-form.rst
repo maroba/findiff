@@ -44,8 +44,12 @@ the derivative back. With ``acc=2`` this is
 
 At the first and the last grid points, the derivative back to the nodes is
 extrapolated and less accurate; for boundary value problems, these rows are
-replaced by the boundary conditions anyway. In the interior, the matrix is
-symmetric, and with periodic boundaries entirely:
+replaced by the boundary conditions anyway. From ``acc=4`` on, the stencils
+at the first midpoints are one-sided as well, and the operator is one order
+less accurate at the ``acc - 1`` grid points next to a boundary that is not
+periodic; the solution of a boundary value problem keeps the order ``acc``.
+In the interior, the matrix is symmetric, and with periodic boundaries
+entirely:
 
 .. code:: python
 
@@ -83,9 +87,29 @@ Where the coefficient jumps, between two materials, say, the way it is
 carried to the midpoints matters. The default, ``average="arithmetic"``, is
 the interpolation of order ``acc``, for ``acc=2`` the mean of the two
 neighbors. ``average="harmonic"`` interpolates :math:`1/a` instead, as for
-thermal resistances in series. For a coefficient that is constant on both
-sides of a jump at a midpoint, the harmonic mean gives the exact, piecewise
-linear solution of :math:`(a u')' = 0`:
+thermal resistances in series. An interpolation of order 4 or more
+overshoots next to a jump: between the values 1, 1, 1, 100 it gives -5.2, a
+negative conductivity. So where the interpolated value is not between half
+the smaller and twice the larger of its two neighbors, as it is wherever the
+grid resolves the coefficient, ``DivGrad`` takes the interpolation of order 2
+instead. A positive coefficient is then positive at the midpoints for any
+``acc``, and the matrix on a periodic uniform grid has no positive
+eigenvalues. A boundary face of a cell-centered grid (``location="cells"``)
+has one neighboring cell only; the value there is kept between half and
+twice the value of that cell, or between zero and twice of it where the
+coefficient falls towards the boundary, as the radius does on an axis.
+
+A higher order does not pay at a jump, where the solution has a kink: in the
+example below, ``acc=4`` and ``acc=6`` give errors of 0.029 and 0.031 with
+the arithmetic mean, like ``acc=2``, and of 4.0e-03 and 6.1e-03 with the
+harmonic mean, which is exact for ``acc=2``. With ``location="cells"`` and
+``acc`` of 4 and above, a jump within a few cells of the boundary can
+moreover give the matrix of a boundary value problem eigenvalues with a
+positive real part, so ``acc=2`` is the choice for coefficients that jump.
+
+For a coefficient that is constant on both sides of a jump at a midpoint,
+the harmonic mean with ``acc=2`` gives the exact, piecewise linear solution
+of :math:`(a u')' = 0`:
 
 .. code:: python
 

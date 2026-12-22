@@ -55,6 +55,11 @@ class CompactScheme:
             coefficients: list|tuple|None
                 The c_k for the offsets in `right`. If None (default), they are
                 determined from the alphas by maximizing the accuracy order.
+                Given coefficients are used as they are and not checked: if
+                they do not fit the alphas (for the first derivative with
+                alpha = 1/4, the coefficients -3/4, 0, 3/4 do, and -1/2, 0,
+                1/2 do not), the scheme does not approximate the derivative,
+                and `get_accuracy` returns 0 or a negative number.
         """
         self.deriv = deriv
         self.left = left
@@ -72,6 +77,25 @@ class CompactScheme:
         return list(calc_coefs(deriv, self.right, alphas=self.left)["coefficients"])
 
     def get_accuracy(self, deriv):
+        """Returns the accuracy order of the scheme for the derivative
+        `deriv`: the power of the grid spacing with which its error falls.
+
+        Coefficients given to the constructor are used as they are. If they
+        do not fit the left-hand side, the scheme does not approximate the
+        derivative: its error does not fall with the spacing, and the result
+        is 0, or negative if the error grows on finer grids.
+        """
+        if self.coefficients is not None and deriv == self.deriv:
+            violated = self._violated_consistency_condition()
+            if violated is not None:
+                return violated - deriv
+        return self._matched_order(deriv)
+
+    def _matched_order(self, deriv):
+        """The accuracy order of a scheme that is consistent: the number of
+        Taylor terms beyond the derivative that both sides agree in. The
+        widths of the stencils on non-uniform grids and the closures at the
+        boundaries are chosen for this order."""
         if self.coefficients is not None and deriv == self.deriv:
             return Solver().calc_accuracy(
                 deriv, self.right, self.coefficients, self.left
@@ -79,6 +103,28 @@ class CompactScheme:
         calculator = CoefficientCalculator(deriv, self.right, self.left, Solver())
         calculator.solve()
         return calculator.acc
+
+    def _violated_consistency_condition(self):
+        """The lowest power m <= deriv of x for which the given coefficients
+        do not reproduce the derivative of x^m, or None if there is none.
+
+        Coefficients computed from the left-hand side fulfil these conditions
+        by construction; given ones need not.
+        """
+        for m in range(self.deriv + 1):
+            residual = scale = 0.0
+            for offset, coefficient in zip(self.right, self.coefficients):
+                term = coefficient * offset**m / math.factorial(m)
+                residual += term
+                scale += abs(term)
+            if m == self.deriv:
+                # the derivative of x^deriv / deriv! is 1 at every point
+                for alpha in self.left.values():
+                    residual -= alpha
+                    scale += abs(alpha)
+            if abs(residual) > Solver.atol * scale:
+                return m
+        return None
 
     def for_deriv(self, deriv):
         """Returns a scheme of the same kind (and LHS width) for another derivative."""
@@ -102,7 +148,7 @@ class CompactScheme:
         if self._spectral_options is not None:
             return ("spectral", *sorted(self._spectral_options.items()))
         if self._max_order_family is None:
-            self._max_order_family = (self.get_accuracy(self.deriv), len(self.left))
+            self._max_order_family = (self._matched_order(self.deriv), len(self.left))
         if self._staggered:
             return ("max-order", *self._max_order_family, "staggered")
         return ("max-order", *self._max_order_family)
@@ -432,7 +478,7 @@ class _CompactDiffUniform:
         coefs = {
             "offsets": list(self.scheme.right),
             "coefficients": self.scheme.rhs_coefficients(self.order),
-            "accuracy": self.scheme.get_accuracy(self.order),
+            "accuracy": self.scheme._matched_order(self.order),
         }
         values = [value * h for value in coefs["coefficients"]]
         R = type(self).creator_function(
@@ -606,7 +652,7 @@ class _CompactDiffNonUniform(_CompactDiffUniform):
             raise ValueError("Coordinates must be strictly monotonic.")
 
         scheme = scheme.for_deriv(order)
-        acc = scheme.get_accuracy(order)
+        acc = scheme._matched_order(order)
 
         super().__init__(dim, order, None, scheme)
         self.coords = coords
@@ -704,7 +750,7 @@ class _CompactDiffRows:
         self.to = to
         self.grid_axis = grid_axis
         self.periodic = grid_axis.periodic
-        self.acc = scheme.get_accuracy(order)
+        self.acc = scheme._matched_order(order)
         self.coords = getattr(grid_axis, "coords", None)
         if self.coords is not None:
             steps = np.diff(self.coords)

@@ -6,8 +6,11 @@ away from the nearest values. A boundary condition is imposed through
 **ghost cells** outside the domain: their values are extrapolated from the
 values inside and the condition on the face, so that the operator can use its
 centered stencils in every cell. The equations stay in all cells; no row is
-replaced, and the operator in conservative form keeps its conservation up to
-the boundary.
+replaced, and the operator in conservative form of second order keeps its
+conservation up to the boundary: the sum over the cells is the flux through
+the boundary faces, up to rounding. For higher accuracy orders, the sum
+equals the flux through the boundary up to the order h^2 of the midpoint
+rule only.
 
 .. versionadded:: 0.17.0
 """
@@ -469,16 +472,30 @@ def _ghost_layers(operator, ndim):
     return result
 
 
+# A polynomial through points is taken for resolved if their differences of
+# its degree are at most this fraction of their largest first difference. For
+# a function that the grid resolves, the differences fall with their order;
+# across a jump they are at least as large as the jump.
+_RESOLVED = 0.5
+
+
 def _pad_polynomial(values, axis, low, high, degree=1):
     """Extends an array along `axis` by extrapolation with the polynomial of
-    the given degree through its first and its last points."""
+    the given degree through its first and its last points.
+
+    A polynomial of degree 2 and above through points with a jump among them
+    leaves the range of the values by a multiple of the jump: the cubic
+    through 1, 1, 1, 100 continues with 397, 991 and 1981, and with -98,
+    -395 and -989 on the other side. Where the points are not resolved, the
+    array is extended by its value at the boundary instead.
+    """
     if low == 0 and high == 0:
         return values
     n = values.shape[axis]
     degree = max(1, min(int(degree), n - 1))
     nodes = np.arange(degree + 1)
 
-    def extrapolate(block, positions):
+    def extrapolate(block, positions, edge):
         # the Lagrange weights of the points 0, ..., degree at the positions
         weights = np.ones((len(positions), degree + 1))
         for j in nodes:
@@ -486,24 +503,31 @@ def _pad_polynomial(values, axis, low, high, degree=1):
                 if m != j:
                     weights[:, j] *= (positions - m) / (j - m)
         result = np.tensordot(weights, block, axes=([1], [axis]))
-        return np.moveaxis(result, 0, axis)
+        result = np.moveaxis(result, 0, axis)
+        if degree > 1:
+            steps = np.abs(np.diff(block, axis=axis)).max(axis=axis, keepdims=True)
+            highest = np.abs(np.diff(block, n=degree, axis=axis))
+            unresolved = highest > _RESOLVED * steps
+            result = np.where(unresolved, np.take(block, [edge], axis=axis), result)
+        return result
 
     parts = []
     if low:
         block = np.take(values, nodes, axis=axis)
-        parts.append(extrapolate(block, -np.arange(low, 0, -1.0)))
+        parts.append(extrapolate(block, -np.arange(low, 0, -1.0), 0))
     parts.append(values)
     if high:
         block = np.take(values, n - 1 - degree + nodes, axis=axis)
-        parts.append(extrapolate(block, degree + np.arange(1.0, high + 1)))
+        parts.append(extrapolate(block, degree + np.arange(1.0, high + 1), degree))
     return np.concatenate(parts, axis=axis)
 
 
 def _extended_operator(operator, shape, pads, geometry):
     """A copy of the operator for the grid extended by the ghost cells.
     Coefficient arrays are extended by polynomials that keep the accuracy
-    order of the derivatives on uniform axes and by straight lines on the
-    others, coordinates by mirroring them at the boundary."""
+    order of the derivatives on uniform axes (by their value at the boundary
+    where they are not resolved there, as next to a jump) and by straight
+    lines on the others, coordinates by mirroring them at the boundary."""
     extended = copy.deepcopy(operator)
     ndim = len(shape)
     leaves = list(_leaves(extended))

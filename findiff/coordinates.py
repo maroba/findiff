@@ -9,6 +9,12 @@ step away from it, and the stencils of radial derivatives run through the
 origin to the point opposite, where the values continue the line
 :math:`f(-r, \varphi) = f(r, \varphi + \pi)`. In the same way, the stencils
 of polar-angle derivatives on a sphere run over the poles.
+
+The stencils of the derivatives with respect to the angles are scaled so
+that they are exact for :math:`\cos\varphi` and :math:`\sin\varphi`, the
+angular dependence of smooth fields next to the origin and the axis, where
+the operators divide these derivatives by :math:`r` or :math:`\sin\theta`.
+The scaling changes the stencils by the order of their error.
 """
 
 from __future__ import annotations
@@ -139,6 +145,30 @@ def _line_matrix(coords, order, acc, periodic=False):
     return sparse.csr_matrix(
         (Diff(0, grid, acc=acc, periodic=periodic) ** order).matrix((len(coords),))
     )
+
+
+def _circle_matrix(n, order, acc):
+    """The matrix of d^order/dphi^order on n equidistant angles of a full
+    circle, scaled so that it is exact for cos(phi) and sin(phi).
+
+    Next to the origin and the axis, smooth scalar fields vary with the
+    angle like a + r (b cos(phi) + c sin(phi)), and the components of
+    smooth vector fields like b cos(phi) + c sin(phi), and the operators
+    divide the angular derivatives by r or sin(theta). The error of a plain
+    stencil for this first Fourier mode, of the relative size step^acc,
+    would be divided by a distance of the size of the step, in a ball next
+    to the origin and the axis by two of them. The factor differs from 1 by
+    the order step^acc, so it does not change the accuracy order.
+    """
+    step = 2 * np.pi / n
+    line = _line_matrix(step * np.arange(n), order, acc, periodic=True)
+    # the centered stencil multiplies exp(i phi) by a number with the phase
+    # of i^order, the factor of the exact derivative
+    symbol = (line[0] @ np.exp(1j * step * np.arange(n)))[0]
+    factor = 1j**order / symbol if symbol != 0 else 1.0
+    if not np.isfinite(factor) or abs(np.imag(factor)) > 1e-9 * abs(factor):
+        return line
+    return sparse.csr_matrix(line * float(np.real(factor)))
 
 
 def _along_axis(line, shape, axis):
@@ -290,6 +320,9 @@ class _CoordinateGrid:
         """The partial derivative with respect to one coordinate, of a scalar
         field, as an operator.
 
+        The derivatives with respect to the angles are exact for the cosine
+        and the sine of the angle (see the notes of the module).
+
         Parameters
         ----------
         coordinate : str or int
@@ -397,10 +430,7 @@ class PolarGrid(_CoordinateGrid):
             if axis == 0:
                 self._cache[key] = _radial(self, order, parity, self._partner())
             else:
-                step = 2 * np.pi / self.shape[1]
-                line = _line_matrix(
-                    step * np.arange(self.shape[1]), order, self.acc, periodic=True
-                )
+                line = _circle_matrix(self.shape[1], order, self.acc)
                 self._cache[key] = _along_axis(line, self.shape, 1)
         return self._cache[key]
 
@@ -509,10 +539,7 @@ class CylindricalGrid(_CoordinateGrid):
                 partner = np.roll(index, -(n // 2), axis=1)
                 self._cache[key] = _radial(self, order, parity, partner)
             elif axis == 1:
-                step = 2 * np.pi / self.shape[1]
-                line = _line_matrix(
-                    step * np.arange(self.shape[1]), order, self.acc, periodic=True
-                )
+                line = _circle_matrix(self.shape[1], order, self.acc)
                 self._cache[key] = _along_axis(line, self.shape, 1)
             else:
                 line = _line_matrix(self.z, order, self.acc)
@@ -663,10 +690,7 @@ class SphericalGrid(_CoordinateGrid):
                 antipode = opposite[:, ::-1, :]
                 self._cache[key] = _radial(self, order, parity, antipode)
             elif axis == 1:
-                step = np.pi / n_theta
-                line = _line_matrix(
-                    step * np.arange(2 * n_theta), order, self.acc, periodic=True
-                )
+                line = _circle_matrix(2 * n_theta, order, self.acc)
                 positions = np.concatenate(
                     [np.arange(n_theta), np.arange(n_theta)[::-1]]
                 )
@@ -682,8 +706,7 @@ class SphericalGrid(_CoordinateGrid):
                     parity,
                 )
             else:
-                step = 2 * np.pi / n_phi
-                line = _line_matrix(step * np.arange(n_phi), order, self.acc, True)
+                line = _circle_matrix(n_phi, order, self.acc)
                 self._cache[key] = _along_axis(line, self.shape, 2)
         return self._cache[key]
 

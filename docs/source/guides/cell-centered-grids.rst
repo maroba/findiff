@@ -129,7 +129,13 @@ The flux through each inner face enters the two cells next to it with
 opposite signs, and the flux through a boundary face comes from the
 condition there. So the divergence summed over all cells is the flux through
 the boundary, up to rounding errors: what the sources put into the domain
-leaves it through the faces. ``bc.apply(operator, u)`` applies an operator
+leaves it through the faces. This holds for ``acc=2``. With higher orders,
+the values in the cells are values at their centers and not means over the
+cells, and their sum is the integral of the divergence only up to the order
+:math:`h^2` of the midpoint rule: the inner fluxes still cancel, but the sum
+differs from the flux through the boundary by that much (by 5.6e-04 for
+:math:`a = 1 + x^2`, :math:`u = \sin 2x` on 20 cells with ``acc=4``, and by a
+quarter of that on 40 cells). ``bc.apply(operator, u)`` applies an operator
 with the conditions, and ``bc.matrix(operator)`` returns it as ``A`` and
 ``b`` with ``A @ u.ravel() + b``, for your own time stepping:
 
