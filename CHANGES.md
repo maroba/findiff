@@ -1,5 +1,26 @@
 # Change Log
 
+## Version 0.17.1
+
+- `derivative(f, x, richardson=True)` and `gradient`, `jacobian` and `hessian` with
+  `richardson=True` returned wrong values with small error estimates for functions that vary
+  on a scale far below `max(|x|, 1)`, for example `sin` at `x = 250` (error 0.26, estimate
+  0.02), a narrow peak far from the origin or a kink next to the point: the first steps of
+  Ridders' method, `0.1 * max(|x|, 1)`, were larger than the scale of the function (#174). The
+  result is now checked against a plain difference of order 2 with its small step, which costs
+  2 stencils. Where the two contradict each other, plain differences with smaller steps find
+  the scale of the function, down to `1e-9 * max(|x|, 1)`, and the extrapolation starts again
+  from steps that fit it; `sin` at 250 now has the error 2e-15. Where no start agrees with the
+  plain difference, the error estimate is at least the distance between the two. A given
+  `step` is taken as it is and not checked. The theory page "Derivatives of Functions" has a
+  new section on the check and its limits.
+- The steps of `derivative`, `gradient`, `jacobian` and `hessian` are rounded so that the
+  points of the stencil are floating point numbers, and the error estimates count the
+  round-off of the argument, `eps * |x| * |f'(x)|`, which dominates far from the origin for
+  functions like `cos(3 * x)`. Results change in the last digits, and the error estimates are
+  larger, by a factor of about 2 near the origin and by more far from it. Ridders' method no
+  longer evaluates its first stencil twice.
+
 ## Version 0.17.0
 
 The largest release so far. It adds staggered, cell-centered, periodic non-uniform,

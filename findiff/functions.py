@@ -13,7 +13,9 @@ estimate of its error.
 
 Three refinements are available. Ridders' method (``richardson=True``)
 extrapolates the results for a sequence of decreasing steps to the step
-zero and reaches close to machine precision. The complex step
+zero and reaches close to machine precision; it checks its result against
+a plain difference and finds the scale on which the function varies, if
+that is not the distance to the origin. The complex step
 (``method="complex"``) evaluates an analytic function at :math:`x + ih` and
 gives first derivatives without cancellation, exact to round-off.
 """
@@ -37,6 +39,16 @@ _RIDDERS_START = 0.1
 # a result is accepted when its error estimate does not grow by more
 _RIDDERS_SAFE = 2.0
 _RIDDERS_ROUNDING = 10.0
+# Ridders' method is checked against a plain result. The check compares two
+# steps of this ratio; a ratio of integers would hide a periodic function
+# of which both steps are periods
+_CHECK_RATIO = float(np.sqrt(2.0))
+# it is repeated for scales that are smaller by this factor, at most this
+# many times
+_CHECK_FACTOR = 10.0
+_CHECK_LEVELS = 9
+# and its error estimate may be too small by this factor
+_CHECK_SAFE = 10.0
 
 
 class DerivativeResult(NamedTuple):
@@ -108,13 +120,14 @@ def _plain(D, order, t):
 
 def _finite_start(D, t0):
     """The first step from t0, t0 / 2, t0 / 4, ... where the stencil gives
-    finite values, so that the first steps stay clear of singularities."""
+    finite values, so that the first steps stay clear of singularities,
+    and the result for this step."""
     t = t0
     for _ in range(40):
         with np.errstate(all="ignore"):
-            value, _ = D(t)
-        if np.all(np.isfinite(value)):
-            return t
+            result = D(t)
+        if np.all(np.isfinite(result[0])):
+            return t, result
         t = t / 2
     raise ValueError(
         "The function is not finite near the point, even for a step of %g." % t0
@@ -125,13 +138,12 @@ def _ridders(D, powers, t0):
     """Ridders' method: Neville's extrapolation of D(t) to t = 0 for the
     steps t0, t0 / c, t0 / c^2, ..., with the error terms t^powers[j]."""
     c = _RIDDERS_FACTOR
-    t0 = _finite_start(D, t0)
+    t, first = _finite_start(D, t0)
     previous = None
     best = error = step = None
     done = None
-    t = t0
     for i in range(_RIDDERS_STEPS):
-        value, rounding = D(t)
+        value, rounding = first if i == 0 else D(t)
         row = [value]
         if i == 0:
             best = value
@@ -168,6 +180,93 @@ def _powers(order, symmetric):
     return [order + step * k for k in range(_RIDDERS_STEPS)]
 
 
+def _checked_ridders(D, powers, check, order, n):
+    """Ridders' method with the default start, checked against a plain
+    result.
+
+    Ridders' method presumes that the function is smooth over its first
+    steps. Where the function varies on a far shorter scale, the tableau
+    and its error estimate are meaningless, and nothing in the tableau
+    tells. The plain result of the stencil `check` of the order `order`
+    does: its step is smaller by orders of magnitude.
+
+    The plain step balances truncation and round-off for a function that
+    varies on the scale max(|x|, 1). Where truncation dominates instead,
+    the function varies on a shorter scale, and the plain result is taken
+    for the scales 1/10, 1/100, ... of it (the levels), down to the level
+    of which the step fits. Where the extrapolation differs from this
+    plain result by more than the error estimate of the latter allows, it
+    starts again from the steps of that level and of the following ones,
+    until the two agree. Where they never do, the first extrapolation
+    stands, with an error estimate that is not smaller than the difference.
+    """
+    c = _CHECK_FACTOR
+    t_plain = EPS ** (1 / (order + n))
+    # the plain step of a level fits while the scale of the function is
+    # not shorter than that of the level by more than half a level
+    limit = c ** ((order + n) / 2)
+
+    def plain(level):
+        t, coarse = _finite_start(check, _CHECK_RATIO * t_plain / c**level)
+        t = t / _CHECK_RATIO
+        value, rounding = check(t)
+        truncation = np.abs(value - coarse[0]) / (_CHECK_RATIO**order - 1)
+        return value, truncation, rounding, t
+
+    value, error, step = _ridders(D, powers, _RIDDERS_START)
+    reference, truncation, rounding, used = plain(0)
+    tolerance = truncation + rounding
+    t = np.full(np.shape(value), used)
+    first = np.ones(np.shape(value), dtype=int)
+    # the level of which the plain step fits: the truncation error has
+    # fallen with the step as a truncation error does, which tells it from
+    # noise, and no longer dominates
+    search = truncation > limit * rounding
+    level = 0
+    while np.any(search) and level < _CHECK_LEVELS:
+        level += 1
+        last, expected = used, truncation
+        finer, truncation, rounding, used = plain(level)
+        expected = 2 * (expected * (used / last) ** order + rounding)
+        found = search & (truncation <= limit * rounding) & (truncation <= expected)
+        reference = np.where(found, finer, reference)
+        tolerance = np.where(found, truncation + rounding, tolerance)
+        t = np.where(found, used, t)
+        first = np.where(found, level, first)
+        search = search & ~found
+
+    def differs(candidate):
+        return np.abs(candidate - reference) > _CHECK_SAFE * tolerance
+
+    # the extrapolation starts again where the plain result contradicts
+    # it, from the first level on that the plain result allows and as long
+    # as the steps are larger than the plain one
+    contradicted = differs(value)
+    left = contradicted & ~search
+    level = int(np.min(first, where=left, initial=_CHECK_LEVELS + 1))
+    while True:
+        t0 = _RIDDERS_START / c**level
+        left = left & (t0 >= t)
+        if not np.any(left):
+            break
+        active = left & (level >= first)
+        if np.any(active):
+            candidate, estimate, used = _ridders(D, powers, t0)
+            confirmed = active & ~differs(candidate)
+            # the first result stays if it is the more accurate one and
+            # the confirmed one agrees with it
+            agrees = np.abs(candidate - value) <= _RIDDERS_SAFE * (error + estimate)
+            replace = confirmed & ~(agrees & (error <= estimate))
+            value = np.where(replace, candidate, value)
+            error = np.where(replace, estimate, error)
+            step = np.where(replace, used, step)
+            contradicted = contradicted & ~confirmed
+            left = left & ~confirmed
+        level += 1
+    error = np.where(contradicted, np.maximum(error, np.abs(value - reference)), error)
+    return value, error, step
+
+
 def _evaluate(f, points):
     """f at an array of points, vectorized if f allows it."""
     try:
@@ -188,6 +287,14 @@ def _finish(result, scalar):
         value = complex(value) if np.iscomplexobj(value) else float(value)
         error, step = float(error), float(step)
     return DerivativeResult(value, error, step)
+
+
+def _representable(x, h, reach):
+    """The step closest to h for which the points x + k h with |k| <= reach
+    are floating point numbers, so that the function is evaluated at the
+    points of the stencil and not next to them."""
+    unit = np.spacing(np.abs(x) + reach * h)
+    return np.maximum(np.round(h / unit), 1.0) * unit
 
 
 def _scales(x, step):
@@ -223,24 +330,37 @@ def _engine(displaced, x, n, acc, step, method, richardson):
         value = np.imag(values) / hh
         error = EPS * np.abs(value) + 1e-300
         return value, error, np.broadcast_to(t, np.shape(value)) * 1.0
-    offsets, weights, order = _stencil(n, acc, method)
 
-    def D(t):
-        h = t * scale
-        d = offsets.reshape((-1,) + (1,) * h.ndim) * h
-        F = displaced(d)
-        if np.iscomplexobj(F):
-            F = F.astype(complex)
-        tail = F.ndim - 1 - h.ndim
-        hh = h.reshape(h.shape + (1,) * tail) ** n
-        value = np.tensordot(weights, F, axes=1) / hh
-        rounding = EPS * np.tensordot(np.abs(weights), np.abs(F), axes=1) / hh
-        return value, rounding
+    def difference(acc):
+        offsets, weights, order = _stencil(n, acc, method)
+        reach, span = np.max(np.abs(offsets)), np.ptp(offsets)
 
-    symmetric = method == "central"
+        def D(t):
+            h = _representable(x, t * scale, reach)
+            d = offsets.reshape((-1,) + (1,) * h.ndim) * h
+            F = displaced(d)
+            if np.iscomplexobj(F):
+                F = F.astype(complex)
+            tail = (1,) * (F.ndim - 1 - h.ndim)
+            hh = h.reshape(h.shape + tail)
+            value = np.tensordot(weights, F, axes=1) / hh**n
+            # the round-off of the values and of the argument, to which the
+            # function responds with its slope
+            slope = np.max(np.abs(F - F[0]), axis=0) / (span * hh)
+            distance = np.broadcast_to(np.abs(x), h.shape).reshape(hh.shape)
+            size = np.tensordot(np.abs(weights), np.abs(F), axes=1)
+            size = size + np.sum(np.abs(weights)) * distance * slope
+            return value, EPS * size / hh**n
+
+        return D, order
+
+    D, order = difference(acc)
     if richardson:
-        t0 = _RIDDERS_START if given is None else given
-        return _ridders(D, _powers(order, symmetric), t0)
+        powers = _powers(order, method == "central")
+        if given is not None:
+            return _ridders(D, powers, given)
+        check, low = (D, order) if acc == 2 else difference(2)
+        return _checked_ridders(D, powers, check, low, n)
     t = EPS ** (1 / (order + n)) if given is None else given
     value, error, t = _plain(D, order, t)
     return value, error, np.broadcast_to(t, np.shape(value)) * 1.0
@@ -290,7 +410,13 @@ def derivative(
         :math:`h_0, h_0/1.4, h_0/1.4^2, \ldots` to the step zero with
         Neville's scheme, and stop when the extrapolation no longer improves
         (Ridders, 1982). It costs up to 12 stencils and gains several
-        digits.
+        digits. Without a given step, :math:`h_0 = 0.1 \max(|x|, 1)`, and
+        the result is checked against a plain difference with a small
+        step, which costs 2 more stencils. Where the two contradict each
+        other, the function varies on a shorter scale than
+        :math:`\max(|x|, 1)`, like :math:`\sin x` at :math:`x = 1000`:
+        the scale is found from plain differences with smaller steps, and
+        the extrapolation starts again from steps that fit it.
 
     Returns
     -------
@@ -298,6 +424,16 @@ def derivative(
         ``value``, an estimate of its absolute ``error``, and the ``step``.
         The error estimate compares two steps (or two extrapolations) and
         adds the round-off; it is an estimate, not a bound.
+
+    Notes
+    -----
+    The default steps presume that the function varies on the scale
+    :math:`\max(|x|, 1)` and that it is computed to machine precision.
+    For a function that varies on a much shorter scale, the plain default
+    step is too large, the more so the higher `acc`; ``richardson=True``
+    finds the scale by itself, down to :math:`10^{-9} \max(|x|, 1)`. For
+    a function with noise above the machine precision, give a `step` far
+    above the default, with or without ``richardson=True``.
 
     Examples
     --------
@@ -310,6 +446,9 @@ def derivative(
     >>> bool(abs(value - np.e) < 1e-12 and error < 1e-10)
     True
     >>> bool(derivative(np.exp, 1.0, method="complex").value == np.e)
+    True
+    >>> result = derivative(np.sin, 1000.0, richardson=True)
+    >>> bool(abs(result.value - np.cos(1000.0)) < 1e-12)
     True
 
     .. versionadded:: 0.17.0
@@ -512,38 +651,62 @@ def hessian(
     step = _check_step(step)
     m = len(x)
     scale = np.ones(m) if step is not None else np.maximum(np.abs(x), 1.0)
-    second_offsets, second_weights, order = _stencil(2, acc, "central")
-    first_offsets, first_weights, _ = _stencil(1, acc, "central")
     eye = np.eye(m)
 
-    def D(t):
-        h = t * scale
-        value = np.empty((m, m))
-        rounding = np.empty((m, m))
-        for i in range(m):
-            F = np.array([float(f(x + o * h[i] * eye[i])) for o in second_offsets])
-            value[i, i] = second_weights @ F / h[i] ** 2
-            rounding[i, i] = EPS * np.abs(second_weights) @ np.abs(F) / h[i] ** 2
-            for j in range(i):
-                F = np.array(
-                    [
-                        [
-                            float(f(x + a * h[i] * eye[i] + b * h[j] * eye[j]))
-                            for b in first_offsets
-                        ]
-                        for a in first_offsets
-                    ]
-                )
-                W = np.outer(first_weights, first_weights)
-                value[i, j] = value[j, i] = np.sum(W * F) / (h[i] * h[j])
-                rounding[i, j] = rounding[j, i] = (
-                    EPS * np.sum(np.abs(W * F)) / (h[i] * h[j])
-                )
-        return value, rounding
+    def difference(acc):
+        second_offsets, second_weights, order = _stencil(2, acc, "central")
+        first_offsets, first_weights, _ = _stencil(1, acc, "central")
+        W = np.outer(first_weights, first_weights)
+        reach = max(np.max(np.abs(second_offsets)), np.max(np.abs(first_offsets)))
+        span, wide = np.ptp(first_offsets), np.ptp(second_offsets)
+        size = np.abs(x) / scale
 
+        def D(t):
+            h = _representable(x, t * scale, reach)
+            value = np.empty((m, m))
+            rounding = np.empty((m, m))
+            for i in range(m):
+                F = np.array([float(f(x + o * h[i] * eye[i])) for o in second_offsets])
+                value[i, i] = second_weights @ F / h[i] ** 2
+                # the round-off of the values and of the argument, as for
+                # the derivatives of one variable
+                slope = np.max(np.abs(F - F[0])) / (wide * t)
+                rounding[i, i] = (
+                    EPS
+                    * np.abs(second_weights)
+                    @ (np.abs(F) + size[i] * slope)
+                    / h[i] ** 2
+                )
+                for j in range(i):
+                    F = np.array(
+                        [
+                            [
+                                float(f(x + a * h[i] * eye[i] + b * h[j] * eye[j]))
+                                for b in first_offsets
+                            ]
+                            for a in first_offsets
+                        ]
+                    )
+                    value[i, j] = value[j, i] = np.sum(W * F) / (h[i] * h[j])
+                    slope = (
+                        size[i] * np.max(np.abs(F - F[:1]))
+                        + size[j] * np.max(np.abs(F - F[:, :1]))
+                    ) / (span * t)
+                    rounding[i, j] = rounding[j, i] = (
+                        EPS * np.sum(np.abs(W) * (np.abs(F) + slope)) / (h[i] * h[j])
+                    )
+            return value, rounding
+
+        return D, order
+
+    D, order = difference(acc)
     if richardson:
-        t0 = _RIDDERS_START if step is None else step
-        result = _ridders(D, _powers(order, True), t0)
+        powers = _powers(order, True)
+        if step is not None:
+            result = _ridders(D, powers, step)
+        else:
+            check, low = (D, order) if acc == 2 else difference(2)
+            result = _checked_ridders(D, powers, check, low, 2)
     else:
         t = EPS ** (1 / (order + 2)) if step is None else step
         value, error, t = _plain(D, order, t)

@@ -2,6 +2,7 @@ import math
 
 import numpy as np
 import pytest
+from scipy.special import j0, j1
 
 from findiff import derivative
 from findiff.functions import DerivativeResult, gradient, hessian, jacobian
@@ -255,3 +256,140 @@ def test_hessian_in_three_variables_with_a_given_step():
 def test_invalid_input(call, error, match):
     with pytest.raises(error, match=match):
         call()
+
+
+def _gaussian(x):
+    return np.exp(-((x - 1000.0) ** 2))
+
+
+def _count(f):
+    calls = []
+
+    def counted(x):
+        calls.append(np.size(x))
+        return f(x)
+
+    return counted, calls
+
+
+@pytest.mark.parametrize(
+    "f, df, x",
+    [
+        # the function varies on a scale far below |x| (issue #174)
+        (np.sin, np.cos, 250.0),
+        (np.sin, np.cos, 1e4),
+        (np.sin, np.cos, 1e6),
+        (np.sin, np.cos, 1.7e9),
+        (j0, lambda x: -j1(x), 300.0),
+        (_gaussian, lambda x: -2 * (x - 1000.0) * _gaussian(x), 1000.3),
+        (lambda x: x * np.sin(x), lambda x: np.sin(x) + x * np.cos(x), 5e3),
+        # ... and near the origin
+        (lambda x: np.sin(100 * x), lambda x: 100 * np.cos(100 * x), 5.0),
+        (lambda x: np.exp(-1e6 * x**2), lambda x: -2e6 * x * np.exp(-1e6 * x**2), 1e-3),
+        # a singularity or a kink closer than the first step
+        (np.log, lambda x: 1 / x, 1e-3),
+        (lambda x: np.abs(x - 1.001), lambda x: -1.0, 1.0),
+        (lambda x: x * np.abs(x), lambda x: 2 * np.abs(x), 0.01),
+    ],
+)
+@pytest.mark.parametrize("kwargs", [{}, {"acc": 4}, {"method": "forward"}])
+def test_richardson_finds_the_scale_of_the_function(f, df, x, kwargs):
+    result = derivative(f, x, richardson=True, **kwargs)
+    error = abs(result.value - df(x))
+    assert error <= 10 * result.error
+    assert error < 1e-6 * max(abs(df(x)), 1)
+
+
+def test_richardson_second_derivative_far_from_the_origin():
+    result = derivative(np.sin, 250.0, n=2, richardson=True)
+    assert abs(result.value + np.sin(250.0)) <= 10 * result.error < 1e-7
+
+
+def test_richardson_accounts_for_the_round_off_of_the_argument():
+    # 3 * x is rounded before the cosine sees it
+    result = derivative(lambda x: np.cos(3 * x), 250.0, richardson=True)
+    error = abs(result.value + 3 * np.sin(750.0))
+    assert error <= 10 * result.error < 1e-8
+
+
+def test_richardson_with_a_plain_step_that_is_a_period():
+    # both steps of the check are periods of the sine for a ratio of 2
+    x = 6 * np.pi / np.finfo(float).eps ** (1 / 3)
+    result = derivative(np.sin, x, richardson=True)
+    assert abs(result.value - np.cos(x)) <= 10 * result.error < 1e-6
+
+
+def test_richardson_check_costs_two_stencils():
+    f, calls = _count(np.exp)
+    result = derivative(f, 1.0, richardson=True)
+    assert abs(result.value - np.e) < 1e-13
+    assert sum(calls) == 2 * (12 + 2)
+    # a given start is taken as it is
+    f, calls = _count(np.exp)
+    derivative(f, 1.0, richardson=True, step=0.1)
+    assert sum(calls) == 2 * 12
+
+
+def test_richardson_points_are_independent():
+    x = np.array([0.7, 3.0, 40.0, 250.0, 1e3, 3e4, 2e5])
+    together = derivative(np.sin, x, richardson=True)
+    np.testing.assert_allclose(together.value, np.cos(x), rtol=0, atol=1e-10)
+    for point, value, error in zip(x, together.value, together.error):
+        single = derivative(np.sin, point, richardson=True)
+        assert single.value == value and single.error == error
+
+
+def test_richardson_error_estimate_tells_an_unresolved_contradiction():
+    # the plain result sees the kink at 1e-9, no extrapolation gets below it
+    def f(x):
+        return np.abs(x - 1e-9)
+
+    result = derivative(f, 0.0, richardson=True)
+    assert abs(result.value + 1) <= 10 * result.error
+
+
+def test_richardson_of_noisy_functions_keeps_the_large_steps():
+    rng = np.random.default_rng(0)
+
+    def f(x):
+        return np.sin(x) * (1 + 1e-10 * rng.standard_normal(np.shape(x)))
+
+    errors = [
+        abs(derivative(f, x, richardson=True).value - np.cos(x))
+        for x in np.linspace(0.5, 3, 40)
+    ]
+    # the plain step would give errors of 1e-5
+    assert np.median(errors) < 1e-8
+
+
+def test_stencil_points_are_floating_point_numbers():
+    points = []
+
+    def f(x):
+        points.append(np.array(x, dtype=float))
+        return np.sin(x)
+
+    result = derivative(f, 1000.0, step=1e-9)
+    left, right = np.concatenate([p.ravel() for p in points])[:2]
+    assert (right - 1000.0) == (1000.0 - left)
+    assert abs(result.value - np.cos(1000.0)) <= result.error
+
+
+def test_gradient_jacobian_and_hessian_far_from_the_origin():
+    x = [250.0, 2.0]
+    result = gradient(lambda v: np.sin(v[0]) * v[1], x, richardson=True)
+    exact = np.array([2 * np.cos(250.0), np.sin(250.0)])
+    assert np.all(np.abs(result.value - exact) <= 10 * result.error)
+    assert np.all(result.error < 1e-9)
+    result = jacobian(
+        lambda v: np.array([np.sin(v[0]) * v[1], np.cos(3 * v[0])]),
+        x,
+        richardson=True,
+    )
+    exact = np.array([exact, [-3 * np.sin(750.0), 0.0]])
+    assert np.all(np.abs(result.value - exact) <= 10 * result.error)
+    assert np.all(result.error < 1e-8)
+    result = hessian(lambda v: np.sin(v[0]) * v[1], x, richardson=True)
+    exact = np.array([[-2 * np.sin(250.0), np.cos(250.0)], [np.cos(250.0), 0.0]])
+    assert np.all(np.abs(result.value - exact) <= 10 * result.error)
+    assert np.all(result.error < 1e-7)
