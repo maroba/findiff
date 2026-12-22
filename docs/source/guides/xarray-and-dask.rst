@@ -59,6 +59,20 @@ holds the cell centers). A grid given with the name,
 without a coordinate needs one. Derivatives on staggered grids (``to``)
 change the shape and are not available with names.
 
+With ``period``, a uniform coordinate that fills the period, such as a
+longitude from 0 to 358 in steps of 2 with ``period=360``, is the periodic
+uniform grid, and the result is that of ``periodic=True``. If the step
+across the end of the period differs from the others, the grid is taken as
+a non-uniform one, as for any other coordinate that is not uniform.
+
+A coefficient in a DataArray stands to the right of the operator, where it
+is differentiated with the data (``Diff("x") * c`` is the derivative of
+``c * u``). A DataArray to the left of an operator, ``c * Diff("x")``, is
+evaluated by xarray, which does not know operators and raises a
+``ValueError`` about dimensions; multiply the result instead,
+``c * Diff("x")(u)``, or use the array of the coefficient,
+``c.values * Diff("x")``, whose axes must be those of the data.
+
 Operators with axis indices, such as ``Diff(0, h)``, ``SmoothDiff`` or
 ``Filter``, work on DataArrays too: they act on the axes of the
 underlying array, and the result is again a DataArray.

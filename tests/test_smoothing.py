@@ -293,7 +293,8 @@ def test_tv_derivative_iterations_and_tolerance():
     x, f = noisy(81)
     h = x[1] - x[0]
     tight = tv_derivative(f, h, 1e-3, tol=1e-9)
-    loose = tv_derivative(f, h, 1e-3, iterations=3)
+    with pytest.warns(RuntimeWarning, match="did not converge in 3 iterations"):
+        loose = tv_derivative(f, h, 1e-3, iterations=3)
     assert np.max(np.abs(loose - tight)) > np.max(
         np.abs(tv_derivative(f, h, 1e-3) - tight)
     )

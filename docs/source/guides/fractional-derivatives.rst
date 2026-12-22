@@ -54,7 +54,7 @@ first grid point. The half derivative of :math:`x` is
     h = x[1] - x[0]
 
     half = FractionalDiff(0, 0.5, h=h)
-    print(np.abs(half(x) - 2 * np.sqrt(x / np.pi)).max())  # 1.8e-15
+    print(np.abs(half(x) - 2 * np.sqrt(x / np.pi)).max())  # 1.3e-15
 
 The result is exact here, because the formula is exact for polynomials of
 low degree. The Grünwald-Letnikov formula is of first order. ``acc`` sets the
@@ -199,10 +199,10 @@ negative definite:
     print(u.max(), u[np.abs(x) > 0.5].max())  # 0.465 0.0016
 
 Without ``shifted=True``, the same computation ends with values of
-:math:`10^{75}`. The shifted formulas assume that the function vanishes at
-the terminal and outside of the grid, as with the boundary conditions
-:math:`u = 0` here; they have no starting weights and only the
-Riemann-Liouville kind.
+:math:`10^{46}` (and of :math:`10^{75}` with ``acc=1``). The shifted
+formulas assume that the function vanishes at the terminal and outside of
+the grid, as with the boundary conditions :math:`u = 0` here; they have no
+starting weights and only the Riemann-Liouville kind.
 
 
 Weights and Matrices
@@ -226,3 +226,13 @@ matrix of the operator is a full triangle along its axis (and full with
 Equations in one dimension with thousands of points are no problem; in two
 dimensions, the matrix has :math:`n^2/2` entries for each of the :math:`n`
 lines.
+
+The weights and the starting weights are computed with as many digits as
+the grid needs and then rounded, so the accuracy orders hold on grids of
+any size. What remains is the round-off of the sum itself, as for any
+derivative: about :math:`10^{-16} h^{-\alpha}` times the size of the data,
+and more for a high ``acc``, whose starting weights are larger. The
+derivative of order 2.5 of :math:`e^x` on 6400 points has a relative error
+of :math:`2 \cdot 10^{-5}` with ``acc=2`` and of :math:`3 \cdot 10^{-3}`
+with ``acc=6``, all of it round-off: on such grids, a high accuracy order
+does not pay for :math:`\alpha > 2`.

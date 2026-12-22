@@ -193,6 +193,62 @@
   0.25, 0: 1, 1: 0.25}, [-1, 0, 1], coefficients=[-0.5, 0, 0.5])`, whose error is 0.33 for
   `sin` on every grid. It returns 0 for such a scheme, and a negative number if the error
   grows on finer grids. The scheme itself is used as before.
+- `FractionalDiff` with a high `acc` lost its accuracy on grids of more than a few hundred
+  points and returned values without a correct digit on larger ones, without a warning: the
+  starting weights are small differences of numbers that grow like a power of the number of
+  points, and nothing was left of them in floating point numbers. The Caputo derivative of
+  order 1.5 of `exp(x)` with `acc=6` had the relative error 5e-4 on 1601 points and 15 on 6401
+  points; the errors are now 2e-8 and 3e-7, the round-off of the sum. The weights are computed
+  with integers of as many bits as the number of points needs, so the accuracy order holds on
+  grids of any size, up to the round-off of the sum itself, about `1e-16 / h**alpha` times the
+  size of the data and more for a high `acc`. The weights also change on small grids: for
+  `alpha = 2.5`, `acc=6` and 60 points, they were off by up to 5e-5 of the largest one and are
+  now off by 2e-11. This did not show for smooth functions, but for other data: for noise on
+  401 points, `alpha = 1.5` and `acc=6`, the result was off by more than its size.
+  `exponents` that are not integers take longer on large grids: 3 seconds for three of them
+  on 10000 points.
+- `findiff.fractional.fractional_weights` lost up to 7 digits: for `alpha = 2.5` and `acc=6`,
+  the weights had relative errors of 1e-10 from the 100th one on and of up to 1e-9, and the
+  sum of 30000 weights, 2.8e-12, came out as 2.3e-12. The weights are now rounded correctly.
+  For orders that are non-negative integers, the weights beyond the last one of the difference
+  formula are exactly zero; `fractional_weights(2, 8, acc=3)[7]` was 7e-17.
+- `FractionalDiff` and `SmoothDiff` return single precision for single precision data, as
+  `Diff` does; they returned double precision. With dask arrays, all operators return the
+  precision that they return for NumPy arrays; `float32` came back as `float64` and
+  `complex64` as `complex128`.
+- `Diff("lon", period=360)` applied to a DataArray whose coordinate is uniform raised a
+  `ValueError` ("`period` is only needed for ... a non-uniform grid"), while it worked for a
+  coordinate that is not uniform. A period of the number of points times the spacing now gives
+  the periodic uniform grid, with the result of `periodic=True`. With another period, the step
+  across the end of the period differs from the others, and the grid is treated as the
+  non-uniform periodic grid that it is, as with `Diff(axis, coordinates, period=...)`.
+- `SmoothDiff(..., degree=0, deriv=0)`, the moving average, was refused although the degree
+  only has to be at least `deriv`. The window has at least 3 points.
+- `SmoothDiff.set_grid` had no effect: `(SmoothDiff(0, 0.01) + Diff(0)).set_grid({0: 0.5})`
+  left the spacing 0.01 in the first operator. It now takes the spacing or the coordinates of
+  its axis from the grid, and keeps its own if the grid does not have this axis.
+- `tv_derivative` returned its last iterate without a word when `iterations` did not suffice
+  for the tolerance; with `iterations=3` the example of its docstring is off by 0.9, and the
+  default of 10000 iterations does not always suffice for 400 points. It now gives a
+  `RuntimeWarning` that says by how much the tolerances are missed.
+- `SymbolicDiff` raises a `ValueError` that names the problem, instead of a bare `IndexError`,
+  if there are not more offsets than the degree of the derivative or if offsets repeat, and
+  for a degree that is not a non-negative integer; a negative degree gave the formula of
+  another derivative.
+- `findiff.grids.geometric`, `tanh_stretched` and `chebyshev_nodes` returned NaN (with
+  overflow warnings) or coordinates that repeat when the smallest spacing is below the
+  resolution of floating point numbers, as in `geometric(0, 1, 2000, ratio=1.5)` or
+  `tanh_stretched(0, 1, 100, strength=50)`. They raise a `ValueError`.
+- A `Diff` on a non-uniform grid kept a reference to the coordinate array it was given. If
+  the array was changed in place afterwards, the operator used the old coordinates where it
+  had already computed its weights and the new ones elsewhere, for example for another
+  accuracy order. The grid axis now keeps a copy of the coordinates (8 bytes per point).
+- Guides: the numbers printed in the guide on noisy data come out when its examples are run
+  from top to bottom, also if some are left out; the guide on fractional derivatives named
+  the result of `acc=1` (1e75) for an unstable computation with `acc=2` (1e46); the guide on
+  basic derivatives showed the result of `coefficients` in an old form. The guide on xarray
+  says what a DataArray to the left of an operator does: xarray evaluates `c * Diff("x")` and
+  raises a `ValueError`; write `c * Diff("x")(u)` or `c.values * Diff("x")`.
 
 ## Version 0.17.0
 

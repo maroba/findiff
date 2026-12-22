@@ -31,6 +31,21 @@ if TYPE_CHECKING:
 ErrorEstimate = namedtuple("ErrorEstimate", ["derivative", "error", "extrapolated"])
 
 
+def _keep_precision(result, f):
+    """The result of an operator in the precision of the data `f`: like
+    NumPy, operators keep single precision data in single precision."""
+    dtype = getattr(f, "dtype", None)
+    if (
+        type(result) is np.ndarray
+        and isinstance(dtype, np.dtype)
+        and dtype.kind in "fc"
+        and result.dtype.kind == dtype.kind
+        and result.dtype.itemsize > dtype.itemsize
+    ):
+        result = result.astype(dtype)
+    return result
+
+
 def _accept_labeled(call):
     """Wraps the __call__ of an operator so that it also accepts xarray
     DataArrays and dask arrays (see findiff.labeled)."""
@@ -974,18 +989,7 @@ class Diff(Expression):
         differentiator = self._differentiator_for(
             self.acc if acc is None else acc, np.ndim(f)
         )
-        result = differentiator(f)
-        # Like NumPy, keep single precision data in single precision.
-        dtype = getattr(f, "dtype", None)
-        if (
-            type(result) is np.ndarray
-            and isinstance(dtype, np.dtype)
-            and dtype.kind in "fc"
-            and result.dtype.kind == dtype.kind
-            and result.dtype.itemsize > dtype.itemsize
-        ):
-            result = result.astype(dtype)
-        return result
+        return _keep_precision(differentiator(f), f)
 
     def _differentiator_for(self, acc, ndim):
         """The differentiator for arrays of *ndim* dimensions.

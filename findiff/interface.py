@@ -89,7 +89,13 @@ class Diff(_Diff):
             For a periodic non-uniform grid: the length after which the grid
             repeats, for example 2*pi for points between 0 and 2*pi without
             the end point. Giving it makes the axis periodic. Not needed on
-            uniform grids.
+            uniform grids, whose period is the number of points times the
+            spacing. With the name of a dimension whose coordinate is
+            uniform, a period that equals the number of points times the
+            spacing gives the periodic uniform grid, the same as
+            ``periodic=True``; with another period, the step across the end
+            of the period differs from the others, and the grid is treated
+            as a non-uniform one.
         optimized : int, optional
             Use a dispersion-optimized stencil with this (odd) number of points
             in the interior (Tam and Webb, 1993), e.g. ``optimized=7`` with

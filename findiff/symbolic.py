@@ -1,3 +1,5 @@
+import numbers
+
 from sympy import Add, IndexedBase, Matrix, Rational, Symbol, factorial, linsolve
 
 
@@ -85,6 +87,14 @@ class SymbolicDiff:
             The degree of the partial derivative.
 
         """
+        if (
+            isinstance(degree, bool)
+            or not isinstance(degree, numbers.Integral)
+            or degree < 0
+        ):
+            raise ValueError(
+                "`degree` must be a non-negative integer, got %r." % (degree,)
+            )
         self.mesh = mesh
         self.axis = axis
         self.degree = degree
@@ -95,6 +105,14 @@ class SymbolicDiff:
 
         if self.mesh.ndims != len(at):
             raise ValueError("Index tuple must match the number of dimensions!")
+        offsets = list(offsets)
+        if len(set(offsets)) != len(offsets):
+            raise ValueError("The offsets must be distinct, got %r." % (offsets,))
+        if len(offsets) <= self.degree:
+            raise ValueError(
+                "A derivative of degree %d needs at least %d offsets, got %d: %r."
+                % (self.degree, self.degree + 1, len(offsets), offsets)
+            )
 
         coefs = self._compute_coefficients(f, at, offsets)
         terms = []

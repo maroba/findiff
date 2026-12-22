@@ -186,6 +186,21 @@ integers below :math:`p + \lceil\alpha\rceil` by default. The extra
 as well, where the error of a formula exact up to degree :math:`s - 1` is
 :math:`O(h^{s - \alpha})`.
 
+The right-hand side of this system is the difference between the derivative
+of the power, :math:`\Gamma(q + 1) / \Gamma(q + 1 - \alpha)\, n^{q - \alpha}`,
+and the sum :math:`\sum_k \omega_k (n - k)^q`. Both grow like
+:math:`n^{q - \alpha}`, while their difference stays small: with floating
+point numbers, none of its digits is left beyond a few hundred points, and
+the recurrence for the weights :math:`\omega_k` loses digits as well.
+``FractionalDiff`` therefore computes the weights, the sums and the
+derivatives of the powers as integers in units of :math:`2^{-b}`, with as
+many bits :math:`b` as the number of points needs, and rounds only the
+difference. For integer exponents, the sums cost no multiplications:
+:math:`n^q` is a combination of the binomial coefficients
+:math:`\binom{n}{j}`, and the sum of the weights with :math:`\binom{n -
+k}{j}` is the :math:`(j + 1)`-fold partial sum of the weights. For other
+exponents, the sums are the digits of a product of two long integers.
+
 The **Caputo** derivative needs no separate formula: its starting weights
 make the formula exact for the Caputo derivatives of the powers, which are
 zero for the integers below :math:`\lceil\alpha\rceil`. The Taylor

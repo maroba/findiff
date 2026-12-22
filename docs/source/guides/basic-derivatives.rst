@@ -60,12 +60,15 @@ finite difference coefficients:
 
 .. code:: python
 
-    {'backward': {'coefficients': array([-1.,  4., -5.,  2.]),
-      'offsets': array([-3, -2, -1,  0])},
-     'center': {'coefficients': array([ 1., -2.,  1.]),
-      'offsets': array([-1,  0,  1])},
-     'forward': {'coefficients': array([ 2., -5.,  4., -1.]),
-      'offsets': array([0, 1, 2, 3])}}
+    {'center': {'coefficients': [1.0, -2.0, 1.0],
+                'offsets': array([-1,  0,  1]),
+                'accuracy': 2},
+     'forward': {'coefficients': [2.0, -5.0, 4.0, -1.0],
+                 'offsets': array([0, 1, 2, 3]),
+                 'accuracy': 2},
+     'backward': {'coefficients': [-1.0, 4.0, -5.0, 2.0],
+                  'offsets': array([-3, -2, -1,  0]),
+                  'accuracy': 2}}
 
 Higher accuracy orders are easy:
 

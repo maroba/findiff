@@ -60,7 +60,7 @@ derivatives (``deriv=2``) and along any axis of an array of any dimension:
 
     xs = np.sort(np.concatenate([[0, 2 * np.pi], rng.uniform(0, 2 * np.pi, 300)]))
     fs = np.sin(xs) + 0.01 * rng.standard_normal(xs.size)
-    rms(SmoothDiff(0, xs, window=31, degree=3)(fs) - np.cos(xs))   # 0.023
+    rms(SmoothDiff(0, xs, window=31, degree=3)(fs) - np.cos(xs))   # 0.024
 
     d2_dx2 = SmoothDiff(0, h, window=41, degree=4, deriv=2)
     rms(d2_dx2(f) + np.sin(x))   # 0.29
@@ -104,6 +104,7 @@ the data, stay sharp, and between them the derivative tends to be constant:
 
 .. code:: python
 
+    rng = np.random.RandomState(9)
     g = np.abs(x - np.pi) + 0.01 * rng.standard_normal(x.size)
     jump = np.sign(x - np.pi)
     rms(tv_derivative(g, h, alpha=1e-3) - jump)               # 0.045
@@ -112,7 +113,8 @@ the data, stay sharp, and between them the derivative tends to be constant:
 Both take 1D data on a uniform grid and solve linear systems with dense
 matrices of the size of the data, so they are meant for series of up to a
 few thousand points. :func:`~findiff.tv_derivative` iterates; ``tol`` and
-``iterations`` control when it stops.
+``iterations`` control when it stops, and it warns if the iterations end
+before the tolerance is met.
 
 The gallery example :doc:`../gallery/noisy_data` compares all of them,
 and :doc:`../theory/noisy-data` explains how they work and how to choose
