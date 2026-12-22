@@ -20,6 +20,27 @@
   functions like `cos(3 * x)`. Results change in the last digits, and the error estimates are
   larger, by a factor of about 2 near the origin and by more far from it. Ridders' method no
   longer evaluates its first stencil twice.
+- Non-uniform grids with integer coordinates, such as `Diff(0, np.arange(40) * 1000, acc=6)`,
+  gave less accurate or wrong derivatives without a warning: the powers of the coordinate
+  differences in the equations for the weights overflowed 64 bit integers (second derivative
+  with `acc=6` on this grid: error 1e-3 instead of 5e-8). Integer coordinates are now converted
+  to floating point numbers, also in `findiff.coefs.coefficients_non_uni`.
+- `Stencil` raises a `ValueError` if its points cannot represent the derivative, instead of
+  returning an empty stencil or the stencil of another derivative: `Stencil([-1, 0, 1],
+  {(3,): 1})` and the mixed derivative `{(1, 1): 1}` on the five points of a cross gave `{}`,
+  and `{(0, 2): 1}` on the four diagonal neighbors gave the Laplacian. It also raises for
+  offsets that are not integers, which were truncated, and for derivatives with another number
+  of orders than axes. `Stencil.accuracy` no longer depends on the spacing; it was `None` for
+  spacings above about 1400. A stencil with offsets whose powers exceed 64 bit integers (25
+  points along an axis) no longer fails with a casting error.
+- An operator with a number to the right of a derivative, like `(Diff(0, h) * 2)(f)` or
+  `(Diff(0, h) + 2)(f)`, repeated `f` if it was a list or a tuple and returned an array of
+  twice the length, or failed. Lists and tuples are converted to arrays first.
+- `Diff(axis, h, optimized=n)` on a grid with fewer than `n - 1` points raises a
+  `GridSizeError` instead of a `ValueError` about shapes that cannot be broadcast.
+- `eigs`, `eigsh` and `stencil` accept the shape of a 1D grid as a number, as `matrix` does.
+  The matrix of a complex multiple of the identity (`ScalarOperator(2j)`) is complex instead
+  of failing.
 
 ## Version 0.17.0
 

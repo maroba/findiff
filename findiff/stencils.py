@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import numbers
 from collections.abc import Sequence
 from itertools import product
 from typing import TYPE_CHECKING, Any
@@ -35,7 +36,9 @@ class StencilSet:
         midpoints.
         """
 
-        self.shape = tuple(shape)
+        if isinstance(shape, numbers.Integral):
+            shape = (shape,)
+        self.shape = tuple(int(n) for n in shape)
         self.diff_op = diff_op
         self.output_shape = tuple(diff_op.output_shape(self.shape))
         self._shift = tuple(diff_op._output_shift(self.shape))
@@ -208,6 +211,13 @@ class Stencil:
         else:
             ndims = len(offsets[0])
             self.offsets = offsets
+        for off in self.offsets:
+            if len(off) != ndims or any(o != int(o) for o in off):
+                raise ValueError(
+                    "The offsets of a stencil must be integers, the positions "
+                    "of grid points relative to the point of evaluation, with "
+                    "one entry per axis; got %r." % (tuple(off),)
+                )
 
         if spacings is None:
             spacings = [1] * ndims
@@ -367,22 +377,26 @@ class Stencil:
         for order in range(deriv_order, deriv_order + 10):
             terms = self._multinomial_powers(order)
             for term in terms:
-                row = self._system_matrix_row(term)
-                resid = np.sum(np.array(self.sol) * np.array(row))
-                if abs(resid) > tol and term not in self.partials:
+                # The weights carry the inverse powers of the spacings, so
+                # the residual is compared with the size of its terms.
+                products = np.array(self.sol) * np.array(self._system_matrix_row(term))
+                if (
+                    abs(np.sum(products)) > tol * np.sum(np.abs(products))
+                    and term not in self.partials
+                ):
                     return order - deriv_order
 
     def _make_stencil(self):
+        for term in self.partials:
+            if len(term) != self.ndims:
+                raise ValueError(
+                    "The derivative %r needs one order per axis of the "
+                    "%d-dimensional offsets." % (tuple(term), self.ndims)
+                )
         sys_matrix, taylor_terms = self._system_matrix()
-        rhs = [0] * len(self.offsets)
+        rhs = [self._wanted(term) for term in taylor_terms]
 
-        for i, term in enumerate(taylor_terms):
-            if term in self.partials:
-                weight = self.partials[term]
-                multiplicity = np.prod([math.factorial(a) for a in term])
-                vol = np.prod([self.spacings[j] ** term[j] for j in range(self.ndims)])
-                rhs[i] = weight * multiplicity / vol
-
+        self._check_representation(sys_matrix, taylor_terms, rhs)
         sol = np.linalg.solve(sys_matrix, rhs)
         assert len(sol) == len(self.offsets)
         # plain Python numbers print without NumPy type names
@@ -391,6 +405,50 @@ class Stencil:
             for off, coef in zip(self.offsets, sol)
             if coef != 0
         }
+
+    def _wanted(self, term):
+        """The right hand side of the equation for a term of the Taylor
+        expansion: the weight of the derivative, or zero."""
+        weight = self.partials.get(term, 0)
+        if weight == 0:
+            return 0
+        multiplicity = np.prod([math.factorial(a) for a in term])
+        vol = np.prod([self.spacings[j] ** term[j] for j in range(self.ndims)])
+        return weight * multiplicity / vol
+
+    def _check_representation(self, sys_matrix, taylor_terms, rhs):
+        """Makes sure that the stencil is the wanted derivative.
+
+        The equation system holds the linearly independent equations only.
+        An equation that depends on them must be satisfied all the same:
+        on the points -1, 0, 1, the third derivative has the equation of the
+        first one, and cannot be told from it.
+        """
+        rhs = np.asarray(rhs, dtype=float)
+        highest = max(sum(term) for term in self.partials)
+        for order in range(highest + 1):
+            for term in self._multinomial_powers(order):
+                if term in taylor_terms:
+                    continue
+                # the equation of the term in terms of those of the system
+                row = np.array(self._system_matrix_row(term), dtype=float)
+                parts = np.linalg.solve(sys_matrix.T, row)
+                parts[np.abs(parts) < 1.0e-8 * max(np.abs(parts).max(), 1)] = 0
+                implied = parts @ rhs
+                wanted = self._wanted(term)
+                size = np.sum(np.abs(parts * rhs)) + abs(wanted)
+                if abs(implied - wanted) > 1.0e-6 * size:
+                    raise ValueError(
+                        "The offsets %r cannot represent the derivative %r: "
+                        "on these points, the equation of the derivative %r "
+                        "follows from those of other derivatives and "
+                        "contradicts them. Use more or other points."
+                        % (
+                            [tuple(off) for off in self.offsets],
+                            self.partials,
+                            tuple(term),
+                        )
+                    )
 
     def _system_matrix(self):
         rows = []
@@ -415,7 +473,7 @@ class Stencil:
                     rows.append(row)
                     used_taylor_terms.append(term)
                 if len(rows) == len(self.offsets):
-                    return np.array(rows), used_taylor_terms
+                    return np.array(rows, dtype=float), used_taylor_terms
         raise Exception("Not enough terms. Try to increase max_order.")
 
     def _system_matrix_row(self, powers):

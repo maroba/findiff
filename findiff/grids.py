@@ -53,6 +53,10 @@ class NonEquidistantAxis(GridAxis):
             raise ValueError(
                 "The coordinates of a non-uniform axis must be strictly monotonic."
             )
+        if coords_np.dtype.kind in "iub":
+            # the powers of integer coordinates overflow in the equations
+            # for the weights
+            coords = coords_np.astype(float)
         self.coords = coords
         self.period = None
         if periodic:

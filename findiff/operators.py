@@ -480,6 +480,7 @@ class Expression(ABC):
         """
         from scipy.sparse.linalg import eigs as _eigs
 
+        shape = _as_shape(shape)
         A = self._square_matrix(shape, "An eigenvalue problem")
         B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
@@ -566,6 +567,7 @@ class Expression(ABC):
         """
         from scipy.sparse.linalg import eigsh as _eigsh
 
+        shape = _as_shape(shape)
         A = self._square_matrix(shape, "An eigenvalue problem")
         B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
@@ -626,6 +628,9 @@ class FieldOperator(Expression):
     def __call__(self, f, *args, **kwargs):
         if isinstance(f, Expression):
             f = f(*args, **kwargs)
+        if isinstance(f, (list, tuple)):
+            # a number times a list would repeat the list
+            f = np.asarray(f)
         return self.value * f
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
@@ -653,11 +658,9 @@ class ScalarOperator(FieldOperator):
         return str(self.value)
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
-        siz = np.prod(shape)
-        mat = sparse.lil_matrix((siz, siz))
-        diag = list(range(siz))
-        mat[diag, diag] = self.value
-        return sparse.csr_matrix(mat)
+        siz = int(np.prod(shape))
+        dtype = np.result_type(self.value, float)
+        return sparse.diags(np.full(siz, self.value, dtype=dtype), format="csr")
 
 
 class Identity(ScalarOperator):

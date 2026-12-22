@@ -222,6 +222,9 @@ class _FinDiffUniform(_FinDiffBase):
         # The one-sided stencils at the boundary must fit into the grid.
         num_bndry_points = len(self.center["coefficients"]) // 2
         required = num_bndry_points + int(max(self.forward["offsets"]))
+        # ... and with a wide stencil in the interior, the points near the
+        # two boundaries must not overlap.
+        required = max(required, 2 * num_bndry_points)
         if npts < required:
             raise GridSizeError(
                 "The grid has only %d points along axis %d, but the derivative of "

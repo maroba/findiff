@@ -411,6 +411,7 @@ def coefficients_non_uni(deriv, acc, coords, idx):
 
     _validate_deriv(deriv)
     _validate_acc(acc)
+    coords = _as_float(coords)
 
     num_central = 2 * math.floor((deriv + 1) / 2) - 1 + acc
 
@@ -482,6 +483,7 @@ def calc_coefs_non_uni_batched(deriv, acc, coords):
     """
     _validate_deriv(deriv)
     _validate_acc(acc)
+    coords = _as_float(coords)
 
     num_central = 2 * math.floor((deriv + 1) / 2) - 1 + acc
     num_coef = num_central + 1 if deriv % 2 == 0 else num_central
@@ -528,6 +530,15 @@ def calc_coefs_non_uni_batched(deriv, acc, coords):
         },
         "num_bndry": num_side,
     }
+
+
+def _as_float(coords):
+    """Integer coordinates as floating point numbers: their powers in the
+    equations for the weights overflow."""
+    dtype = getattr(coords, "dtype", None)
+    if dtype is None or np.dtype(dtype).kind in "iub":
+        return np.asarray(coords, dtype=float)
+    return coords
 
 
 def _solve_non_uni_batched(coords, indices, p, q, deriv):
