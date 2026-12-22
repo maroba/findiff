@@ -80,9 +80,10 @@ class Diff(_Diff):
             same points.
         upwind : number or array, optional
             Use upwind stencils for the first derivative: the velocity of the
-            flow, or just its sign. The stencils take one point more from the
-            side the flow comes from (from the left for positive values); an
-            array chooses the side at each grid point. With `upwind`, `acc`
+            flow, or just its sign. The stencils take more points from the
+            side the flow comes from (from the left for positive values): one
+            more for odd `acc`, two more for even `acc`. An array chooses the
+            side at each grid point. With `upwind`, `acc`
             can be any positive integer, e.g. 1 or 3. Powers apply the upwind
             derivative repeatedly.
         period : float, optional

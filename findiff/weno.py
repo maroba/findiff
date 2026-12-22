@@ -9,7 +9,8 @@ jumps:
 - WENO (Jiang and Shu, 1996) weights three candidate stencils of three
   points by their smoothness; of fifth order where the function is smooth.
 - ENO (Harten, Engquist, Osher and Chakravarthy, 1987) picks the smoothest
-  candidate stencil, by comparing divided differences; of order 2 or 3.
+  candidate stencil, by comparing divided differences; of third order, or
+  with two points per stencil of second order except at extrema.
 - TVD schemes (van Leer, Sweby) limit the slope of a linear reconstruction
   with a flux limiter, so that no new maxima or minima appear; of second
   order except at extrema.
@@ -135,7 +136,7 @@ class _Reconstruction(Expression):
         if side < 0:
             # the mirror image: reverse the axis, differentiate, reverse back
             return -xp.flip(self._derivative(xp.flip(f, axis=0), 1), axis=0)
-        scale = xp.max(xp.abs(f)) if f.size else 0
+        scale = _variation(f, xp)
         if self._axis.periodic:
             # interface i + 1/2 for i = 0, ..., n - 1
             values = [xp.roll(f, -k, axis=0) for k in (-2, -1, 0, 1, 2)]
@@ -170,6 +171,20 @@ def _mask(condition, xp):
     return xp.asarray(condition.astype(float))
 
 
+def _variation(f, xp):
+    """The size of the variation of the data: the largest minus the
+    smallest value, which does not change if a constant is added to the
+    data. Variations at the level of rounding errors, 1e-10 times the
+    largest absolute value, count as none."""
+    if not f.size:
+        return 0
+    parts = (xp.real(f), xp.imag(f)) if f.dtype.kind == "c" else (f,)
+    spread = xp.max(parts[0]) - xp.min(parts[0])
+    for part in parts[1:]:
+        spread = xp.maximum(spread, xp.max(part) - xp.min(part))
+    return xp.maximum(spread, 1e-10 * xp.max(xp.abs(f)))
+
+
 class WENO(_Reconstruction):
     """The first derivative with the fifth order WENO scheme.
 
@@ -200,7 +215,9 @@ class WENO(_Reconstruction):
         array is the speed in the flux splitting.
     eps : float
         Keeps the weights finite where the function is constant, relative
-        to the square of the largest absolute value of the function.
+        to the square of the variation of the function: its largest minus
+        its smallest value over the array. Adding a constant to the
+        function does not change the weights.
 
     Near a non-periodic boundary, only the candidate stencils that fit into
     the grid are used, and at the boundary points themselves the derivative
@@ -254,9 +271,9 @@ def _reconstruct(values, valid, eps, xp, scale=1.0):
     """The WENO5 value at the interfaces i + 1/2 from the values at
     i - 2, ..., i + 2, with candidate stencils masked by `valid`.
 
-    The smoothness is measured in units of `scale`, the size of the data,
-    so that `eps` is relative to it and the squares of small data do not
-    underflow; data that vanish have the scale 0."""
+    The smoothness is measured in units of `scale`, the size of the
+    variation of the data, so that `eps` is relative to it and the squares
+    of small data do not underflow; data that vanish have the scale 0."""
     candidates = _candidates(values)
     unit = xp.where(scale > 0, scale, 1.0)
     fm2, fm1, f0, fp1, fp2 = [value / unit for value in values]
@@ -277,22 +294,27 @@ def _reconstruct(values, valid, eps, xp, scale=1.0):
 
 
 class ENO(_Reconstruction):
-    """The first derivative with the ENO scheme of order 2 or 3.
+    r"""The first derivative with the ENO scheme of order 2 or 3.
 
     ENO (essentially non-oscillatory) schemes reconstruct the values between
     grid points from the smoothest of several candidate stencils on the
     upwind side, chosen point by point by comparing divided differences. At
     a jump, they take the stencil on the smooth side, so they do not
-    oscillate. Where the function is smooth they are of order `order`; WENO,
-    which combines the candidates of ENO3 with weights, is of fifth order
-    there. Like WENO, they are nonlinear and have no matrix.
+    oscillate. Where the function is smooth, ``order=3`` is of third order,
+    also at extrema. ``order=2`` is of second order where the function is
+    monotone, and in the mean, but of first order at smooth extrema: where
+    the choice of the stencil changes, the derivative is off by
+    :math:`h |f''| / 2`. WENO, which combines the candidates of ENO3 with
+    weights, is of fifth order where the function is smooth. Like WENO, ENO
+    schemes are nonlinear and have no matrix.
 
     Parameters
     ----------
     axis, grid, periodic, upwind, flux, speed
         As for :class:`WENO`.
     order : int
-        The order of the reconstruction: 2 or 3.
+        The order of the reconstruction: 2 (lines through two points) or
+        3 (parabolas through three points).
 
     Examples
     --------

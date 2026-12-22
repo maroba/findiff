@@ -249,6 +249,59 @@
   basic derivatives showed the result of `coefficients` in an old form. The guide on xarray
   says what a DataArray to the left of an operator does: xarray evaluates `c * Diff("x")` and
   raises a `ValueError`; write `c * Diff("x")(u)` or `c.values * Diff("x")`.
+- `stable_time_step` failed with "The eigenvalues of the operator could not be estimated" on
+  grids with more than 400 points for upwind differences and for advection with diffusion, and
+  `TimeDependentPDE.solve` then skipped its warning about an unstable explicit time step:
+  forward Euler with first order upwind differences at the Courant number 3 warned on 400
+  points and not on 401. On such grids the values of the symbol of the operator now take the
+  place of the eigenvalues; on periodic grids they are the eigenvalues, and the results agree
+  with those from all eigenvalues to about 0.1 % on 800 and 1500 points. For operators with
+  coefficient arrays, the symbol with frozen coefficients is used where the eigenvalues cannot
+  be estimated (a velocity field `1 + 0.5 * sin(2 * pi * x)` with first order upwind
+  differences on 1000 points: `h / max(a)`).
+- `stable_time_step` and the time step check of `solve` took the eigenvalues alone also for
+  operators whose matrix is not normal, such as upwind differences with an inflow boundary.
+  For first order upwind differences all eigenvalues are `-a / h`, so that forward Euler was
+  called stable up to the Courant number 2, while a pulse advected at 1.5 left values of 1e9
+  on 100 points and 1e55 on 300 points behind without a warning; with `acc=2` and `rk4` at
+  1.5 (limit of the eigenvalues: 1.86) it was 1e201. For such operators the symbol at all
+  wavenumbers counts as well (the von Neumann condition): the limits are the Courant numbers
+  1 for forward Euler and 1.39 for `rk4` with `acc=1`, and 0.70 for `rk4` with `acc=2`.
+  `solve` now also warns for runs on such grids in which the growth stays small, with Courant
+  numbers between this limit and the one of the eigenvalues (third order upwind differences
+  with `rk4` at 1.8, where the limit is 1.75).
+- `stable_time_step` returned small numbers that only reflected the tolerance of its search
+  where no time step is stable: for centered differences of the advection equation on 30
+  points 5.6e-05 with `ssprk2` and 4.7e-05 with `ab2` and `bdf3`. It returns 0 there, as it
+  did for forward Euler. For an operator with a growing mode, like `u_t = u_xx + 5 u`, the
+  implicit methods gave 0 (`backward-euler`), 4.6e-05 (`crank-nicolson`) and 2.9e-05 (`bdf2`)
+  with warnings about a division by zero; modes that grow in the exact solution may now grow
+  up to twice as fast, which gives 0.159, 0.383 and 0.275. A second derivative with `acc=6`
+  and without boundary conditions has such modes; `rk4` gave 0.0025 `h**2` on up to 400 points
+  and 0.46 `h**2` on more, and gives 0.46 `h**2` now. The eigenvalue zero of a second
+  derivative without boundary conditions is computed as a cluster of small numbers in all
+  directions of the complex plane, which made the result 0 for forward Euler with `acc=4` and,
+  depending on the number of points, with `acc=2`; such eigenvalues are recognized by their
+  eigenvectors and no longer count. With forward Euler, limits below about `1e-5 / |eigenvalue|`
+  cannot be told from 0 and are returned as 0. The docstring states what is returned.
+- `WENO` oscillated at jumps of data with a large mean: `eps` was relative to the square of the
+  largest absolute value of the data, so that a constant added to the data changed the
+  weights. A square wave of height 1 advected with `ssprk3` had over- and undershoots of 3e-4
+  without an offset, 0.03 with the offset 100 and 0.08 with 1e4. `eps` is now relative to the
+  square of the variation of the data, its largest minus its smallest value, and the result
+  does not depend on a constant added to the data (3e-4 for all offsets). Results for data
+  of both signs change a little, since the variation of a sine is twice its largest value.
+- For problems of second order in time, `MOLSolution.v` at Dirichlet points was not the time
+  derivative of the boundary values with the methods `verlet`, `rk4` and `crank-nicolson`,
+  but the integral of the operator applied to the solution there: for the wave equation with
+  `u(0, t) = sin(5 t)` on 101 points -4.2069 at `t = 2` instead of -4.1954, and values up to
+  0.09 at a fixed end. It is now the time derivative of the boundary values, as with the
+  integrators of SciPy. The values at the other points are the same as before.
+- Documentation: upwind stencils of even accuracy order take two points more from upstream
+  than from downstream, not one (`acc=4` uses the points `i - 3` to `i + 1`), and only the
+  one for `acc=2` ends at the point itself. `ENO(..., order=2)` is of first order at smooth
+  extrema and of second order elsewhere and in the mean; the docstring said it was of second
+  order wherever the function is smooth.
 
 ## Version 0.17.0
 
@@ -290,8 +343,8 @@ section and a gallery of examples. Existing programs keep working; one default c
   with a flux limiter (`"minmod"`, `"van Leer"`, `"MC"`, `"superbee"` or a function `phi(r)`),
   so that the total variation of the solution does not grow; it is of second order where the
   solution is smooth and monotone. The new `ENO` operator chooses the smoothest of the candidate
-  stencils point by point and is of order 2 or 3, also at extrema. Both take the same arguments
-  as `WENO`, including a flux for conservation laws. The new method `ssprk3` of
+  stencils point by point and is of order 2 or 3 (with order 3 also at extrema). Both take the
+  same arguments as `WENO`, including a flux for conservation laws. The new method `ssprk3` of
   `TimeDependentPDE` is the strong-stability-preserving Runge-Kutta method of third order of
   Shu and Osher, which keeps the total variation bounded wherever forward Euler does. With
   new sections in the guide and the theory page on upwind schemes and a gallery example (flux

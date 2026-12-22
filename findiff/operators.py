@@ -822,8 +822,9 @@ class Diff(Expression):
             the derivative on the same points.
         upwind: number, array or None
             The velocity (or just its sign) for upwind stencils of the first
-            derivative, which take one point more from the side the flow
-            comes from. An array chooses the side point by point. With
+            derivative, which take more points from the side the flow comes
+            from (one more for odd `acc`, two more for even `acc`). An array
+            chooses the side point by point. With
             `upwind`, `acc` can be any positive integer.
         optimized: int or None
             The number of points of a dispersion-optimized stencil in the

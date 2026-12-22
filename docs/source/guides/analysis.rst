@@ -14,7 +14,7 @@ and :doc:`../theory/time-dependent`.
 .. code:: python
 
     import numpy as np
-    from findiff import Diff
+    from findiff import BoundaryConditions, Diff
     from findiff.analysis import (
         courant_number,
         leading_error_term,
@@ -109,9 +109,11 @@ returns :math:`R` for the methods of ``TimeDependentPDE``:
     abs(R(2.8j))       # 0.93: stable
     abs(R(2.9j))       # 1.19: unstable
 
-``stable_time_step`` returns the largest :math:`\Delta t` with
-:math:`|R(\Delta t \lambda)| \le 1` for all eigenvalues of the operator on a
-given grid. For the heat equation with forward Euler, this is the classical
+``stable_time_step`` returns the largest :math:`\Delta t` such that this and
+every smaller time step has :math:`|R(\Delta t \lambda)| \le 1` for all
+eigenvalues of the operator on a given grid. (Modes that grow in the exact
+solution, with :math:`\mathrm{Re}\,\lambda > 0`, may grow up to twice as
+fast.) For the heat equation with forward Euler, this is the classical
 :math:`h^2 / (2D)`; for upwind advection, the Courant condition
 :math:`a \Delta t / h \le 1`:
 
@@ -135,9 +137,27 @@ given grid. For the heat equation with forward Euler, this is the classical
 
 With ``bcs``, the values at Dirichlet points are held fixed, as in
 ``TimeDependentPDE``. On grids with up to 400 points all eigenvalues are
-computed; on larger grids, the ones that usually limit the time step are
-estimated. ``courant_number`` gives :math:`|a| \Delta t / h`, also for
-velocity fields and several axes:
+computed. On larger grids the values of the symbol take their place, which
+are the eigenvalues on a periodic grid; for operators without a symbol, such
+as those with coefficient arrays, the result is an estimate.
+
+Eigenvalues alone do not decide for operators whose matrix is not normal,
+such as upwind differences on a grid that is not periodic: all eigenvalues
+of the first order upwind stencil with an inflow condition are
+:math:`-a/h`, which would allow :math:`a \Delta t / h \le 2`, but errors
+grow by many orders of magnitude on their way across the grid for every
+Courant number above 1. For such operators the condition must hold for the
+symbol at all wavenumbers as well (the von Neumann condition):
+
+.. code:: python
+
+    inflow = BoundaryConditions(x.shape)
+    inflow[0] = 0
+    upwind = -a * Diff(0, h, upwind=a, acc=1)  # the same grid, not periodic
+    stable_time_step(upwind, x.shape, "forward-euler", inflow)  # 0.005 = h / a
+
+``courant_number`` gives :math:`|a| \Delta t / h`, also for velocity fields
+and several axes:
 
 .. code:: python
 
