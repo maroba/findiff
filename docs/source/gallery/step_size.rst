@@ -21,16 +21,16 @@ the same for all stencils. The best step lies where the two meet, close to
 
 :func:`~findiff.derivative` picks this step by default (the dots): for the
 central difference of order 2, the step :math:`6 \cdot 10^{-6}` gives the
-error :math:`5 \cdot 10^{-12}`; order 4 reaches :math:`9 \cdot 10^{-14}` with
+error :math:`8 \cdot 10^{-12}`; order 4 reaches :math:`3 \cdot 10^{-14}` with
 the step :math:`7 \cdot 10^{-4}`, and order 6 reaches
-:math:`5 \cdot 10^{-15}` with :math:`6 \cdot 10^{-3}`. A higher order allows
+:math:`2 \cdot 10^{-15}` with :math:`6 \cdot 10^{-3}`. A higher order allows
 a larger step and gets closer to the machine precision. The one-sided forward
 difference loses a digit against the central one.
 
 Two methods get past this limit. Ridders' extrapolation, with
 ``richardson=True``, computes the central difference for a sequence of
 shrinking steps and extrapolates them to the step 0; it reaches
-:math:`2 \cdot 10^{-15}` (dashed line). The complex step,
+:math:`3 \cdot 10^{-15}` (dashed line). The complex step,
 ``method="complex"``, needs a function that accepts complex numbers, but
 subtracts no two function values: the derivative is the imaginary part of
 :math:`f(x + ih)/h`, and with :math:`h = 10^{-20}` it is exact to the last
@@ -40,10 +40,9 @@ digit (the grey dot at the bottom; the error 0 is drawn at
 Every result of :func:`~findiff.derivative` comes with an estimate of its
 error. The right panel compares it with the actual error for six functions
 at 19 points. With the default step, the estimate is never too small and
-typically 2.4 times too large: it compares the derivatives with the steps
+typically 4 times too large: it compares the derivatives with the steps
 :math:`h` and :math:`2h` and adds the round-off error. Ridders' estimate is
-more cautious on average, but it can be too small by a factor of up to 4
-where the errors reach the level of rounding, around :math:`10^{-14}`.
+more cautious: here it is at least 10 times too large.
 
 .. literalinclude:: step_size.py
     :language: python

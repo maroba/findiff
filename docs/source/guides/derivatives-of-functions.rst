@@ -28,7 +28,7 @@ and the step it used:
 
     result = derivative(np.sin, 1.0)
     result.value        # 0.54030230586       exact: cos(1) = 0.54030230586814
-    result.error        # 3.4e-11             the actual error is 5.0e-12
+    result.error        # 5.5e-11             the actual error is 2.0e-12
     value, error, step = result
 
 The default step is :math:`h = \epsilon^{1/(p+n)} \max(|x|, 1)` for the
@@ -41,7 +41,7 @@ allows a larger step and gives more digits:
 .. code:: python
 
     derivative(np.sin, 1.0, acc=4).value         # error 5.5e-14
-    derivative(np.sin, 1.0, n=2, acc=4).value    # -sin(1), error 5.7e-12
+    derivative(np.sin, 1.0, n=2, acc=4).value    # -sin(1), error 4.2e-12
 
 The function is called with arrays of points if it accepts them, and with
 single numbers otherwise; ``x`` may be an array of points, which are
@@ -67,7 +67,26 @@ several digits:
 
 .. code:: python
 
-    derivative(np.sin, 1.0, richardson=True).value   # error 1.1e-15
+    derivative(np.sin, 1.0, richardson=True).value   # error 4.9e-15
+
+The default steps are relative to :math:`\max(|x|, 1)`: they presume that
+the function varies on the scale of the distance to the origin, or of 1
+near it. Far from the origin, a sine does not, and the plain step is too
+large for it. ``richardson=True`` checks its result against a plain
+difference (2 more stencils); where the two contradict each other, it finds
+the scale of the function from plain differences with smaller steps and
+starts again from steps that fit:
+
+.. code:: python
+
+    derivative(np.sin, 1000.0).value                    # error 3.4e-06
+    derivative(np.sin, 1000.0, richardson=True).value   # error 4.0e-15
+
+The same holds for a narrow peak, for a kink next to the point and for a
+fast oscillation near the origin. The error estimate grows with
+:math:`|x|` there, since a function may round its argument before it uses
+it. :doc:`../theory/derivatives-of-functions` explains the check and its
+limits.
 
 For a function that is analytic and accepts complex numbers, the *complex
 step* gives the first derivative from a single evaluation, without the
@@ -115,6 +134,11 @@ When to Use What
 - A function, and a few digits are enough: ``derivative(f, x)``.
 - A function, and you want close to machine precision: ``richardson=True``,
   or ``method="complex"`` if the function is analytic.
+- A function that varies on a scale far below :math:`|x|`:
+  ``richardson=True``, or a ``step`` below that scale.
+- A function with noise, the result of an iteration or of a numerical
+  integration: a ``step`` far above the default, with or without
+  ``richardson=True``.
 - A function written in *JAX* or *PyTorch*: automatic differentiation, which
   is exact and much cheaper for gradients of many variables.
 

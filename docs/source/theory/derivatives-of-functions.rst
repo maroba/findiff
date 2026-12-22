@@ -65,13 +65,20 @@ scaling:
 
     1e-02  1.7e-05
     1e-04  1.7e-09
-    1e-06  6.0e-11
-    1e-08  2.4e-09
-    1e-10  2.5e-07
+    1e-06  2.2e-11
+    1e-08  4.5e-09
+    1e-10  3.3e-07
 
 The error falls like :math:`h^2` down to :math:`h \approx 10^{-6}`, then
 grows like :math:`1/h`. The default step, :math:`6.1 \cdot 10^{-6}`, gives
-the relative error :math:`4.7 \cdot 10^{-12}`.
+the relative error :math:`8.4 \cdot 10^{-12}`.
+
+The points :math:`x + kh` must be floating point numbers. If
+:math:`x + kh` were rounded, the function would be evaluated next to the
+points of the stencil, which matters as soon as the step is small against
+:math:`|x|`. The step is therefore rounded to a multiple of the distance
+between the floating point numbers at the stencil, so that all its points
+are exact.
 
 The model assumes that :math:`f` is computed to full precision. A function
 that is itself the result of an iteration or a numerical integration, with
@@ -94,8 +101,14 @@ and :math:`|D_{2h} f - D_h f| / (2^p - 1)` estimates the truncation error
 of :math:`D_h f`; this is the idea of Richardson extrapolation, used for the
 estimate only. To it, the estimate adds the round-off term
 :math:`\varepsilon \sum_k |w_k| |f(x+kh)| / h^n` from the computed values.
+A function may also round its argument before it uses it: :math:`\cos 3x`
+computes :math:`3x` with a relative error :math:`\varepsilon`, and its
+value responds with its slope, by :math:`\varepsilon |x| |f'(x)|`. Far from
+the origin, this is more than the round-off of the value itself. The
+estimate therefore adds :math:`\varepsilon |x| |f'| \sum_k |w_k| / h^n`,
+with the slope taken from the values of the stencil.
 The sum is an estimate, not a bound, but it is rarely too small: in the
-gallery example, it was never below the actual error, and typically 2.4
+gallery example, it was never below the actual error, and typically 4
 times above it.
 
 .. code-block:: python
@@ -105,7 +118,7 @@ times above it.
 
 .. code-block:: text
 
-    1.3e-11  1.3e-10
+    2.3e-11  2.1e-10
 
 
 Ridders' Method
@@ -149,11 +162,94 @@ the values are finite.
 
 .. code-block:: text
 
-    6.2e-15  2.3e-13
+    7.5e-15  4.6e-13
 
 The result is close to the machine precision, at a cost of up to 12
 stencils instead of 2. *Numerical Recipes* (Press et al., Section 5.7)
 presents the method as the routine ``dfridr``.
+
+
+Checking the Scale
+------------------
+
+The start :math:`h_0 = 0.1 \max(|x|, 1)` presumes that the function is
+smooth over a tenth of the distance to the origin. For :math:`\sin x` at
+:math:`x = 250` it is not: the first step is 25, four periods of the sine.
+The central difference is :math:`\cos x \, \sin h / h`, which oscillates
+with :math:`h` and tends to 0 for large steps, so the entries of the
+tableau have nothing to do with the derivative, but they agree with each
+other, and the error estimate is small. Nothing in the tableau tells.
+
+The plain difference does, since its step is smaller by four orders of
+magnitude. :func:`~findiff.derivative` therefore computes the stencil of
+order 2 for the steps :math:`h_\ast = \varepsilon^{1/(2+n)} \max(|x|, 1)`
+and :math:`\sqrt 2\, h_\ast`, which gives a second value of the derivative
+with its truncation error :math:`\tau` and its round-off :math:`\rho`, as
+above, and accepts the extrapolation if the two values differ by less than
+:math:`10\, (\tau + \rho)`. This check costs 2 stencils.
+
+If the function varies on the scale :math:`L` instead of
+:math:`s = \max(|x|, 1)`, the plain step is too large for it by the factor
+:math:`s / L`, and
+
+.. math::
+
+    \frac{\tau}{\rho} \approx \left( \frac{s}{L} \right)^{2+n}.
+
+Where :math:`\tau > 10^{(2+n)/2} \rho`, the scale of the function is
+shorter than :math:`s` by more than half a decade, and the plain
+difference is repeated for the scales :math:`s/10, s/100, \ldots`, at most
+9 times, down to the scale for which :math:`\tau` has fallen like
+:math:`h^2` from the scale before and no longer exceeds this limit. This
+is the scale of the function, to half a decade, and the plain value there
+is as accurate as a plain difference can be. Where it contradicts the
+extrapolation, Ridders' method starts again with
+:math:`h_0 = 0.1\, s / 10^k` for this scale, and for the following ones
+if the plain value contradicts again, as long as :math:`h_0` is larger
+than the plain step. This also finds a kink or a singularity that is
+closer to :math:`x` than the first steps. Where no start agrees with the
+plain value, the first extrapolation is returned with an error estimate
+that is not smaller than the distance between the two.
+
+.. code-block:: python
+
+    for x in [1.0, 250.0, 1e4, 1e6]:
+        result = derivative(np.sin, x, richardson=True)
+        print(f"{x:9.1f}  {abs(result.value - np.cos(x)):.1e}  {result.error:.1e}")
+
+.. code-block:: text
+
+          1.0  4.9e-15  1.2e-13
+        250.0  1.7e-15  5.7e-13
+      10000.0  3.1e-13  1.1e-10
+    1000000.0  5.7e-12  1.1e-08
+
+Without the check, the errors of the last three lines are 0.26, 0.96 and
+0.94, with estimates between :math:`4 \cdot 10^{-6}` and 0.02. The cost
+grows by 2 stencils for each decade between :math:`s` and :math:`L`, and
+by the second extrapolation.
+
+The two steps of the plain difference have the ratio :math:`\sqrt 2` and
+not 2: if the step is a multiple of the period of a periodic function, so
+is the double step, both differences vanish, and the function would pass
+for a constant.
+
+The check has limits:
+
+- It reaches down to the scale :math:`10^{-9} \max(|x|, 1)`; below, the
+  steps are too close to the distance between floating point numbers.
+- A feature that no point of any stencil touches stays invisible:
+  :math:`e^{-(x - c)^2}` with :math:`c = 10^7` vanishes in floating point
+  numbers at all points that the steps reach from :math:`x = c + 0.3`, and
+  the result is 0 with the error estimate 0.
+- For a function with noise above the machine precision, :math:`\tau` grows
+  towards small steps instead of falling, no scale fits, and the result is
+  the extrapolation with the large steps, as it should be; but the search
+  costs 18 stencils. A ``step`` avoids it: with a given step, the
+  extrapolation starts there and is not checked.
+- The plain method, without ``richardson=True``, does not search: its
+  step is too large for a function that varies on a much shorter scale
+  than :math:`\max(|x|, 1)`, the more so the higher the order.
 
 
 The Complex Step
