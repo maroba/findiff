@@ -126,7 +126,8 @@ def _separable(diff):
 def _apply_diff_adjoint(diff, v, cache):
     ndim = v.ndim
     axis = diff.dim + ndim if diff.dim < 0 else diff.dim
-    key = (id(diff), v.shape)
+    # the accuracy order and the grid of the derivative may change
+    key = (id(diff), v.shape, diff.acc, id(diff._axis), id(diff.scheme))
     if key not in cache:
         inner = _input_shape(diff, v.shape)
         line = [1] * ndim

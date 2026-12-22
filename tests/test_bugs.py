@@ -555,3 +555,342 @@ def test_compact_scheme_of_another_derivative_on_a_uniform_grid(periodic):
     np.testing.assert_allclose(
         first.matrix(x.shape).toarray() @ f, first(f), rtol=1e-9, atol=1e-9
     )
+
+
+def _robin_problem(nx, ny, alpha_of):
+    x = np.linspace(0, 1, nx)
+    y = np.linspace(0, 1, ny)
+    hx, hy = x[1] - x[0], y[1] - y[0]
+    X, _ = np.meshgrid(x, y, indexing="ij")
+    bc = findiff.BoundaryConditions(X.shape)
+    bc[:, 0] = alpha_of(x, X), findiff.Diff(1, hy), 1.0, 1 + x
+    bc[0, :] = 0
+    bc[-1, :] = 1
+    bc[:, -1] = X
+    return findiff.PDE(findiff.Laplacian(h=[hx, hy]), np.zeros_like(X), bc).solve()
+
+
+@pytest.mark.parametrize("shape", [(21, 21), (21, 22), (15, 9)])
+def test_robin_coefficient_with_the_shape_of_the_selected_points(shape):
+    on_grid = _robin_problem(*shape, lambda x, X: 1 + 5 * X)
+    on_edge = _robin_problem(*shape, lambda x, X: 1 + 5 * x)
+    np.testing.assert_allclose(on_edge, on_grid, rtol=1e-12, atol=1e-12)
+
+
+def test_robin_coefficients_of_both_kinds_as_arrays():
+    n = 17
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    solutions = []
+    for alpha, beta in (
+        (1 + X, 2 - X),
+        (1 + x, 2 - x),
+        ((1 + x).tolist(), 2 - x),
+    ):
+        bc = findiff.BoundaryConditions(X.shape)
+        bc.set_boundary(0)
+        bc[1:-1, 0] = (
+            alpha[1:-1] if np.ndim(alpha) == 1 else alpha,
+            findiff.Diff(1, h),
+            beta[1:-1] if np.ndim(beta) == 1 else beta,
+            1.0,
+        )
+        solutions.append(
+            findiff.PDE(findiff.Laplacian(h=[h, h]), np.ones_like(X), bc).solve()
+        )
+    np.testing.assert_allclose(solutions[1], solutions[0], rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(solutions[2], solutions[0], rtol=1e-12, atol=1e-12)
+
+
+def test_four_boundary_values_as_a_tuple_are_not_a_robin_condition():
+    bc = findiff.BoundaryConditions((4, 4))
+    with pytest.raises(ValueError, match="Pass several boundary values as an array"):
+        bc[0, :] = (1.0, 2.0, 3.0, 4.0)
+
+
+def test_time_dependent_values_along_edges_that_share_corners():
+    nx, ny = 11, 13
+    x = np.linspace(0, 1, nx)
+    y = np.linspace(0, 1, ny)
+    X, Y = np.meshgrid(x, y, indexing="ij")
+
+    def g(t):
+        return np.sin(t) * X + np.cos(t) * Y
+
+    operator = findiff.Diff(0, x[1] - x[0]) ** 2 + findiff.Diff(1, y[1] - y[0]) ** 2
+    t = np.linspace(0, 0.1, 11)
+
+    on_grid = findiff.BoundaryConditions((nx, ny))
+    on_grid[0, :] = g
+    on_grid[-1, :] = g
+    on_grid[:, 0] = g
+    on_grid[:, -1] = g
+    reference = findiff.TimeDependentPDE(operator, g(0.0), on_grid, t).solve(
+        "crank-nicolson"
+    )
+
+    on_edges = findiff.BoundaryConditions((nx, ny))
+    on_edges[0, :] = lambda t: g(t)[0, :]
+    on_edges[-1, :] = lambda t: g(t)[-1, :]
+    on_edges[:, 0] = lambda t: g(t)[:, 0]
+    on_edges[:, -1] = lambda t: g(t)[:, -1]
+    u = findiff.TimeDependentPDE(operator, g(0.0), on_edges, t).solve("crank-nicolson")
+    np.testing.assert_allclose(u, reference, rtol=1e-12, atol=1e-12)
+
+
+def _poisson_error(pde, exact):
+    return np.max(np.abs(pde.solve() - exact))
+
+
+def test_pde_follows_changes_of_its_operator():
+    n = 21
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    exact = np.sin(3 * x)
+    bc = findiff.BoundaryConditions((n,))
+    bc[0] = exact[0]
+    bc[-1] = exact[-1]
+    operator = findiff.Diff(0, h) ** 2
+    pde = findiff.PDE(operator, -9 * exact, bc)
+    second = _poisson_error(pde, exact)
+    assert pde._L is not None
+    cached = pde._L
+    pde.solve()
+    assert pde._L is cached  # the matrix is still built only once
+    operator.set_accuracy(4)
+    fourth = _poisson_error(pde, exact)
+    assert fourth < second / 20
+    assert fourth == pytest.approx(
+        _poisson_error(findiff.PDE(operator, -9 * exact, bc), exact), rel=1e-6
+    )
+    # another operator
+    other = findiff.Diff(0, h) ** 2 - 100
+    pde.lhs = other
+    np.testing.assert_allclose(
+        pde.solve(), findiff.PDE(other, -9 * exact, bc).solve(), atol=1e-12
+    )
+
+
+def test_adjoint_follows_the_accuracy_order_of_the_operator():
+    d = findiff.Diff(0, 0.1)
+    w = np.random.default_rng(0).standard_normal(9)
+    adjoint = d.adjoint()
+    linear_operator = d.aslinearoperator((9,))
+    adjoint(w)
+    linear_operator.rmatvec(w)
+    d.set_accuracy(4)
+    transpose = d.matrix((9,)).T
+    np.testing.assert_allclose(adjoint(w), transpose @ w, atol=1e-12)
+    np.testing.assert_allclose(linear_operator.rmatvec(w), transpose @ w, atol=1e-12)
+
+
+@pytest.mark.parametrize("size", [1.0, 1e-12, 1e-20, 1e12])
+def test_bicgstab_does_not_depend_on_the_size_of_the_right_hand_side(size):
+    n = 30
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    bc = findiff.BoundaryConditions((n, n))
+    bc.set_boundary(0)
+    f = np.sin(np.pi * X) * np.sin(np.pi * Y)
+    laplacian = findiff.Laplacian(h=[h, h])
+    reference = findiff.PDE(laplacian, f, bc).solve()
+    seen = []
+    u = findiff.PDE(laplacian, size * f, bc).solve(
+        "bicgstab", preconditioner="ilu", rtol=1e-10, callback=seen.append
+    )
+    np.testing.assert_allclose(u, size * reference, rtol=1e-7, atol=1e-9 * size)
+    # the callback sees the iterates of the problem as it was posed
+    if seen:
+        assert np.max(np.abs(seen[-1])) == pytest.approx(
+            size * np.max(np.abs(reference)), rel=1e-3
+        )
+
+
+@pytest.mark.parametrize("shape", [(4, 17), (17, 4), (4, 4), (4,), (4, 4, 5)])
+def test_fft_solver_with_two_inner_points_along_an_axis(shape):
+    spacings = [1.0 / (n - 1) for n in shape]
+    rng = np.random.default_rng(3)
+    f = rng.standard_normal(shape)
+    bc = findiff.BoundaryConditions(shape)
+    bc.set_boundary(0)
+    laplacian = findiff.Laplacian(h=spacings)
+    pde = findiff.PDE(laplacian, f, bc)
+    np.testing.assert_allclose(pde.solve("fft"), pde.solve(), rtol=1e-10, atol=1e-12)
+
+
+@pytest.mark.parametrize("kind", ["neumann", "robin"])
+def test_fft_preconditioner_with_other_conditions_than_dirichlet(kind):
+    x = np.linspace(0, 1, 33)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    bc = findiff.BoundaryConditions(X.shape)
+    bc.set_boundary(0)
+    if kind == "neumann":
+        bc[-1, 1:-1] = findiff.Diff(0, h), 0
+    else:
+        bc[-1, 1:-1] = 1.0, findiff.Diff(0, h), 1.0, 0
+    pde = findiff.PDE(findiff.Laplacian(h=[h, h]), np.sin(3 * X) * np.cos(2 * Y), bc)
+    u = pde.solve("gmres", preconditioner="fft", rtol=1e-11)
+    np.testing.assert_allclose(u, pde.solve(), atol=1e-8)
+    # the solver itself still needs Dirichlet conditions
+    with pytest.raises(ValueError, match="not all of Dirichlet type"):
+        pde.solve("fft")
+
+
+def test_fft_preconditioner_does_not_recommend_itself():
+    x = np.linspace(0, 1, 33)
+    h = x[1] - x[0]
+    bc = findiff.BoundaryConditions((33, 33))
+    bc.set_boundary(0)
+    bc[14:18, 14:18] = 0
+    pde = findiff.PDE(findiff.Laplacian(h=[h, h]), np.ones((33, 33)), bc)
+    with pytest.raises(ValueError, match="Use another preconditioner"):
+        pde.solve("gmres", preconditioner="fft")
+
+
+@pytest.mark.parametrize(
+    "solver, options",
+    [
+        ("multigrid", {}),
+        ("gmres", {"preconditioner": "multigrid"}),
+        ("bicgstab", {"preconditioner": "multigrid"}),
+    ],
+)
+def test_pin_with_multigrid(solver, options):
+    n = 33
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    X, Y = np.meshgrid(x, x, indexing="ij")
+    exact = np.cos(np.pi * X) * np.cos(2 * np.pi * Y)
+    bc = findiff.BoundaryConditions(X.shape)
+    bc[0, :] = findiff.Diff(0, h), 0
+    bc[-1, :] = findiff.Diff(0, h), 0
+    bc[1:-1, 0] = findiff.Diff(1, h), 0
+    bc[1:-1, -1] = findiff.Diff(1, h), 0
+    pde = findiff.PDE(findiff.Laplacian(h=[h, h]), -5 * np.pi**2 * exact, bc)
+    pin = ((16, 16), exact[16, 16])
+    reference = pde.solve(pin=pin)
+    u = pde.solve(solver, pin=pin, rtol=1e-10, **options)
+    np.testing.assert_allclose(u, reference, atol=1e-6)
+
+
+def test_embedded_domain_with_complex_right_hand_side_and_boundary_values():
+    x = np.linspace(-1.2, 1.2, 33)
+    X, _ = np.meshgrid(x, x, indexing="ij")
+
+    def level(X, Y):
+        return X**2 + Y**2 - 1
+
+    disk = findiff.EmbeddedDomain([x, x], level, boundary=0.0)
+    operator = disk.laplacian() + (20 + 5j)
+    f = np.exp(3j * X)
+    u = disk.solve(operator, f)
+    rhs = np.where(disk.inside, f - disk.boundary_terms(operator), 0)
+    reference = findiff.PDE(operator, rhs, disk.boundary_conditions()).solve()
+    np.testing.assert_allclose(u[disk.inside], reference[disk.inside], atol=1e-12)
+    assert np.max(np.abs(u[disk.inside].imag)) > 1e-3
+    # a complex number as right-hand side
+    constant = disk.solve(operator, 1j)
+    np.testing.assert_allclose(
+        constant[disk.inside], 1j * disk.solve(operator, 1.0)[disk.inside], atol=1e-12
+    )
+    # complex boundary values: u = 2j solves the Laplace equation
+    complex_disk = findiff.EmbeddedDomain([x, x], level, boundary=2j)
+    harmonic = complex_disk.solve(complex_disk.laplacian(), 0.0)
+    np.testing.assert_allclose(harmonic[complex_disk.inside], 2j, atol=1e-10)
+
+
+def _cell_error(n, acc, left):
+    def exact(s):
+        return np.sin(2 * s + 0.3) + s
+
+    def slope(s):
+        return 2 * np.cos(2 * s + 0.3) + 1
+
+    h = 1 / n
+    x = (np.arange(n) + 0.5) * h
+    faces = np.arange(n + 1) * h
+    bc = findiff.CellBoundaryConditions(n)
+    if left == "dirichlet":
+        bc.dirichlet(0, 0, exact(0.0))
+    else:
+        bc.neumann(0, 0, slope(0.0))
+    bc.dirichlet(0, -1, exact(1.0))
+    operator = findiff.DivGrad([1 + faces**2], h=h, location="cells", acc=acc)
+    f = 2 * x * slope(x) - (1 + x**2) * 4 * np.sin(2 * x + 0.3)
+    return np.max(np.abs(findiff.PDE(operator, f, bc).solve() - exact(x)))
+
+
+@pytest.mark.parametrize("left", ["dirichlet", "neumann"])
+@pytest.mark.parametrize("acc", [2, 4, 6])
+def test_cells_keep_the_order_with_a_curved_coefficient(acc, left):
+    coarse, fine = _cell_error(20, acc, left), _cell_error(40, acc, left)
+    assert np.log2(coarse / fine) > acc - 0.3
+
+
+def test_upwind_derivative_with_velocity_array_on_cells():
+    n = 20
+    h = 1.0 / n
+    x = (np.arange(n) + 0.5) * h
+    u = np.sin(x)
+    results = []
+    for velocity in (1.0, np.ones(n)):
+        bc = findiff.CellBoundaryConditions(n)
+        bc.dirichlet(0, 0, 0.0)
+        bc.dirichlet(0, -1, np.sin(1.0))
+        results.append(bc.apply(findiff.Diff(0, h, upwind=velocity, acc=1), u))
+    np.testing.assert_allclose(results[1], results[0], atol=1e-13)
+
+
+@pytest.mark.parametrize("second_order", [False, True])
+def test_crank_nicolson_is_of_second_order_with_neumann_and_robin(second_order):
+    nx = 41
+    x = np.linspace(0, 1, nx)
+    d1 = findiff.Diff(0, x[1] - x[0])
+    u0 = np.ones(nx)  # does not fulfil the Robin condition
+    options = {"v0": np.zeros(nx)} if second_order else {}
+
+    def conditions():
+        bc = findiff.BoundaryConditions((nx,))
+        bc[0] = d1, 0.0
+        bc[-1] = 2.0, d1, 1.0, 0.0
+        return bc
+
+    reference = findiff.TimeDependentPDE(
+        d1**2, u0, conditions(), [0, 0.1], **options
+    ).solve("Radau", rtol=1e-11, atol=1e-13)
+    errors = [
+        np.max(
+            np.abs(
+                findiff.TimeDependentPDE(
+                    d1**2, u0, conditions(), np.linspace(0, 0.1, steps + 1), **options
+                ).solve("crank-nicolson")
+                - reference
+            )
+        )
+        for steps in (100, 200)
+    ]
+    assert np.log2(errors[0] / errors[1]) > 1.8
+
+
+def test_verlet_with_a_filter_that_works_in_place():
+    n = 100
+    x = np.linspace(0, 1, n, endpoint=False)
+    operator = findiff.Diff(0, x[1] - x[0], periodic=True) ** 2
+    u0 = np.sin(2 * np.pi * x) + 0.2 * np.sin(40 * np.pi * x)
+    smooth = findiff.Filter(0, kind="shapiro", acc=2, strength=0.5, periodic=True)
+
+    def in_place(u):
+        u[...] = smooth(u)
+        return u
+
+    t = np.linspace(0, 0.025, 11)
+    results = [
+        findiff.TimeDependentPDE(operator, u0, None, t, v0=0 * x).solve(
+            "verlet", filter=filter
+        )
+        for filter in (smooth, in_place)
+    ]
+    np.testing.assert_allclose(results[1], results[0], rtol=1e-13, atol=1e-13)

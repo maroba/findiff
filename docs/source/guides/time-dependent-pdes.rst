@@ -337,7 +337,7 @@ the method.
 BDF methods are the method of choice for stiff problems with rough data.
 Crank-Nicolson is of order 2 as well, but it does not damp the stiff
 modes: they flip their sign from step to step and decay slowly. For heat
-diffusing from a block with sharp edges, with time steps 400 times the
+diffusing from a block with sharp edges, with time steps 80 times the
 limit of the explicit methods:
 
 .. code:: python

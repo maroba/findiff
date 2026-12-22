@@ -175,6 +175,18 @@ def _apply_dirichlet(u, dirichlet_inds, dirichlet_vals):
     return u_flat.reshape(shape)
 
 
+def _consistent_start(u, bcs, t):
+    """The initial values with the values at the boundary points taken
+    from the boundary conditions, as far as these determine them."""
+    from findiff.integrators import _BoundaryElimination
+
+    try:
+        eliminate = _BoundaryElimination(bcs, u.size)
+    except ValueError:
+        return u
+    return eliminate.enforce(u.reshape(-1), t).reshape(u.shape)
+
+
 def _bc_rows(bcs):
     """Row indices of all boundary-condition equations."""
     return np.unique(np.fromiter(bcs.row_inds(), dtype=int))
@@ -1608,7 +1620,8 @@ class TimeDependentPDE(Generic[_Solution]):
 
         solver : str, callable, or None
             Linear solver for implicit methods.  Same interface as
-            :meth:`PDE.solve`.  Ignored for explicit methods.
+            :meth:`PDE.solve`.  Explicit methods take none and raise an
+            error if one is given.
         store_every : int or None
             If ``None`` (default), return only the final solution as an
             *ndarray*.  If an integer *N*, store every *N*-th time step
@@ -1986,6 +1999,11 @@ class TimeDependentPDE(Generic[_Solution]):
         dirichlet_inds, _ = _get_dirichlet_data(self.bcs)
         bc_values = _BCValues(self.bcs, dirichlet_inds)
         u = _apply_dirichlet(u, dirichlet_inds, bc_values(self.t[0]))
+        if len(_bc_rows(self.bcs)) != len(dirichlet_inds):
+            # Neumann and Robin conditions: initial values that do not
+            # fulfil the discrete conditions leave an error of first order
+            # in the time step behind
+            u = _consistent_start(u, self.bcs, self.t[0])
 
         v = self.v0.copy() if second_order else None
 
@@ -2011,6 +2029,10 @@ class TimeDependentPDE(Generic[_Solution]):
                 u = stepper.step(u, self.t[i - 1], dt)
             if filter is not None:
                 u = _apply_dirichlet(filter(u), dirichlet_inds, bc_values(self.t[i]))
+                if getattr(stepper, "_last", None) is not None:
+                    # a filter may change u in place: the acceleration that
+                    # Verlet keeps for the next step belongs to other values
+                    stepper._last = None
                 if second_order:
                     v = _apply_dirichlet(
                         filter(v), dirichlet_inds, v.reshape(-1)[dirichlet_inds]

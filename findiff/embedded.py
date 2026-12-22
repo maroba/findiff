@@ -213,17 +213,19 @@ class EmbeddedDomain:
             if cut.any():
                 points = [m.ravel()[flat[cut]] for m in self._mesh]
                 points[axis] = points[axis] + side * distance[cut]
-                values[cut] = self._boundary_values(points)
+                at_boundary = self._boundary_values(points)
+                values = values.astype(at_boundary.dtype)
+                values[cut] = at_boundary
             result[side] = (neighbor_flat, distance, cut, values)
         return flat, result
 
     def _boundary_values(self, points):
         if callable(self._boundary):
             values = np.broadcast_to(
-                np.asarray(self._boundary(*points), dtype=float), points[0].shape
+                _as_numbers(self._boundary(*points)), points[0].shape
             )
             return np.array(values)
-        return np.full(points[0].shape, float(self._boundary))
+        return np.full(points[0].shape, _as_numbers(self._boundary)[()])
 
     def boundary_points(self) -> list[np.ndarray]:
         """The coordinates of the points where grid lines cross the
@@ -292,10 +294,18 @@ class EmbeddedDomain:
         """Solves ``operator(u) = rhs`` inside the domain, with the boundary
         values of the domain. Returns `u` with NaN outside the domain.
         Keyword arguments are passed to :meth:`findiff.PDE.solve`."""
-        rhs = np.broadcast_to(np.asarray(rhs, dtype=float), self.shape)
+        rhs = np.broadcast_to(_as_numbers(rhs), self.shape)
         rhs = np.where(self.inside, rhs - self.boundary_terms(operator), 0.0)
         u = PDE(operator, rhs, self.boundary_conditions()).solve(**kwargs)
         return np.where(self.inside, u, np.nan)
+
+
+def _as_numbers(values):
+    """The values as an array of real or complex floating point numbers."""
+    values = np.asarray(values)
+    if values.dtype.kind not in "fc":
+        values = values.astype(float)
+    return values
 
 
 class EmbeddedDiff(Expression):
@@ -326,7 +336,7 @@ class EmbeddedDiff(Expression):
             (np.concatenate(data), (np.concatenate(rows), np.concatenate(cols))),
             shape=(size, size),
         )
-        terms = np.zeros(size)
+        terms = np.zeros(size, dtype=np.result_type(left_values, right_values))
         terms[flat] = np.where(left_cut, weights[:, 0] * left_values, 0.0) + np.where(
             right_cut, weights[:, 2] * right_values, 0.0
         )

@@ -469,44 +469,71 @@ def _ghost_layers(operator, ndim):
     return result
 
 
-def _pad_linear(values, axis, low, high):
-    """Extends an array along `axis` by linear extrapolation."""
+def _pad_polynomial(values, axis, low, high, degree=1):
+    """Extends an array along `axis` by extrapolation with the polynomial of
+    the given degree through its first and its last points."""
     if low == 0 and high == 0:
         return values
     n = values.shape[axis]
-    first = np.take(values, [0], axis=axis)
-    second = np.take(values, [1], axis=axis)
-    last = np.take(values, [n - 1], axis=axis)
-    before = np.take(values, [n - 2], axis=axis)
+    degree = max(1, min(int(degree), n - 1))
+    nodes = np.arange(degree + 1)
+
+    def extrapolate(block, positions):
+        # the Lagrange weights of the points 0, ..., degree at the positions
+        weights = np.ones((len(positions), degree + 1))
+        for j in nodes:
+            for m in nodes:
+                if m != j:
+                    weights[:, j] *= (positions - m) / (j - m)
+        result = np.tensordot(weights, block, axes=([1], [axis]))
+        return np.moveaxis(result, 0, axis)
+
     parts = []
     if low:
-        steps = np.arange(low, 0, -1).reshape(
-            [-1 if k == axis else 1 for k in range(values.ndim)]
-        )
-        parts.append(first - steps * (second - first))
+        block = np.take(values, nodes, axis=axis)
+        parts.append(extrapolate(block, -np.arange(low, 0, -1.0)))
     parts.append(values)
     if high:
-        steps = np.arange(1, high + 1).reshape(
-            [-1 if k == axis else 1 for k in range(values.ndim)]
-        )
-        parts.append(last + steps * (last - before))
+        block = np.take(values, n - 1 - degree + nodes, axis=axis)
+        parts.append(extrapolate(block, degree + np.arange(1.0, high + 1)))
     return np.concatenate(parts, axis=axis)
 
 
 def _extended_operator(operator, shape, pads, geometry):
-    """A copy of the operator for the grid extended by the ghost cells:
-    coefficient arrays and coordinates are extended linearly."""
+    """A copy of the operator for the grid extended by the ghost cells.
+    Coefficient arrays are extended by polynomials that keep the accuracy
+    order of the derivatives on uniform axes and by straight lines on the
+    others, coordinates by mirroring them at the boundary."""
     extended = copy.deepcopy(operator)
     ndim = len(shape)
-    for leaf in _leaves(extended):
+    leaves = list(_leaves(extended))
+    degree = [1] * ndim
+    uniform = [True] * ndim
+    acc = 2
+    for leaf in leaves:
+        if isinstance(leaf, Diff):
+            acc = max(acc, int(leaf.acc))
+            if isinstance(leaf.axis, NonEquidistantAxis):
+                uniform[leaf.dim % ndim] = False
+    degree = [acc - 1 if uniform[k] else 1 for k in range(ndim)]
+
+    def pad(value):
+        for k, (lo, hi) in enumerate(pads):
+            if value.shape[k] > 1:
+                value = _pad_polynomial(value, k, lo, hi, degree[k])
+        return value
+
+    for leaf in leaves:
         if isinstance(leaf, FieldOperator):
             value = leaf.value
             if isinstance(value, np.ndarray) and value.ndim == ndim:
-                for k, (lo, hi) in enumerate(pads):
-                    if value.shape[k] > 1:
-                        value = _pad_linear(value, k, lo, hi)
-                leaf.value = value
+                leaf.value = pad(value)
         elif isinstance(leaf, Diff):
+            velocity = getattr(leaf, "upwind", None)
+            if isinstance(velocity, np.ndarray) and velocity.ndim == ndim:
+                # the velocity of an upwind derivative, which decides the
+                # side of the stencil
+                leaf.upwind = pad(velocity)
             axis = leaf.dim % ndim
             lo, hi = pads[axis]
             grid = leaf.axis

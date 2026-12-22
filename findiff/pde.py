@@ -80,6 +80,7 @@ class PDE(Generic[_Solution]):
         self.rhs = rhs
         self.bcs = bcs
         self._L = None
+        self._L_state = None
 
     def __repr__(self):
         if isinstance(self.bcs, (list, tuple)):
@@ -264,10 +265,11 @@ class PDE(Generic[_Solution]):
             return _solve_matrix_free(  # type: ignore[return-value]
                 self.lhs, rhs, self.bcs, shape, solver, pin, solver_options
             )
-        if self._L is None:
-            self._L = self.lhs._square_matrix(
-                shape, "A PDE"
-            )  # expensive operation, so cache it
+        state = _operator_state(self.lhs)
+        if self._L is None or self._L_state != state:
+            # expensive operation, so cache it for the operator as it is
+            self._L = self.lhs._square_matrix(shape, "A PDE")
+            self._L_state = state
 
         # Boundary values may require a wider dtype; keep the caller's rhs intact.
         f_flat = np.array(
@@ -304,12 +306,14 @@ class PDE(Generic[_Solution]):
                 ).reshape(-1),
             )
             return x.reshape(shape)  # type: ignore[return-value]
+        pinned = None
         if pin is not None:
             if high is not None:
                 high, _ = _apply_pins(
                     high, f_flat.copy(), pin, [shape], [0], rows, False
                 )
             L, f_flat = _apply_pins(L, f_flat, pin, [shape], [0], rows, False)
+            pinned = _pin_rows(pin, [shape], [0], rows, False)[0]
 
         if solver_options.get("x0") is not None:
             x0 = np.asarray(solver_options["x0"])
@@ -321,7 +325,7 @@ class PDE(Generic[_Solution]):
             solver_options["x0"] = x0.reshape(-1)
 
         def approximation(A):
-            return _second_order_matrix(self.lhs, self.bcs, shape, rows, A)
+            return _second_order_matrix(self.lhs, self.bcs, shape, rows, A, pinned)
 
         def singular_message(condition):
             return _singular_system_message(condition, L, self.lhs, self.bcs)
@@ -357,6 +361,7 @@ class PDE(Generic[_Solution]):
                         rows=rows,
                         approximation=approximation,
                         stacklevel=4,
+                        pinned=pinned,
                     )
 
             x = _defect_correction(high, f_flat, low_order)
@@ -371,6 +376,7 @@ class PDE(Generic[_Solution]):
             shape=shape,
             rows=rows,
             approximation=approximation,
+            pinned=pinned,
         )
         return x.reshape(shape)  # type: ignore[return-value]
 
@@ -532,8 +538,14 @@ def _solve_linear_system(
     rows=None,
     approximation=None,
     stacklevel=3,
+    pinned=None,
 ):
-    """Solves L x = f with the given solver (see PDE.solve)."""
+    """Solves L x = f with the given solver (see PDE.solve). `rows` are the
+    rows of the boundary conditions and `pinned` those of pinned points."""
+    # for multigrid, a pinned point is a point with a Dirichlet condition
+    fixed = rows
+    if pinned is not None and len(pinned) and rows is not None:
+        fixed = np.union1d(np.asarray(rows, dtype=int), pinned)
     # Direct solver (default, backward compatible)
     if solver is None or solver == "direct":
         if solver_options:
@@ -557,7 +569,7 @@ def _solve_linear_system(
         multigrid = _build(
             L,
             shape,
-            rows,
+            fixed,
             {k: v for k, v in options.items() if k not in known},
             approximation,
         )
@@ -572,7 +584,11 @@ def _solve_linear_system(
     preconditioner = solver_options.pop("preconditioner", None)
     if isinstance(preconditioner, str):
         solver_options["M"] = _make_preconditioner(
-            L, preconditioner, shape=shape, rows=rows, approximation=approximation
+            L,
+            preconditioner,
+            shape=shape,
+            rows=fixed if preconditioner == "multigrid" else rows,
+            approximation=approximation,
         )
         if isinstance(solver, str):
             _set_initial_guess(solver_options, f_flat)
@@ -1016,14 +1032,19 @@ def _defect_correction(high, f, solve_low):
     return x + solve_low(f - high @ x, False)
 
 
-def _second_order_matrix(lhs, bcs, shape, rows, A):
+def _second_order_matrix(lhs, bcs, shape, rows, A, pinned=None):
     """The matrix of the problem with the operator of accuracy order 2 and the
-    same boundary conditions, as an approximation of A for multigrid; None if
-    there is none, or if it is A itself."""
+    same boundary conditions and pinned points, as an approximation of A for
+    multigrid; None if there is none, or if it is A itself."""
     low = _second_order_operator(lhs)
     if low is None:
         return None
     matrix = _with_boundary_rows(low._square_matrix(shape, "A PDE"), bcs.lhs, rows)
+    if pinned is not None and len(pinned):
+        ones = sparse.csr_matrix(
+            (np.ones(len(pinned)), (pinned, pinned)), shape=matrix.shape
+        )
+        matrix = _with_boundary_rows(matrix, ones, pinned)
     if (matrix != A).nnz == 0:
         return None
     return matrix
@@ -1103,6 +1124,32 @@ def _is_hermitian(A, rtol=1.0e-10):
     return asymmetry.nnz == 0 or asymmetry.max() <= rtol * abs(A).max()
 
 
+def _operator_state(operator):
+    """What tells whether the matrix of an operator is still valid: the
+    operator and the accuracy orders, grids and schemes of its derivatives."""
+    state = [id(operator)]
+    seen = set()
+
+    def collect(node):
+        if id(node) in seen:
+            return
+        seen.add(id(node))
+        if hasattr(node, "_axis") or hasattr(node, "acc"):
+            state.append(
+                (
+                    id(node),
+                    getattr(node, "acc", None),
+                    id(getattr(node, "_axis", None)),
+                    id(getattr(node, "scheme", None)),
+                )
+            )
+        for child in getattr(node, "children", ()):
+            collect(child)
+
+    collect(operator)
+    return tuple(state)
+
+
 def _solve_iteratively(name, solve_func, A, b, options):
     """Runs a SciPy Krylov solver and turns its status into exceptions."""
     if name in _SYMMETRIC_SOLVERS and not _is_hermitian(A):
@@ -1114,8 +1161,24 @@ def _solve_iteratively(name, solve_func, A, b, options):
             RuntimeWarning,
             stacklevel=3,
         )
-    options = _translate_tolerance(solve_func, options)
+    options = dict(_translate_tolerance(solve_func, options))
     x0 = options.get("x0")
+    scale = 1.0
+    if name == "bicgstab":
+        # SciPy tests for a breakdown with an absolute threshold, which a
+        # small right-hand side meets although nothing is wrong: solve for
+        # the right-hand side of norm 1
+        norm = np.linalg.norm(b)
+        if np.isfinite(norm) and norm > 0:
+            scale = norm
+            b = b / scale
+            if x0 is not None:
+                x0 = options["x0"] = np.asarray(x0) / scale
+            if options.get("atol"):
+                options["atol"] = options["atol"] / scale
+            callback = options.get("callback")
+            if callback is not None:
+                options["callback"] = lambda xk: callback(scale * xk)
     residual = np.linalg.norm(b if x0 is None else b - A @ x0)
     for _ in range(_MAX_RESTARTS + 1):
         x, info = solve_func(A, b, **options)
@@ -1139,7 +1202,7 @@ def _solve_iteratively(name, solve_func, A, b, options):
         raise RuntimeError(
             f"Solver '{name}' encountered an illegal input or breakdown (info={info})"
         )
-    return x
+    return x if scale == 1.0 else x * scale
 
 
 def _solve_factorized(factorization, b, real_factors):
@@ -1171,6 +1234,19 @@ def _translate_tolerance(solve_func, options):
     elif "rtol" in options and "rtol" not in params and "tol" in params:
         options["tol"] = options.pop("rtol")
     return options
+
+
+def _restricted(func, keep):
+    """The time-dependent boundary values `func(t)` for the points that
+    are left (`keep`) after other conditions replaced some of them."""
+
+    def values(t):
+        g = np.asarray(func(t))
+        if g.size == len(keep) and g.size > 1:
+            return g.reshape(-1)[keep]
+        return g
+
+    return values
 
 
 class BoundaryConditions:
@@ -1292,17 +1368,42 @@ class BoundaryConditions:
         flat_inds = np.atleast_1d(lng_inds).reshape(-1)
         self._has_condition[flat_inds] = True
         # a new assignment overrides earlier time-dependent values on these rows
-        self._time_dependent = [
-            (rows[~np.isin(rows, flat_inds)], func)
-            for rows, func in self._time_dependent
-        ]
-        self._time_dependent = [(r, f) for r, f in self._time_dependent if len(r)]
+        remaining = []
+        for rows, func in self._time_dependent:
+            keep = ~np.isin(rows, flat_inds)
+            if keep.all():
+                remaining.append((rows, func))
+            elif keep.any():
+                remaining.append((rows[keep], _restricted(func, keep)))
+        self._time_dependent = remaining
 
         if isinstance(value, tuple) and len(value) == 4:
             # Robin BC: (alpha, diff_op, beta, rhs_value)
             alpha, diff_op, beta, rhs_value = value
-            robin_op = alpha * Identity() + beta * diff_op
-            self._set_lhs_rows(flat_inds, robin_op.matrix(self.shape))
+            if not hasattr(diff_op, "matrix"):
+                raise ValueError(
+                    "A boundary condition given as a 4-tuple must be (alpha, "
+                    "operator, beta, value), got %r as operator. Pass several "
+                    "boundary values as an array." % (diff_op,)
+                )
+            if np.ndim(alpha) == 0 and np.ndim(beta) == 0:
+                robin_op = alpha * Identity() + beta * diff_op
+                matrix = robin_op.matrix(self.shape)
+            else:
+                # coefficients with one value for each of the selected points
+                size = self.long_indices.size
+                weights = []
+                for coefficient in (alpha, beta):
+                    values = self._values_on_selection(
+                        coefficient, selection_shape, flat_inds
+                    )
+                    on_grid = np.zeros(size, dtype=np.result_type(values, float))
+                    on_grid[flat_inds] = values
+                    weights.append(sparse.diags(on_grid, format="csr"))
+                matrix = weights[0] + weights[1] @ sparse.csr_matrix(
+                    diff_op.matrix(self.shape)
+                )
+            self._set_lhs_rows(flat_inds, matrix)
             value = rhs_value
         elif isinstance(value, tuple) and len(value) == 2:
             # Neumann BC: (diff_op, rhs_value)

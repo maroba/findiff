@@ -25,7 +25,7 @@ def FinDiff(*args: Any, **kwargs: Any) -> Any:
 
                `(axis, spacing, count)`     for uniform grids
 
-               `(axis, count)`              for non-uniform grids.
+               `(axis, coords, count)`      for non-uniform grids.
 
              `axis` is the dimension along which to take derivative.
 

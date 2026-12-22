@@ -80,6 +80,42 @@
   one taken, on a uniform grid, used the left-hand side of the scheme as it was, with a larger
   error than on the same grid given by its coordinates and than `symbol` reports. It now uses
   the scheme of the same family for the derivative taken, as on non-uniform grids.
+- Robin conditions with coefficient arrays that have the shape of the selected points, as in
+  `bc[:, 0] = alpha_x, Diff(1, hy), 1.0, g`, took the coefficients along the wrong axis on
+  square grids, without a warning, and were rejected on other grids. A tuple of four boundary
+  values was read as a Robin condition; it raises a `ValueError`, like tuples of other
+  lengths.
+- Time-dependent boundary values given as arrays along edges that share a corner, as in
+  `bc[0, :] = lambda t: g(t)[0, :]` followed by `bc[:, 0] = ...`, failed with a `ValueError`
+  about the shape of the values.
+- `PDE.solve` kept the matrix of its first call: after `set_accuracy` or `set_grid` on the
+  operator, or after assigning another operator to `pde.lhs`, it solved the old problem. The
+  adjoint and the `rmatvec` of `aslinearoperator` kept their matrices in the same way. Both
+  now follow the operator.
+- `pin` together with `solver="multigrid"` or `preconditioner="multigrid"` did not converge,
+  with a message about accuracy orders: the pinned point is now treated like a point with a
+  Dirichlet condition.
+- `solver="bicgstab"` reported a breakdown for right-hand sides of small norm (about 1e-12
+  and below), which made `NonlinearPDE.solve(solver="bicgstab")` fail in the last Newton
+  step. The system is solved for the right-hand side scaled to norm 1.
+- `solver="fft"` rejected grids with 4 points along an axis with Dirichlet conditions.
+  `preconditioner="fft"` rejected Neumann and Robin conditions, with a message that
+  recommended `preconditioner="fft"`; it now takes them, and names other preconditioners
+  where it cannot be used.
+- `EmbeddedDomain.solve` dropped the imaginary part of a complex right-hand side and of
+  complex boundary values.
+- Cell-centered grids: operators with `acc` of 4 and above and a coefficient array inside a
+  derivative, such as `DivGrad` with a coefficient that is not linear, were only of order 2
+  to 3, because the coefficient was extended into the ghost cells by straight lines. On
+  uniform grids it is now extended with the accuracy order of the operator. Upwind
+  derivatives with a velocity array failed with `CellBoundaryConditions`.
+- Crank-Nicolson and the other implicit one-step methods were only of first order in time
+  with Neumann or Robin conditions if the initial values did not fulfil the discrete
+  conditions (a rod of uniform temperature that starts to cool at its end). The values at the
+  boundary points are now taken from the conditions at the start, as for Dirichlet conditions
+  and as the SciPy integrators do.
+- `verlet` with a `filter` that changes the solution in place reused the acceleration of the
+  values before the filter.
 
 ## Version 0.17.0
 
