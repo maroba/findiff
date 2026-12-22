@@ -496,15 +496,15 @@ def gregory(y: ArrayLike, h: float = 1.0, order: int = 4, axis: int = -1) -> Any
 
 
 def _sympy_expression(expression, name="expression", symbols=()):
-    from sympy import Expr, Symbol, sympify
+    from sympy import Expr, sympify
 
     if isinstance(expression, str):
         # the symbols of the caller, which may carry assumptions
-        known = {}
-        for symbol in symbols:
-            for atom in getattr(symbol, "free_symbols", ()):
-                if isinstance(atom, Symbol):
-                    known[atom.name] = atom
+        known = {
+            atom.name: atom
+            for symbol in symbols
+            for atom in getattr(symbol, "free_symbols", ())
+        }
         expression = sympify(expression, locals=known)
     if not isinstance(expression, Expr):
         raise TypeError("`%s` must be a SymPy expression or a string." % name)

@@ -1213,8 +1213,6 @@ def _is_same_named(named, other):
     get their axes from the array, have the same settings."""
     if named is None or other is None:
         return named is other
-    if set(named) != set(other):
-        return False
     for key, value in named.items():
         if value is other[key]:
             continue

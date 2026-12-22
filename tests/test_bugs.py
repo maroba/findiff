@@ -379,6 +379,15 @@ def test_dask_keeps_the_imaginary_part_of_a_coefficient():
     np.testing.assert_allclose(lazy.compute(), op(f), atol=1e-12)
 
 
+def test_dask_on_a_periodic_non_uniform_grid_with_another_accuracy_order():
+    da = pytest.importorskip("dask.array")
+    x = np.sort(np.random.default_rng(0).uniform(0, 1, 60))
+    f = np.sin(2 * np.pi * x / 1.1)
+    op = findiff.Diff(0, x, acc=2, period=1.1) ** 2
+    chunked = op(da.from_array(f, chunks=10), acc=4).compute()
+    np.testing.assert_allclose(chunked, op(f, acc=4), rtol=1e-8, atol=1e-6)
+
+
 @pytest.mark.parametrize("acc", [2, 4])
 @pytest.mark.parametrize("order", [1, 2, 3])
 @pytest.mark.parametrize("period", [None, 1.1])
@@ -409,6 +418,21 @@ def test_named_derivatives_with_different_settings_are_not_merged():
     merged = periodic * findiff.Diff("x", periodic=True)
     assert merged.order == 2
     np.testing.assert_allclose(merged(u), -np.sin(x), atol=1e-2)
+
+
+def test_named_derivatives_are_merged_only_with_the_same_grid():
+    x = np.linspace(0, 1, 11)
+
+    def merged(left, right):
+        return getattr(left * right, "order", None) == 2
+
+    assert merged(findiff.Diff("x"), findiff.Diff("x"))
+    assert merged(findiff.Diff("x", 0.1), findiff.Diff("x", 0.1))
+    assert merged(findiff.Diff("x", x), findiff.Diff("x", x.copy()))
+    assert not merged(findiff.Diff("x", 0.1), findiff.Diff("x", 0.2))
+    assert not merged(findiff.Diff("x", x), findiff.Diff("x", x**2))
+    assert not merged(findiff.Diff("x", x), findiff.Diff("x"))
+    assert not merged(findiff.Diff("x", periodic=True), findiff.Diff("x"))
 
 
 @pytest.mark.parametrize("value", [0.0, 1.0, 5.0, 0.1, 20.5])
@@ -711,6 +735,11 @@ def test_bicgstab_does_not_depend_on_the_size_of_the_right_hand_side(size):
         assert np.max(np.abs(seen[-1])) == pytest.approx(
             size * np.max(np.abs(reference)), rel=1e-3
         )
+    # an initial guess and an absolute tolerance refer to that problem, too
+    again = findiff.PDE(laplacian, size * f, bc).solve(
+        "bicgstab", rtol=1e-10, atol=1e-12 * size, x0=0.9 * size * reference
+    )
+    np.testing.assert_allclose(again, size * reference, rtol=1e-6, atol=1e-7 * size)
 
 
 @pytest.mark.parametrize("shape", [(4, 17), (17, 4), (4, 4), (4,), (4, 4, 5)])
@@ -763,7 +792,8 @@ def test_fft_preconditioner_does_not_recommend_itself():
         ("bicgstab", {"preconditioner": "multigrid"}),
     ],
 )
-def test_pin_with_multigrid(solver, options):
+@pytest.mark.parametrize("acc", [2, 4])
+def test_pin_with_multigrid(solver, options, acc):
     n = 33
     x = np.linspace(0, 1, n)
     h = x[1] - x[0]
@@ -774,7 +804,8 @@ def test_pin_with_multigrid(solver, options):
     bc[-1, :] = findiff.Diff(0, h), 0
     bc[1:-1, 0] = findiff.Diff(1, h), 0
     bc[1:-1, -1] = findiff.Diff(1, h), 0
-    pde = findiff.PDE(findiff.Laplacian(h=[h, h]), -5 * np.pi**2 * exact, bc)
+    laplacian = findiff.Laplacian(h=[h, h], acc=acc)
+    pde = findiff.PDE(laplacian, -5 * np.pi**2 * exact, bc)
     pin = ((16, 16), exact[16, 16])
     reference = pde.solve(pin=pin)
     u = pde.solve(solver, pin=pin, rtol=1e-10, **options)
@@ -923,3 +954,44 @@ def test_defect_correction_refuses_parts_with_a_fixed_accuracy_order():
     second = np.max(np.abs(findiff.PDE(plain, rhs, bc).solve() - exact))
     fourth = np.max(np.abs(findiff.PDE(plain, rhs, bc).solve(correct=4) - exact))
     assert fourth < second / 50
+
+
+class _ValueOfTheNeighbor:
+    """A condition on the value at the next point inside the grid, whose
+    row does not contain the boundary point itself."""
+
+    def __init__(self, step):
+        self.step = step
+
+    def matrix(self, shape):
+        from scipy import sparse
+
+        size = int(np.prod(shape))
+        return sparse.eye(size, k=self.step, format="csr")
+
+
+def test_fft_preconditioner_needs_the_boundary_point_in_its_condition():
+    x = np.linspace(0, 1, 17)
+    h = x[1] - x[0]
+    bc = findiff.BoundaryConditions((17, 17))
+    bc.set_boundary(0)
+    bc[-1, 1:-1] = _ValueOfTheNeighbor(-17), 0.0
+    pde = findiff.PDE(findiff.Laplacian(h=[h, h]), np.ones((17, 17)), bc)
+    with pytest.raises(ValueError, match="value at their own point"):
+        pde.solve("gmres", preconditioner="fft")
+
+
+def test_implicit_method_with_a_condition_that_does_not_fix_the_boundary_point():
+    nx = 21
+    x = np.linspace(0, 1, nx)
+    bc = findiff.BoundaryConditions((nx,))
+    bc[0] = 0
+    bc[-1] = _ValueOfTheNeighbor(-1), 0.0  # u = 0 at the last point but one
+    u = findiff.TimeDependentPDE(
+        findiff.Diff(0, x[1] - x[0]) ** 2,
+        np.sin(np.pi * x),
+        bc,
+        np.linspace(0, 0.01, 11),
+    ).solve("backward-euler")
+    assert np.all(np.isfinite(u))
+    assert abs(u[-2]) < 1e-12
