@@ -66,7 +66,7 @@
   and real initial values, and returned a real, wrong solution.
 - `WENO` returned NaN for an array of zeros, for example for a wave that enters an empty
   domain, and for data so small or large that their squares underflow or overflow. The
-  smoothness of the data is now measured relative to their size.
+  smoothness of the data is now measured relative to the size of their variation.
 - A callback of `TimeDependentPDE.solve` that returns a NumPy `False`, as a comparison of
   NumPy numbers does, stops the integration, like the Python `False`.
 - `MehrstellenLaplacian.set_accuracy` replaced the second differences inside the scheme by
