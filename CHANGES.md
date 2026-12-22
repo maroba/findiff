@@ -116,6 +116,9 @@
   and as the SciPy integrators do.
 - `verlet` with a `filter` that changes the solution in place reused the acceleration of the
   values before the filter.
+- `PDE.solve(correct=4)` with `DivGrad` or `Convection` in the operator gained no order,
+  without a warning: the derivatives inside got the higher order, the coefficient between
+  them did not. It raises a `ValueError` now; create these operators with the higher `acc`.
 
 ## Version 0.17.0
 

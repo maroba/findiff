@@ -894,3 +894,27 @@ def test_verlet_with_a_filter_that_works_in_place():
         for filter in (smooth, in_place)
     ]
     np.testing.assert_allclose(results[1], results[0], rtol=1e-13, atol=1e-13)
+
+
+def test_defect_correction_refuses_parts_with_a_fixed_accuracy_order():
+    n = 41
+    x = np.linspace(0, 1, n)
+    h = x[1] - x[0]
+    bc = findiff.BoundaryConditions((n,))
+    bc[0] = 0
+    bc[-1] = 0
+    f = np.ones(n)
+    # the coefficient inside DivGrad stays of order 2, so there is no gain
+    for operator in (
+        findiff.DivGrad(1 + x**2, h=h),
+        findiff.DivGrad(1 + x**2, h=h) + findiff.Diff(0, h),
+    ):
+        with pytest.raises(ValueError, match="fixed accuracy order"):
+            findiff.PDE(operator, f, bc).solve(correct=4)
+    # operators of plain derivatives are corrected as before
+    exact = np.sin(np.pi * x)
+    plain = (1 + x**2) * findiff.Diff(0, h) ** 2 + 2 * x * findiff.Diff(0, h)
+    rhs = -(np.pi**2) * (1 + x**2) * exact + 2 * x * np.pi * np.cos(np.pi * x)
+    second = np.max(np.abs(findiff.PDE(plain, rhs, bc).solve() - exact))
+    fourth = np.max(np.abs(findiff.PDE(plain, rhs, bc).solve(correct=4) - exact))
+    assert fourth < second / 50

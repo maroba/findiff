@@ -1016,8 +1016,17 @@ def _higher_order_operator(lhs, acc):
             f"operator ({high}), got {acc}."
         )
     operator = copy.deepcopy(lhs)
-    for leaf in operator._diff_leaves():
-        leaf.set_accuracy(int(acc))
+    try:
+        # through the whole expression: parts with a fixed accuracy order,
+        # such as DivGrad, refuse, and raising only the order of the
+        # derivatives inside them would gain nothing
+        operator.set_accuracy(int(acc))
+    except (NotImplementedError, TypeError) as error:
+        raise ValueError(
+            "correct is not available for this operator, a part of which has "
+            "a fixed accuracy order (%s) Create the operator with the higher "
+            "order instead." % error
+        ) from None
     return operator
 
 
