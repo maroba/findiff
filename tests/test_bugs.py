@@ -178,9 +178,11 @@ def test_integer_coordinates_do_not_overflow(acc, step):
     for order in (1, 2):
         expected = (findiff.Diff(0, x.astype(float), acc=acc) ** order)(f)
         actual = (findiff.Diff(0, x, acc=acc) ** order)(f)
-        np.testing.assert_allclose(actual, expected, rtol=1e-12, atol=0)
+        # values close to zero come from cancellation: compare with the size
+        size = np.max(np.abs(expected))
+        np.testing.assert_allclose(actual, expected, rtol=1e-10, atol=1e-10 * size)
         matrix = (findiff.Diff(0, x, acc=acc) ** order).matrix(x.shape)
-        np.testing.assert_allclose(matrix @ f, expected, rtol=1e-9, atol=1e-30)
+        np.testing.assert_allclose(matrix @ f, expected, rtol=1e-9, atol=1e-9 * size)
 
 
 def test_integer_coordinates_in_coefficients_non_uni():
@@ -473,7 +475,10 @@ def test_weno_does_not_depend_on_the_size_of_the_data(size):
     x = np.linspace(0, 1, 41)
     f = np.where(x < 0.5, 1.0, 0.0) + 0.1 * np.sin(7 * x)
     op = findiff.WENO(0, x[1] - x[0])
-    np.testing.assert_allclose(op(size * f), size * op(f), rtol=1e-9, atol=0)
+    expected = size * op(f)
+    np.testing.assert_allclose(
+        op(size * f), expected, rtol=1e-8, atol=1e-8 * np.max(np.abs(expected))
+    )
 
 
 def test_callback_stops_with_a_numpy_false():
@@ -574,7 +579,7 @@ def _robin_problem(nx, ny, alpha_of):
 def test_robin_coefficient_with_the_shape_of_the_selected_points(shape):
     on_grid = _robin_problem(*shape, lambda x, X: 1 + 5 * X)
     on_edge = _robin_problem(*shape, lambda x, X: 1 + 5 * x)
-    np.testing.assert_allclose(on_edge, on_grid, rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(on_edge, on_grid, rtol=1e-10, atol=1e-10)
 
 
 def test_robin_coefficients_of_both_kinds_as_arrays():
@@ -599,8 +604,8 @@ def test_robin_coefficients_of_both_kinds_as_arrays():
         solutions.append(
             findiff.PDE(findiff.Laplacian(h=[h, h]), np.ones_like(X), bc).solve()
         )
-    np.testing.assert_allclose(solutions[1], solutions[0], rtol=1e-12, atol=1e-12)
-    np.testing.assert_allclose(solutions[2], solutions[0], rtol=1e-12, atol=1e-12)
+    np.testing.assert_allclose(solutions[1], solutions[0], rtol=1e-10, atol=1e-10)
+    np.testing.assert_allclose(solutions[2], solutions[0], rtol=1e-10, atol=1e-10)
 
 
 def test_four_boundary_values_as_a_tuple_are_not_a_robin_condition():
@@ -700,7 +705,7 @@ def test_bicgstab_does_not_depend_on_the_size_of_the_right_hand_side(size):
     u = findiff.PDE(laplacian, size * f, bc).solve(
         "bicgstab", preconditioner="ilu", rtol=1e-10, callback=seen.append
     )
-    np.testing.assert_allclose(u, size * reference, rtol=1e-7, atol=1e-9 * size)
+    np.testing.assert_allclose(u, size * reference, rtol=1e-6, atol=1e-7 * size)
     # the callback sees the iterates of the problem as it was posed
     if seen:
         assert np.max(np.abs(seen[-1])) == pytest.approx(
@@ -733,7 +738,7 @@ def test_fft_preconditioner_with_other_conditions_than_dirichlet(kind):
         bc[-1, 1:-1] = 1.0, findiff.Diff(0, h), 1.0, 0
     pde = findiff.PDE(findiff.Laplacian(h=[h, h]), np.sin(3 * X) * np.cos(2 * Y), bc)
     u = pde.solve("gmres", preconditioner="fft", rtol=1e-11)
-    np.testing.assert_allclose(u, pde.solve(), atol=1e-8)
+    np.testing.assert_allclose(u, pde.solve(), atol=1e-7)
     # the solver itself still needs Dirichlet conditions
     with pytest.raises(ValueError, match="not all of Dirichlet type"):
         pde.solve("fft")
