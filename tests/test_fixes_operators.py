@@ -577,3 +577,31 @@ def test_compact_schemes_of_the_package_keep_their_accuracy(deriv):
     spectral = CompactScheme.spectral(deriv, 5, 7, acc=4)
     assert spectral.coefficients is not None
     assert spectral.get_accuracy(deriv) == 4
+
+
+def test_div_grad_with_an_integer_coefficient_array():
+    n = 24
+    x = np.linspace(0, 1, n, endpoint=False)
+    h = x[1] - x[0]
+    coefficient = np.where(x < 0.5, 1, 3)
+    u = np.sin(2 * np.pi * x)
+    for average in ("arithmetic", "harmonic"):
+        options = dict(periodic=True, acc=4, average=average)
+        integers = DivGrad(coefficient, h, **options)(u)
+        floats = DivGrad(coefficient.astype(float), h, **options)(u)
+        assert np.array_equal(integers, floats)
+
+
+def test_angular_stencils_on_the_coarsest_circles():
+    from findiff.coordinates import _circle_matrix, _line_matrix
+
+    # on two points, the first derivative of cos and sin vanishes at the
+    # points, and the stencil stays as it is
+    step = np.pi
+    plain = _line_matrix(step * np.arange(2), 1, 2, periodic=True)
+    assert np.array_equal(_circle_matrix(2, 1, 2).toarray(), plain.toarray())
+    # from three points on, the stencils are exact for cos and sin
+    for n in (3, 4, 6):
+        phi = 2 * np.pi * np.arange(n) / n
+        assert np.allclose(_circle_matrix(n, 1, 2) @ np.cos(phi), -np.sin(phi))
+        assert np.allclose(_circle_matrix(n, 2, 2) @ np.sin(phi), -np.sin(phi))

@@ -113,6 +113,7 @@ def test_multigrid_convergence_factor_with_neumann_conditions_on_three_faces():
     "shape, kind",
     [
         ((8193,), "neumann"),
+        ((33, 33), "neumann"),
         ((33, 33), "robin"),
         ((65, 65), "neumann on 3 faces"),
         ((33, 33), "neumann on whole faces"),
@@ -615,3 +616,85 @@ def test_no_warnings_from_the_new_checks():
         warnings.simplefilter("error")
         pde = neumann_problem((33, 33), "neumann on 3 faces")
         pde.solve(solver="multigrid")
+
+
+# --- branches that the tests above do not reach ---
+
+
+def test_boundary_terms_of_an_operator_that_uses_a_derivative_twice():
+    x = y = np.linspace(-1.2, 1.2, 25)
+    disk = EmbeddedDomain([x, y], lambda X, Y: X**2 + Y**2 - 1, boundary=1)
+    laplacian = disk.laplacian()
+    twice = disk.boundary_terms(laplacian + laplacian)
+    scale = np.max(np.abs(twice))
+    assert scale > 0
+    assert np.allclose(
+        twice, 2 * disk.boundary_terms(laplacian), rtol=1e-12, atol=1e-12 * scale
+    )
+
+
+def test_balancing_factors_give_way_if_their_system_cannot_be_solved(monkeypatch):
+    import scipy.sparse.linalg
+
+    from findiff.multigrid import _balancing_factors
+
+    n = 9
+    A = sparse.diags([1.0, -2.0, 1.0], [-1, 0, 1], shape=(n, n)).tocsr()
+    S = A.tolil()
+    S[n - 1] = S[n - 1] * (2 / 3)
+    S = S.tocsr()
+    changed = np.array([n - 1])
+    assert _balancing_factors(A, S, changed) == pytest.approx([1.5])
+
+    class NotFinite:
+        def solve(self, rhs):
+            return np.full(len(rhs), np.nan)
+
+    monkeypatch.setattr(scipy.sparse.linalg, "splu", lambda matrix: NotFinite())
+    assert _balancing_factors(A, S, changed) is None
+
+    def singular(matrix):
+        raise RuntimeError("Factor is exactly singular")
+
+    monkeypatch.setattr(scipy.sparse.linalg, "splu", singular)
+    assert _balancing_factors(A, S, changed) is None
+
+
+def test_states_of_an_operator_with_numbers_as_coefficients():
+    from findiff.pde import _same_state
+
+    class Unlike:
+        def __eq__(self, other):
+            raise TypeError("cannot be compared")
+
+    node = object()
+    assert _same_state([(2, 2.0, node, None, None)], [(2, 2.0, node, None, None)])
+    assert _same_state([(2, 2.0, node, None, None)], [(2, 1 + 1.0, node, None, None)])
+    assert not _same_state([(2, 2.0, node, None, None)], [(2, 2.5, node, None, None)])
+    assert not _same_state(
+        [(2, Unlike(), node, None, None)], [(2, Unlike(), node, None, None)]
+    )
+    assert not _same_state(None, [])
+
+
+def test_errors_of_other_solvers_are_passed_on():
+    A = sparse.identity(4, format="csr")
+
+    def solver(A, b, **options):
+        raise ValueError("as it is")
+
+    with pytest.raises(ValueError, match="^as it is$"):
+        _solve_iteratively("gmres", solver, A, np.ones(4), {})
+    # also for minres without a preconditioner
+    with pytest.raises(ValueError, match="^as it is$"):
+        _solve_iteratively("minres", solver, A, np.ones(4), {})
+
+
+def test_bicgstab_with_a_right_hand_side_of_zeros():
+    n = 21
+    x = np.linspace(0, 1, n)
+    bc = BoundaryConditions((n,))
+    bc[0] = 0
+    bc[-1] = 0
+    pde = PDE(Diff(0, x[1] - x[0]) ** 2, np.zeros(n), bc)
+    assert np.all(pde.solve(solver="bicgstab") == 0)

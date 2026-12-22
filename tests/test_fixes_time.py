@@ -365,3 +365,99 @@ def test_velocity_at_dirichlet_points_does_not_change_the_solution():
     adaptive = pde.solve("RK45", store_every=200, rtol=1e-9, atol=1e-11)
     np.testing.assert_allclose(fixed.u[-1], adaptive.u[-1], atol=1e-5)
     np.testing.assert_allclose(fixed.v[-1], adaptive.v[-1], atol=1e-4)
+
+
+# ---------------------------------------------------------------------------
+# The estimates of the eigenvalues on large grids, one by one
+# ---------------------------------------------------------------------------
+
+
+def _diffusion_with_a_coefficient(n):
+    from findiff import DivGrad
+
+    x = np.linspace(0, 1, n, endpoint=False)
+    h = x[1] - x[0]
+    operator = DivGrad(2 + np.sin(2 * np.pi * x), h, periodic=True)
+    return operator, h
+
+
+def test_stable_time_step_of_a_symmetric_operator_with_a_coefficient_array():
+    # no symbol, but a symmetric matrix: the eigenvalues are estimated
+    n = 500
+    operator, _ = _diffusion_with_a_coefficient(n)
+    largest = np.max(np.abs(np.linalg.eigvalsh(operator.matrix((n,)).toarray())))
+    step = stable_time_step(operator, (n,), "forward-euler")
+    assert step == pytest.approx(2 / largest, rel=1e-2)
+
+
+def test_stable_time_step_if_no_eigenvalue_is_found(monkeypatch):
+    # the symbol with frozen coefficients takes the place of the estimate
+    from findiff import ivp
+
+    n = 500
+    operator, h = _diffusion_with_a_coefficient(n)
+    monkeypatch.setattr(ivp, "_arpack", lambda *args: None)
+    step = stable_time_step(operator, (n,), "forward-euler")
+    # the largest coefficient decides: 2 / (4 a / h^2)
+    assert step == pytest.approx(h**2 / (2 * 3), rel=2e-2)
+
+    monkeypatch.setattr(ivp, "_von_neumann", lambda *args: None)
+    with pytest.raises(ValueError, match="could not be estimated"):
+        stable_time_step(operator, (n,), "forward-euler")
+
+
+def test_symbol_that_is_not_finite_is_not_used(monkeypatch):
+    from findiff import analysis, ivp
+
+    n = 500
+    operator = Diff(0, 1 / n, periodic=True) ** 2
+    free = np.ones(n, dtype=bool)
+    assert ivp._symbol_values(operator, (n,), free) is not None
+    monkeypatch.setattr(
+        analysis, "symbol", lambda operator, theta: np.full(np.shape(theta[0]), np.nan)
+    )
+    assert ivp._symbol_values(operator, (n,), free) is None
+
+
+def test_frozen_symbols_of_an_operator_that_cannot_be_applied():
+    from findiff import ivp
+
+    def operator(u):
+        raise ValueError("no")
+
+    assert ivp._frozen_symbols(operator, (500,), np.ones(500, dtype=bool)) is None
+
+
+def test_frozen_symbols_of_a_complex_operator():
+    # the whole lattice of wavenumbers is needed: the values at a wavenumber
+    # and its negative are no complex conjugates
+    from findiff import ivp
+
+    n = 64
+    x = np.linspace(0, 1, n, endpoint=False)
+    velocity = 1 + 0.5 * np.sin(2 * np.pi * x)
+    d = Diff(0, x[1] - x[0], periodic=True)
+    free = np.ones(n, dtype=bool)
+    real = ivp._frozen_symbols(lambda u: velocity * d(u), (n,), free)
+    turned = ivp._frozen_symbols(lambda u: 1j * velocity * d(u), (n,), free)
+    assert np.max(np.abs(real.real)) < 1e-9 * np.max(np.abs(real))
+    assert np.max(np.abs(turned.imag)) < 1e-9 * np.max(np.abs(turned))
+    # i times an imaginary number: real values of both signs
+    assert turned.real.min() < 0 < turned.real.max()
+    assert np.max(np.abs(turned)) == pytest.approx(np.max(np.abs(real)), rel=1e-9)
+
+
+def test_largest_step_without_eigenvalues():
+    from findiff.analysis import _largest_step, _rays
+
+    assert len(_rays([])) == 0
+    assert _largest_step(stability_function("rk4"), []) == np.inf
+    # eigenvalues that are zero limit no time step
+    assert _largest_step(stability_function("rk4"), [0.0, 0.0]) == np.inf
+
+
+def test_variation_of_an_empty_array():
+    from findiff.weno import _variation
+
+    assert _variation(np.zeros(0), np) == 0
+    assert _variation(np.array([3.0, 5.0, 4.0]), np) == 2.0

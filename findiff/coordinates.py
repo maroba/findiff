@@ -165,10 +165,10 @@ def _circle_matrix(n, order, acc):
     # the centered stencil multiplies exp(i phi) by a number with the phase
     # of i^order, the factor of the exact derivative
     symbol = (line[0] @ np.exp(1j * step * np.arange(n)))[0]
-    factor = 1j**order / symbol if symbol != 0 else 1.0
-    if not np.isfinite(factor) or abs(np.imag(factor)) > 1e-9 * abs(factor):
-        return line
-    return sparse.csr_matrix(line * float(np.real(factor)))
+    # on two points, the first derivative of this mode vanishes: no factor
+    resolved = abs(symbol) > 1e-8 * abs(line[0]).sum()
+    factor = np.real(1j**order / symbol) if resolved else 1.0
+    return sparse.csr_matrix(line * float(factor))
 
 
 def _along_axis(line, shape, axis):
