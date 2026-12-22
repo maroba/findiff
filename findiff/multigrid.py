@@ -134,11 +134,98 @@ def _sparse_inverse(B, largest=200):
     )
 
 
+# Ratios of couplings before and after the elimination outside of
+# [_SMALLEST_RATIO, 1 / _SMALLEST_RATIO] are not used for the row factors.
+_SMALLEST_RATIO = 1e-3
+
+
+def _balancing_factors(A, S, changed):
+    """Positive factors for the rows of the Schur complement S that the
+    elimination changed (`changed`, sorted), or None if no row needs one.
+
+    A is the block of the inner points before the elimination. Eliminating a
+    condition on a derivative leaves the rows next to it multiplied by a
+    factor: with the one-sided stencil of order 2 for a Neumann condition,
+    the row of the Laplacian next to the boundary becomes 2/3 of the row of
+    the symmetric matrix. The Galerkin product R S P with R = P^T adds up
+    rows of both kinds, and the coarse grids then correct less and less as
+    the grid gets finer, down to divergence.
+
+    The factors d undo this: for neighbors i and j the ratio of the
+    couplings, (d_i S_ij) / (d_j S_ji), is brought back to A_ij / A_ji, that
+    of the operator itself, so that a symmetric operator has a symmetric
+    Schur complement again. The rows that did not change keep the factor 1.
+    Where the rows that changed couple to each other, as along a face or at
+    an edge between two faces, the conditions are fitted by least squares in
+    log d, which is a small sparse system on these rows only."""
+    from scipy.sparse.csgraph import connected_components
+    from scipy.sparse.linalg import splu
+
+    count = len(changed)
+    if count == 0:
+        return None
+    size = A.shape[0]
+    A = sparse.csr_matrix(A)
+    A_rows, S_rows = A[changed], S[changed]
+    # entry (k, j) of these is the entry (j, changed[k]) of the matrix
+    A_cols = sparse.csr_matrix(sparse.csc_matrix(A)[:, changed].T)
+    S_cols = sparse.csr_matrix(sparse.csc_matrix(S)[:, changed].T)
+    # for each pair of neighbors, d_i / d_j = (A_ij S_ji) / (A_ji S_ij)
+    numerator = sparse.coo_matrix(A_rows.multiply(S_cols))
+    denominator = sparse.csr_matrix(A_cols.multiply(S_rows))
+    k, j = numerator.row, numerator.col
+    below = np.asarray(denominator[k, j]).reshape(-1)
+    with np.errstate(all="ignore"):
+        ratio = numerator.data / below
+    # Only pairs whose couplings kept their signs have such a factor. A
+    # coupling that the elimination all but cancelled would ask for a huge
+    # one, which says nothing about the size of the row.
+    usable = (
+        (j != changed[k])
+        & np.isfinite(ratio)
+        & (ratio.real > _SMALLEST_RATIO)
+        & (ratio.real < 1 / _SMALLEST_RATIO)
+        & (np.abs(ratio.imag) <= 1e-8 * np.abs(ratio.real))
+    )
+    k, j = k[usable], j[usable]
+    target = np.log(ratio.real[usable])
+    if not len(k) or not np.any(np.abs(target) > 1e-12):
+        return None
+
+    # least squares for x = log d: sum over the pairs of (x_i - x_j - t_ij)^2
+    # with x = 0 in the rows that did not change
+    position = np.full(size, -1)
+    position[changed] = np.arange(count)
+    partner = position[j]
+    degree = np.bincount(k, minlength=count).astype(float)
+    rhs = np.bincount(k, weights=target, minlength=count)
+    both = partner >= 0
+    coupling = sparse.csr_matrix(
+        (np.ones(int(both.sum())), (k[both], partner[both])), shape=(count, count)
+    )
+    # a group of rows without a neighbor that did not change has its factors
+    # up to a common one only: keep the factor 1 in its first row
+    anchored = np.bincount(k[~both], minlength=count) > 0
+    groups, labels = connected_components(coupling, directed=False)
+    free = np.ones(groups, dtype=bool)
+    free[labels[anchored]] = False
+    first = np.full(groups, count)
+    np.minimum.at(first, labels, np.arange(count))
+    degree[first[free]] += 1
+    try:
+        x = splu(sparse.csc_matrix(sparse.diags(degree) - coupling)).solve(rhs)
+    except RuntimeError:
+        return None
+    if not np.all(np.isfinite(x)):
+        return None
+    return np.exp(x)
+
+
 class _Elimination:
     """The elimination of the rows of boundary conditions from a system
     whose other points form a box in the grid."""
 
-    def __init__(self, inner, box, shape, inverse, B_bi, A_ib, S, rows):
+    def __init__(self, inner, box, shape, inverse, B_bi, A_ib, S, rows, scale=None):
         self.inner = inner
         self.rows = rows
         self.shape = shape
@@ -147,6 +234,8 @@ class _Elimination:
         self.B_bi = B_bi
         self.A_ib = A_ib
         self.S = S
+        # the factors of the rows of the inner system, or None for ones
+        self.scale = scale
 
     @classmethod
     def build(cls, A, shape, rows):
@@ -171,14 +260,26 @@ class _Elimination:
         inner = np.nonzero(mask)[0]
         B_bi = sparse.csr_matrix(A[rows][:, inner])
         A_ib = sparse.csr_matrix(A[inner][:, rows])
-        S = sparse.csr_matrix(A[inner][:, inner] - A_ib @ (inverse @ B_bi))
+        A_ii = sparse.csr_matrix(A[inner][:, inner])
+        change = sparse.csr_matrix(A_ib @ (inverse @ B_bi))
+        change.eliminate_zeros()
+        S = sparse.csr_matrix(A_ii - change)
         S.eliminate_zeros()
+        # Dirichlet conditions change no row, since their B_bi is zero
+        changed = np.nonzero(np.diff(change.indptr))[0]
+        scale = None
+        factors = _balancing_factors(A_ii, S, changed)
+        if factors is not None:
+            scale = np.ones(len(inner))
+            scale[changed] = factors
+            S = sparse.csr_matrix(sparse.diags(scale) @ S)
         inner_shape = tuple(int(s.stop - s.start) for s in box)
-        return cls(inner, box, inner_shape, inverse, B_bi, A_ib, S, rows)
+        return cls(inner, box, inner_shape, inverse, B_bi, A_ib, S, rows, scale)
 
     def reduce(self, b):
         """The right hand side of the inner system for the full one, b."""
-        return b[self.inner] - self.A_ib @ (self.inverse @ b[self.rows])
+        reduced = b[self.inner] - self.A_ib @ (self.inverse @ b[self.rows])
+        return reduced if self.scale is None else self.scale * reduced
 
     def expand(self, x_inner, b):
         """The full solution from that of the inner system."""
@@ -254,9 +355,16 @@ class Multigrid:
     the other points form a box: the boundary values are expressed by the
     inner ones, :math:`u_b = B_{bb}^{-1}(b_b - B_{bi} u_i)`, and multigrid
     works on the inner points alone, where Dirichlet, Neumann and Robin
-    conditions just change the stencils next to the boundary. Otherwise,
-    the rows of the boundary conditions are scaled to the size and sign of
-    the others.
+    conditions just change the stencils next to the boundary. The rows that
+    a condition on a derivative changes are then multiplied by factors that
+    restore the symmetry of the couplings between neighbors (3/2 next to a
+    Neumann condition with its one-sided stencil of order 2), which the
+    restriction :math:`R = P^T` relies on; the solution stays the same.
+    Otherwise, the rows of the boundary conditions are scaled to the size
+    and sign of the others. Conditions on derivatives that stay as rows, as
+    with a further condition at a point inside the grid, or whose stencils
+    have an accuracy order above 2, slow the cycles down or make them
+    diverge on fine grids; use multigrid as a preconditioner then.
 
     One cycle smooths the error on the fine grid with a few sweeps of
     weighted Jacobi or Gauss-Seidel, corrects it with the solution of the

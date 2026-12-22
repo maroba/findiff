@@ -1592,7 +1592,7 @@ class TimeDependentPDE(Generic[_Solution]):
     sparsity : Expression, matrix or None
         For the finite difference Jacobian: an operator or a matrix whose
         nonzero entries include those of the Jacobian, typically the linear
-        part of *L*.
+        part of *L*. The diagonal always counts as part of the pattern.
     damping : float, ndarray or None
         For problems of second order in time: a damping coefficient
         :math:`\gamma \ge 0`, a number or an array with the shape of the

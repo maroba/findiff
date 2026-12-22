@@ -279,8 +279,29 @@ class EmbeddedDomain:
         values as zero, so that they agree with their matrices. The
         discrete operator with the boundary values is
         ``operator(u) + boundary_terms(operator)``."""
+        self._check_operator(operator)
         with self._with_boundary():
             return np.asarray(operator(np.zeros(self.shape)))
+
+    def _check_operator(self, operator):
+        """Raises for an operator with a derivative of another domain, whose
+        boundary values this domain cannot supply."""
+        seen = set()
+
+        def check(node):
+            if id(node) in seen:
+                return
+            seen.add(id(node))
+            if isinstance(node, EmbeddedDiff) and node.domain is not self:
+                raise ValueError(
+                    "The operator %s belongs to another EmbeddedDomain. Build "
+                    "the operator from the derivatives of the domain it is "
+                    "used with (domain.diff, domain.laplacian)." % (node,)
+                )
+            for child in getattr(node, "children", ()):
+                check(child)
+
+        check(operator)
 
     def boundary_conditions(self) -> BoundaryConditions:
         """Boundary conditions that set the points outside the domain to

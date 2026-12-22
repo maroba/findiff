@@ -168,8 +168,12 @@ class PDE(Generic[_Solution]):
             the operator of order ``correct`` (each derivative of the
             expression at that order), :math:`u \\leftarrow u + A_p^{-1}(f -
             A_q u)`. This one correction raises the order of the solution
-            from :math:`p` to :math:`\\min(q, 2p)`, so usually to
-            :math:`p + 2` with ``correct=p + 2``. The system of order
+            from :math:`p` to :math:`\\min(q, p + 2)`, from 2 to 4 and
+            from 4 to 6, so ``correct=p + 2`` is the choice; a higher
+            ``correct`` gains no more. The limit comes from the one-sided
+            stencils next to a boundary, where the error of the first
+            solution is not smooth. On a grid that is periodic along all
+            axes, the order is :math:`\\min(q, 2p)`. The system of order
             :math:`p`, which is sparser and easier to solve, is factorized
             once with the direct solver and used twice; the matrix of order
             :math:`q` is only multiplied with. Boundary conditions keep their
@@ -195,7 +199,8 @@ class PDE(Generic[_Solution]):
               coefficients averaged over the grid (for variable coefficients,
               higher orders or other boundary conditions).
               Otherwise pass a ``scipy.sparse.linalg.LinearOperator``
-              to use as the preconditioner ``M``.
+              to use as the preconditioner ``M``. ``'cg'`` and ``'minres'``
+              need a symmetric preconditioner, which ``'ilu'`` is not.
 
         Returns
         -------
@@ -266,7 +271,7 @@ class PDE(Generic[_Solution]):
                 self.lhs, rhs, self.bcs, shape, solver, pin, solver_options
             )
         state = _operator_state(self.lhs)
-        if self._L is None or self._L_state != state:
+        if self._L is None or not _same_state(self._L_state, state):
             # expensive operation, so cache it for the operator as it is
             self._L = self.lhs._square_matrix(shape, "A PDE")
             self._L_state = state
@@ -1133,30 +1138,75 @@ def _is_hermitian(A, rtol=1.0e-10):
     return asymmetry.nnz == 0 or asymmetry.max() <= rtol * abs(A).max()
 
 
+def _is_symmetric_preconditioner(M, size, rtol=1.0e-8):
+    """Whether <u, M w> = <M u, w> for two random vectors."""
+    from scipy.sparse.linalg import aslinearoperator
+
+    M = aslinearoperator(M)
+    rng = np.random.default_rng(0)
+    u, w = rng.standard_normal(size), rng.standard_normal(size)
+    Mu, Mw = M.matvec(u), M.matvec(w)
+    difference = abs(np.vdot(u, Mw) - np.vdot(Mu, w))
+    return bool(difference <= rtol * np.linalg.norm(Mu) * np.linalg.norm(w))
+
+
 def _operator_state(operator):
     """What tells whether the matrix of an operator is still valid: the
-    operator and the accuracy orders, grids and schemes of its derivatives."""
-    state = [id(operator)]
+    parts of the expression with the accuracy orders, grids and schemes of
+    its derivatives and the values of its coefficients.
+
+    The state holds the parts, grids and schemes themselves, to be compared
+    by identity. Their ids alone would not do: once a grid is replaced by
+    `set_grid` and gone, a later one can get its id. Coefficient arrays are
+    copied, since they can change in place."""
+    state = []
     seen = set()
 
     def collect(node):
         if id(node) in seen:
             return
         seen.add(id(node))
-        if hasattr(node, "_axis") or hasattr(node, "acc"):
-            state.append(
-                (
-                    id(node),
-                    getattr(node, "acc", None),
-                    id(getattr(node, "_axis", None)),
-                    id(getattr(node, "scheme", None)),
-                )
+        value = getattr(node, "value", None)
+        if isinstance(value, np.ndarray):
+            value = value.copy()
+        state.append(
+            (
+                getattr(node, "acc", None),
+                value,
+                node,
+                getattr(node, "_axis", None),
+                getattr(node, "scheme", None),
             )
+        )
         for child in getattr(node, "children", ()):
             collect(child)
 
     collect(operator)
-    return tuple(state)
+    return state
+
+
+def _same_state(old, new):
+    """Whether two states of an operator (see _operator_state) are the same."""
+    if old is None or len(old) != len(new):
+        return False
+    for (acc, value, *parts), (new_acc, new_value, *new_parts) in zip(old, new):
+        if acc != new_acc or any(a is not b for a, b in zip(parts, new_parts)):
+            return False
+        if isinstance(value, np.ndarray) or isinstance(new_value, np.ndarray):
+            if (
+                type(value) is not type(new_value)
+                or value.shape != new_value.shape
+                or value.dtype != new_value.dtype
+                or value.tobytes() != new_value.tobytes()
+            ):
+                return False
+        elif value is not new_value:
+            try:
+                if not bool(value == new_value):
+                    return False
+            except (TypeError, ValueError):
+                return False
+    return True
 
 
 def _solve_iteratively(name, solve_func, A, b, options):
@@ -1188,9 +1238,37 @@ def _solve_iteratively(name, solve_func, A, b, options):
             callback = options.get("callback")
             if callback is not None:
                 options["callback"] = lambda xk: callback(scale * xk)
+    preconditioner = options.get("M")
+    if name == "minres" and preconditioner is not None:
+        # MINRES takes a positive definite preconditioner only. The ones
+        # that approximate the inverse of a negative definite matrix, like
+        # that of a Laplacian, are negative definite: then solve the same
+        # system with the opposite signs, (-A) x = -b with -M.
+        from scipy.sparse.linalg import aslinearoperator
+
+        preconditioner = aslinearoperator(preconditioner)
+        start = b if x0 is None else b - A @ np.asarray(x0)
+        if np.vdot(start, preconditioner.matvec(start)).real < 0:
+            A, b, preconditioner = -A, -b, -preconditioner
+            options["M"] = preconditioner
     residual = np.linalg.norm(b if x0 is None else b - A @ x0)
     for _ in range(_MAX_RESTARTS + 1):
-        x, info = solve_func(A, b, **options)
+        try:
+            x, info = solve_func(A, b, **options)
+        except ValueError as error:
+            if name != "minres" or preconditioner is None:
+                raise
+            # SciPy says 'indefinite preconditioner' or 'non-symmetric matrix'
+            raise ValueError(
+                "Solver 'minres' cannot use this preconditioner (SciPy reports: "
+                f"{error}). MINRES needs a symmetric preconditioner that is "
+                "positive definite, or negative definite like the matrix of a "
+                "Laplacian. The built-in preconditioners approximate the "
+                "inverse of the matrix, so they are indefinite for an "
+                "indefinite matrix, as for the Helmholtz equation, and 'ilu' is "
+                "not symmetric. Use 'gmres' or 'bicgstab' with this "
+                "preconditioner, or 'minres' without one."
+            ) from None
         if info >= 0:
             break
         # A breakdown of the recurrence happens in particular with a very
@@ -1203,14 +1281,38 @@ def _solve_iteratively(name, solve_func, A, b, options):
             break
         residual = new_residual
         options = dict(options, x0=x)
+    unsymmetric = (
+        name in _SYMMETRIC_SOLVERS
+        and preconditioner is not None
+        and not _is_symmetric_preconditioner(preconditioner, A.shape[0])
+    )
+    hint = (
+        f". The preconditioner is not symmetric, which '{name}' needs; an "
+        "incomplete LU factorization ('ilu') is not. Use 'gmres' or 'bicgstab' "
+        "with it, or the preconditioner 'multigrid' or 'fft'."
+    )
     if info > 0:
         raise RuntimeError(
-            f"Solver '{name}' did not converge within the maximum number of iterations"
+            f"Solver '{name}' did not converge within the maximum number of "
+            "iterations" + (hint if unsymmetric else "")
         )
     elif info < 0:
         raise RuntimeError(
             f"Solver '{name}' encountered an illegal input or breakdown (info={info})"
         )
+    if unsymmetric:
+        # With such a preconditioner the solver measures the residual in a
+        # norm that is none, and can report convergence far from the
+        # solution: compare with the residual itself.
+        norm = np.linalg.norm(b)
+        tolerance = options.get("rtol", options.get("tol", 1.0e-5))
+        with np.errstate(all="ignore"):
+            final = np.linalg.norm(b - A @ x)
+        if norm > 0 and not final <= np.sqrt(tolerance) * norm:
+            raise RuntimeError(
+                f"Solver '{name}' reported convergence, but the residual is "
+                f"{final / norm:.3g} times the right-hand side" + hint
+            )
     return x if scale == 1.0 else x * scale
 
 
@@ -1480,8 +1582,11 @@ class BoundaryConditions:
         if values.size == 1:
             return np.full(len(flat_inds), values.reshape(-1)[0])
         grid_size = self.long_indices.size
+        # An array on the whole grid has the shape of the grid, or is flat.
+        # Another shape with as many entries, such as the transposed grid,
+        # has its values at other points and must not be reshaped.
         if values.shape == self.shape or (
-            values.size == grid_size and len(flat_inds) != grid_size
+            values.shape == (grid_size,) and len(flat_inds) != grid_size
         ):
             return values.reshape(-1)[flat_inds]
         try:

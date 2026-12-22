@@ -85,7 +85,9 @@ knows which entries can be nonzero, it perturbs many unknowns at once, all
 that do not share an equation, and needs only a few evaluations of
 ``lhs``, whatever the size of the grid: ten in the example below. Pass the pattern
 as an operator with the same stencils, usually the linear part of the
-equation:
+equation. The diagonal always counts as part of the pattern, so terms without
+derivatives, like ``u**2`` or ``np.exp(u)``, need no entry of their own, also
+where the stencils have none there, as for a centered first derivative:
 
 .. code:: python
 

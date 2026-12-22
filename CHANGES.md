@@ -302,6 +302,47 @@
   one for `acc=2` ends at the point itself. `ENO(..., order=2)` is of first order at smooth
   extrema and of second order elsewhere and in the mean; the docstring said it was of second
   order wherever the function is smooth.
+- `solver="multigrid"` and `Multigrid` needed more and more cycles on finer grids when a face
+  had a Neumann or Robin condition, and diverged in the end: with Neumann conditions on three
+  faces of a square 11, 21 and 64 cycles on 65^2, 129^2 and 257^2 points and no convergence on
+  513^2, and in 1D 10 and 52 cycles on 513 and 2049 points and none on 8193. Eliminating such a
+  condition leaves the rows next to it multiplied by a factor (2/3 for the one-sided stencil of
+  order 2), which the coarse grid operators with the restriction `R = P^T` do not tolerate.
+  These rows are now multiplied by factors that restore the symmetry of the couplings between
+  neighbors (3/2 next to a Neumann face, 9/4 where two meet); the solution is the same, and
+  the cycles are those of Dirichlet conditions, 8 to 11 on all these grids. Problems with
+  Dirichlet conditions only are solved as before. The documentation names the cases that are
+  still slow: conditions on derivatives of accuracy orders above 2, or together with
+  conditions at points inside the grid; multigrid as a preconditioner works there.
+- `NonlinearPDE` with `sparsity=` set to an operator without entries on the diagonal, such as
+  the centered first derivative for `u' + u**2 = 0`, built a Jacobian without the derivative
+  of the nonlinear term, and Newton's method did not converge in 50 steps. The diagonal now
+  always belongs to the pattern.
+- `BoundaryConditions` took boundary values and Robin coefficients from any array with as many
+  entries as the grid, for example the transposed array on a grid of shape (5, 7), and read
+  them in the wrong order. An array on the whole grid must have the shape of the grid or be
+  flat; other shapes raise a `ValueError`.
+- `solver="minres"` with `preconditioner="multigrid"` or `"fft"` raised SciPy's `ValueError:
+  indefinite preconditioner` for negative definite matrices like that of a Laplacian; such
+  systems are now solved with the opposite signs. For an indefinite matrix, the error says
+  what MINRES needs. `"cg"` and `"minres"` with a preconditioner that is not symmetric, such
+  as `"ilu"`, name that as the cause when they do not converge, and raise a `RuntimeError`
+  where SciPy reports convergence far from the solution: `minres` with `ilu` returned a
+  result with a residual 49 times the right-hand side for a Helmholtz equation.
+- `EmbeddedDomain.boundary_terms` and `EmbeddedDomain.solve` with an operator of another
+  domain used zeros for the boundary terms, without a warning; they raise a `ValueError`.
+- The adjoint of an operator and the `rmatvec` of `aslinearoperator` could apply the matrix of
+  an earlier grid after `set_grid` had been called twice: the matrices were looked up by the
+  id of the grid, which a later grid can get. For derivatives with a velocity array
+  (`upwind=`) they did not follow `set_accuracy` and `set_grid` at all. `PDE.solve` kept its
+  matrix when a coefficient array of the operator, as in `Coef(a) * d2`, had changed in place.
+  All of them follow the operator now.
+- Documentation: `PDE.solve(correct=q)` reaches the order `min(q, p + 2)` on grids with
+  boundaries, for example 6 from order 4 with `correct=8`, not `min(q, 2p)` as the docstring
+  and the guide said; that holds on periodic grids only. The guide also said that `PDE.solve`
+  detects missing boundary conditions. It warns where they make the matrix singular; the
+  Poisson equation on a square with conditions on two opposite edges or on three edges is
+  solved without a warning, which the guide now says.
 
 ## Version 0.17.0
 

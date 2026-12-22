@@ -154,17 +154,35 @@ class _Jacobian:
         self.jacobian = None if jacobian is None else _with_time(jacobian)
         self._pattern = None
         if jacobian is None and sparsity is not None:
-            self._set_pattern(_as_matrix(sparsity, self.shape, "The sparsity pattern"))
+            # The pattern is usually the linear part of the operator, and the
+            # nonlinear terms, like u**2, add to the diagonal of the Jacobian,
+            # which the stencil of the linear part may lack, as that of a
+            # centered first derivative does. So the diagonal always belongs
+            # to the pattern.
+            self._set_pattern(
+                _as_matrix(sparsity, self.shape, "The sparsity pattern"),
+                diagonal=True,
+            )
 
     def __call__(self, u, t=None):
         if self.jacobian is not None:
             return _as_matrix(self.jacobian(u, t), self.shape, "The Jacobian")
         return self._finite_differences(u, t)
 
-    def _set_pattern(self, pattern):
+    def _set_pattern(self, pattern, diagonal=False):
         pattern = sparse.coo_matrix(pattern)
         keep = pattern.data != 0
         rows, cols = pattern.row[keep], pattern.col[keep]
+        if diagonal:
+            points = np.arange(pattern.shape[0])
+            structure = sparse.csr_matrix(
+                (
+                    np.ones(len(rows) + len(points)),
+                    (np.concatenate([rows, points]), np.concatenate([cols, points])),
+                ),
+                shape=pattern.shape,
+            ).tocoo()
+            rows, cols = structure.row, structure.col
         self._rows, self._cols = rows, cols
         colors = _coloring(
             sparse.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=pattern.shape)
@@ -403,9 +421,11 @@ class NonlinearPDE:
     sparsity : Expression or matrix, optional
         For the finite difference Jacobian: an operator or a matrix whose
         nonzero entries include those of the Jacobian, typically the linear
-        part of *L*. Then a few evaluations of *L* give the whole Jacobian.
-        Without it, the pattern is found once by perturbing each unknown
-        (up to 20000 unknowns).
+        part of *L*. The diagonal always counts as part of the pattern, so
+        terms like ``u**2`` or ``np.exp(u)`` need no entries of their own.
+        Then a few evaluations of *L* give the whole Jacobian. Without it,
+        the pattern is found once by perturbing each unknown (up to 20000
+        unknowns).
 
     Attributes
     ----------
