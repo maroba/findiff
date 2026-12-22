@@ -80,16 +80,23 @@ class Diff(_Diff):
             same points.
         upwind : number or array, optional
             Use upwind stencils for the first derivative: the velocity of the
-            flow, or just its sign. The stencils take one point more from the
-            side the flow comes from (from the left for positive values); an
-            array chooses the side at each grid point. With `upwind`, `acc`
+            flow, or just its sign. The stencils take more points from the
+            side the flow comes from (from the left for positive values): one
+            more for odd `acc`, two more for even `acc`. An array chooses the
+            side at each grid point. With `upwind`, `acc`
             can be any positive integer, e.g. 1 or 3. Powers apply the upwind
             derivative repeatedly.
         period : float, optional
             For a periodic non-uniform grid: the length after which the grid
             repeats, for example 2*pi for points between 0 and 2*pi without
             the end point. Giving it makes the axis periodic. Not needed on
-            uniform grids.
+            uniform grids, whose period is the number of points times the
+            spacing. With the name of a dimension whose coordinate is
+            uniform, a period that equals the number of points times the
+            spacing gives the periodic uniform grid, the same as
+            ``periodic=True``; with another period, the step across the end
+            of the period differs from the others, and the grid is treated
+            as a non-uniform one.
         optimized : int, optional
             Use a dispersion-optimized stencil with this (odd) number of points
             in the interior (Tam and Webb, 1993), e.g. ``optimized=7`` with

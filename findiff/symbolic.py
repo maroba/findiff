@@ -1,3 +1,5 @@
+import numbers
+
 from sympy import Add, IndexedBase, Matrix, Rational, Symbol, factorial, linsolve
 
 
@@ -85,6 +87,14 @@ class SymbolicDiff:
             The degree of the partial derivative.
 
         """
+        if (
+            isinstance(degree, bool)
+            or not isinstance(degree, numbers.Integral)
+            or degree < 0
+        ):
+            raise ValueError(
+                "`degree` must be a non-negative integer, got %r." % (degree,)
+            )
         self.mesh = mesh
         self.axis = axis
         self.degree = degree
@@ -95,6 +105,14 @@ class SymbolicDiff:
 
         if self.mesh.ndims != len(at):
             raise ValueError("Index tuple must match the number of dimensions!")
+        offsets = list(offsets)
+        if len(set(offsets)) != len(offsets):
+            raise ValueError("The offsets must be distinct, got %r." % (offsets,))
+        if len(offsets) <= self.degree:
+            raise ValueError(
+                "A derivative of degree %d needs at least %d offsets, got %d: %r."
+                % (self.degree, self.degree + 1, len(offsets), offsets)
+            )
 
         coefs = self._compute_coefficients(f, at, offsets)
         terms = []
@@ -112,19 +130,18 @@ class SymbolicDiff:
         # the first row always contains 1s:
         matrix = [[1] * n]
 
-        def spac(off):
-            """A helper function to get the spacing between grid points."""
+        def distance(off):
+            """The distance of the grid point at the offset from the point
+            of evaluation."""
             if self.mesh.equidistant:
-                h = self.mesh.spacing[self.axis]
-            else:
-                x = self.mesh.coord[self.axis]
-                h = x[at[self.axis] + off] - x[at[self.axis]]
-            return h
+                return off * self.mesh.spacing[self.axis]
+            x = self.mesh.coord[self.axis]
+            return x[at[self.axis] + off] - x[at[self.axis]]
 
         # build up the matrix incrementally:
         for i in range(1, n):
             ifac = Rational(1, factorial(i))
-            row = [ifac * (off * spac(off)) ** i for off in offsets]
+            row = [ifac * distance(off) ** i for off in offsets]
             matrix.append(row)
 
         # only the entry corresponding to the requested derivative degree

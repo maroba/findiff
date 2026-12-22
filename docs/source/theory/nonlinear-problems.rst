@@ -120,7 +120,8 @@ the graph that connects columns with a common row. For stencils, the
 number of groups depends on the size of the stencils, not of the grid:
 about ten for the five-point Laplacian with one-sided boundary stencils.
 The pattern of nonzero entries comes from an operator with the same
-stencils (``sparsity=``), or from perturbing each unknown once, at a point
+stencils (``sparsity=``, to which the diagonal is added for terms like
+:math:`g`), or from perturbing each unknown once, at a point
 slightly shifted from the initial guess so that no entry vanishes by
 accident.
 

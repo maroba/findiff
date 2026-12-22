@@ -1,8 +1,9 @@
 """Upwind finite differences.
 
-An upwind stencil for the first derivative takes one point more from the
-side the flow comes from (upstream) than from the other side. For a velocity
-c > 0 and order p, it uses the points i - p//2 - 1, ..., i + (p - 1)//2:
+An upwind stencil for the first derivative takes more points from the side
+the flow comes from (upstream) than from the other side: one more for odd
+orders, two more for even ones. For a velocity c > 0 and order p, it uses
+the points i - p//2 - 1, ..., i + (p - 1)//2:
 
 - order 1: f_i - f_{i-1}
 - order 2: 3 f_i - 4 f_{i-1} + f_{i-2}, divided by 2

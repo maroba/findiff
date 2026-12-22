@@ -17,6 +17,7 @@ them only when such an array is passed.
 from __future__ import annotations
 
 import copy
+import numbers
 from typing import Any
 
 import numpy as np
@@ -106,9 +107,11 @@ def _check_unnamed(expr):
             )
 
 
-def _coordinate_grid(data_array, name):
+def _coordinate_grid(data_array, name, period=None):
     """The grid of a dimension from its coordinate: the spacing if it is
-    uniform, else the coordinates."""
+    uniform, else the coordinates. With a `period`, the coordinate also
+    counts as non-uniform if the step from the last point to the first one
+    of the next period differs from the others."""
     if name not in data_array.coords:
         raise ValueError(
             "The dimension %r has no coordinate; assign one, or pass the grid "
@@ -124,7 +127,15 @@ def _coordinate_grid(data_array, name):
     if coords.size >= 2:
         steps = np.diff(coords)
         if steps[0] > 0 and np.allclose(steps, steps[0], rtol=1e-10, atol=0):
-            return float(np.mean(steps))
+            spacing = float(np.mean(steps))
+            if period is None:
+                return spacing
+            if (
+                isinstance(period, numbers.Real)
+                and not isinstance(period, bool)
+                and np.isclose(period, coords.size * spacing, rtol=1e-9, atol=0)
+            ):
+                return spacing
     return coords
 
 
@@ -148,12 +159,17 @@ def _resolve_names(expr, data_array):
             )
         dim = dims.index(name)
         grid = named["grid"]
+        periodic, period = named["periodic"], named["period"]
         if grid is None:
-            grid = _coordinate_grid(data_array, name)
+            grid = _coordinate_grid(data_array, name, period)
+            if period is not None and np.ndim(grid) == 0:
+                # a uniform coordinate that fills the period: the periodic
+                # uniform grid, which has no use for the period
+                periodic, period = True, None
         if named["location"] == "cells" and named["grid"] is not None:
-            axis = _cell_axis(dim, grid, named["periodic"], named["period"])
+            axis = _cell_axis(dim, grid, periodic, period)
         else:
-            axis = make_axis(dim, grid, named["periodic"], named["period"])
+            axis = make_axis(dim, grid, periodic, period)
             if named["location"] == "cells":
                 # the coordinates are those of the cell centers
                 axis.location = "cells"
@@ -177,6 +193,11 @@ def _halo(diff, acc):
         return acc + 1
     if diff.optimized is not None:
         return max(diff.optimized // 2, 1)
+    if isinstance(diff.axis, NonEquidistantAxis):
+        # non-uniform stencils get no bonus from symmetry and take
+        # order + acc points, one more for the centered ones of even
+        # derivatives
+        return (order + acc) // 2
     offsets = coefficients(order, acc=acc)["center"]["offsets"]
     return int(np.max(np.abs(offsets)))
 
@@ -239,6 +260,27 @@ def _depths(expr, ndim, acc):
     )
 
 
+def _result_dtype(expr, dtype):
+    """The dtype of the result for a NumPy array of the given dtype."""
+    from findiff.operators import Add, Diff, FieldOperator, Mul
+
+    if isinstance(expr, Diff):
+        # single precision stays, integers become floating point numbers
+        return dtype if dtype.kind in "fc" else np.dtype(float)
+    if isinstance(expr, Mul):
+        return _result_dtype(expr.left, _result_dtype(expr.right, dtype))
+    if isinstance(expr, Add):
+        return np.result_type(
+            _result_dtype(expr.left, dtype), _result_dtype(expr.right, dtype)
+        )
+    if isinstance(expr, FieldOperator):
+        # as NumPy combines the coefficient with an array of this dtype
+        return (expr.value * np.empty(0, dtype=dtype)).dtype
+    raise TypeError(  # pragma: no cover - _depths refuses other operators
+        "Unsupported operator %s." % type(expr).__name__
+    )
+
+
 def _points(expr, ndim, acc):
     """For each axis, the number of points of the widest one-sided stencil,
     which the chunks at the boundary need."""
@@ -264,7 +306,8 @@ def _merge_small(chunks, minimum):
         else:
             merged.append(size)
     if len(merged) > 1 and merged[-1] < minimum:
-        merged[-2] += merged.pop()
+        last = merged.pop()
+        merged[-1] += last
     return tuple(merged)
 
 
@@ -290,7 +333,7 @@ def _apply_dask(expr, x, args, kwargs):
     if chunks != x.chunks:
         x = x.rechunk(chunks)
     starts = [np.concatenate([[0], np.cumsum(c)]) for c in x.chunks]
-    dtype = np.result_type(x.dtype, float)
+    dtype = _result_dtype(expr, x.dtype)
 
     def block(values, block_info=None):
         location = block_info[0]["chunk-location"]
@@ -318,7 +361,23 @@ def _apply_dask(expr, x, args, kwargs):
             for name in ("location", "faces"):
                 if hasattr(axis, name):
                     setattr(new_axis, name, getattr(axis, name))
-            return _with_axis(diff, dim, new_axis)
+            new = _with_axis(diff, dim, new_axis)
+            if (
+                isinstance(axis, NonEquidistantAxis)
+                and axis.periodic
+                and diff.order > 0
+                and diff.upwind is None
+            ):
+                # the stencils of the periodic axis, which differ from those
+                # of a non-periodic one
+                from findiff.findiff import _FinDiffNonUniformPeriodic
+
+                if acc is not None:
+                    new.acc = acc
+                new._differentiator = _FinDiffNonUniformPeriodic(
+                    new_axis, diff.order, new.acc
+                )
+            return new
 
         local = _rebuild(expr, replace)
         return np.asarray(local(values, **kwargs), dtype=dtype)

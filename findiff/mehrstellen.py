@@ -145,6 +145,12 @@ class MehrstellenLaplacian(Expression):
             "created: MehrstellenLaplacian(h=[...])."
         )
 
+    def set_accuracy(self, acc: int) -> None:
+        raise NotImplementedError(
+            "The Mehrstellen Laplacian has a fixed stencil of fourth order; "
+            "its accuracy order cannot be set."
+        )
+
     def _check(self, shape):
         if len(shape) != self.ndim:
             raise ValueError(

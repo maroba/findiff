@@ -31,7 +31,7 @@ the computed :math:`\psi`. **Middle:** the speed on the cylinder,
 stagnation points in front and behind, twice the speed of the stream at the
 top and bottom. **Right:** the largest error of :math:`\psi` converges with
 the second and the fourth order for ``acc=2`` and ``acc=4``; with
-:math:`65 \times 130` points and ``acc=4`` it is :math:`1.4 \cdot 10^{-7}`.
+:math:`65 \times 130` points and ``acc=4`` it is :math:`2.5 \cdot 10^{-8}`.
 
 The complete program, including the plot, is :download:`cylinder_flow.py
 <cylinder_flow.py>`. :doc:`../guides/curvilinear-grids` explains curvilinear

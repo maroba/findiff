@@ -53,7 +53,14 @@ class NonEquidistantAxis(GridAxis):
             raise ValueError(
                 "The coordinates of a non-uniform axis must be strictly monotonic."
             )
-        self.coords = coords
+        if coords_np.dtype.kind in "iub":
+            # the powers of integer coordinates overflow in the equations
+            # for the weights
+            coords_np = coords_np.astype(float)
+        # A copy: the weights are computed when the operator is first
+        # applied, and again for other accuracy orders, and must not follow
+        # changes that the caller makes to the array in the meantime.
+        self.coords = np.array(coords_np)
         self.period = None
         if periodic:
             if period is None:
@@ -77,7 +84,7 @@ class NonEquidistantAxis(GridAxis):
                     "The period %r must be larger than the distance %r between "
                     "the first and the last coordinate; the end point of the "
                     "period is not part of the grid."
-                    % (period, coords_np[-1] - coords_np[0])
+                    % (period, float(coords_np[-1] - coords_np[0]))
                 )
             self.period = float(period)
 
@@ -185,6 +192,19 @@ def _check_interval(start, stop, num):
         )
 
 
+def _check_points(x, advice):
+    """Raises if the points are not finite and strictly increasing, which
+    happens when their smallest spacing is below the resolution of floating
+    point numbers."""
+    if not (np.all(np.isfinite(x)) and np.all(np.diff(x) > 0)):
+        raise ValueError(
+            "The %d points from %r to %r are not distinct floating point "
+            "numbers: their smallest spacing is below the resolution of the "
+            "coordinates. %s" % (len(x), float(x[0]), float(x[-1]), advice)
+        )
+    return x
+
+
 def tanh_stretched(
     start: float,
     stop: float,
@@ -247,7 +267,9 @@ def tanh_stretched(
             "Unknown `cluster` %r; use 'both', 'start' or 'end'." % (cluster,)
         )
     s[0], s[-1] = 0.0, 1.0
-    return start + (stop - start) * s
+    return _check_points(
+        start + (stop - start) * s, "Use a smaller `strength` or fewer points."
+    )
 
 
 def chebyshev_nodes(start: float, stop: float, num: int) -> np.ndarray:
@@ -279,7 +301,7 @@ def chebyshev_nodes(start: float, stop: float, num: int) -> np.ndarray:
     x[0], x[-1] = start, stop
     if num % 2:
         x[num // 2] = 0.5 * (start + stop)
-    return x
+    return _check_points(x, "Use fewer points.")
 
 
 def geometric(start: float, stop: float, num: int, ratio: float) -> np.ndarray:
@@ -306,11 +328,14 @@ def geometric(start: float, stop: float, num: int, ratio: float) -> np.ndarray:
     _check_interval(start, stop, num)
     if not (np.ndim(ratio) == 0 and ratio > 0 and np.isfinite(ratio)):
         raise ValueError("`ratio` must be a positive number, got %r." % (ratio,))
-    powers = float(ratio) ** np.arange(num - 1)
-    steps = powers / powers.sum() * (stop - start)
+    # the powers overflow for ratios far from 1; the check below refuses the
+    # result
+    with np.errstate(over="ignore", invalid="ignore"):
+        powers = float(ratio) ** np.arange(num - 1)
+        steps = powers / powers.sum() * (stop - start)
     x = start + np.concatenate([[0.0], np.cumsum(steps)])
     x[-1] = stop
-    return x
+    return _check_points(x, "Use a `ratio` closer to 1 or fewer points.")
 
 
 def transfinite(

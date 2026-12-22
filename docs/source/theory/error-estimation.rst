@@ -129,7 +129,11 @@ is the difference of two approximations of the same derivatives, which is of
 order :math:`p` on smooth functions. So :math:`u_1` differs from
 :math:`u_q`, whose error is of order :math:`q`, by a term of order
 :math:`2p`, and one correction reaches the order :math:`\min(q, 2p)`
-(``PDE.solve(correct=q)``).
+(``PDE.solve(correct=q)``). This holds on grids that are periodic along all
+axes. Next to a boundary, the one-sided stencils take over from the centered
+ones, and the error of the first solution is not smooth there: on grids with
+boundaries, one correction reaches the order :math:`\min(q, p + 2)`, order 4
+from order 2 and order 6 from order 4.
 
 Further corrections would be the iteration :math:`u_{k+1} = u_k +
 A_p^{-1}(f - A_q u_k)` for :math:`A_q u = f`, which converges if the

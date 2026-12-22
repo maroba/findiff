@@ -172,18 +172,37 @@ class _MatrixSolver:
                     index[axis] = side
                     expected[tuple(index)] = True
         if not np.array_equal(expected, is_bc):
+            if not exact:
+                raise ValueError(
+                    "preconditioner='fft' needs boundary conditions on whole "
+                    "faces of the grid, or a periodic grid. Use another "
+                    "preconditioner, for example 'ilu' or 'multigrid'."
+                )
             raise ValueError(
                 _NOT_SUITED.format(
                     reason="The boundary conditions do not cover whole faces of "
                     "the grid."
                 )
             )
-        # the rows of the boundary conditions must fix the values
+        # the rows of the boundary conditions must fix the values; the
+        # preconditioner takes the diagonal of other conditions (Neumann,
+        # Robin) for them
         bc_rows = A[rows]
         diagonal = np.asarray(A.diagonal())[rows]
-        if bc_rows.nnz and (
-            np.any(diagonal == 0)
-            or bc_rows.count_nonzero() != np.count_nonzero(diagonal)
+        if np.any(diagonal == 0) and not exact:
+            raise ValueError(
+                "preconditioner='fft' needs boundary conditions that contain "
+                "the value at their own point, as Dirichlet conditions and "
+                "one-sided derivatives do. Use another preconditioner, for "
+                "example 'ilu' or 'multigrid'."
+            )
+        if (
+            exact
+            and bc_rows.nnz
+            and (
+                np.any(diagonal == 0)
+                or bc_rows.count_nonzero() != np.count_nonzero(diagonal)
+            )
         ):
             raise ValueError(
                 _NOT_SUITED.format(
@@ -279,6 +298,15 @@ def _stencil(A_II, shape, kinds, exact):
         stencil[offset] = stencil.get(offset, 0) + weight * value
     dirichlet = [k for k in range(ndim) if kinds[k] == "dirichlet"]
     if exact:
+        for axis in dirichlet:
+            if shape[axis] == 2:
+                # the row has one neighbor only; the other half of the
+                # stencil follows from the symmetry, which `_verify` checks
+                # on the whole matrix
+                for offset, value in list(stencil.items()):
+                    mirrored = list(offset)
+                    mirrored[axis] = -offset[axis]
+                    stencil.setdefault(tuple(mirrored), value)
         for offset, value in stencil.items():
             for axis in dirichlet:
                 mirrored = list(offset)

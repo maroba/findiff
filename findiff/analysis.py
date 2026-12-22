@@ -478,41 +478,103 @@ def stability_function(method: str | ButcherTableau) -> Callable[[Any], Any]:
         ) from None
 
 
-def _largest_step(stability, eigenvalues, reach=8.0):
-    """The largest step r such that |R(r z)| stays within the growth of the
-    exact solution, for all steps up to r and all z in *eigenvalues*; the
-    steps are searched up to |r z| = *reach*."""
-    z = np.asarray(eigenvalues, dtype=complex)
+# A mode that grows in the exact solution may grow this many times as fast
+# in the numerical one.
+_GROWTH = 2.0
+
+# |R| may exceed its bound by this much, for the rounding errors of the
+# eigenvalues and of R.
+_ROUNDING = 1e-12
+
+
+def _excess(stability, w):
+    """By how much |R(w)| exceeds what a stable step allows, relative to it:
+    1 for decaying modes and exp(_GROWTH * Re w) for growing ones."""
+    w = np.asarray(w, dtype=complex)
+    with np.errstate(all="ignore"):
+        allowed = np.exp(_GROWTH * np.clip(w.real, 0.0, 300.0))
+        excess = np.abs(stability(w)) / allowed - 1.0
+    # R has poles for implicit methods (backward Euler at w = 1)
+    return np.where(np.isnan(excess), np.inf, excess)
+
+
+def _rays(eigenvalues):
+    """The eigenvalues that can limit a time step, largest first.
+
+    Eigenvalues with the same direction in the complex plane leave the
+    stability region in the order of their magnitude, so the largest of
+    them stands for all; complex conjugates leave it together, as the
+    methods have real coefficients.
+    """
+    z = np.asarray(eigenvalues, dtype=complex).reshape(-1)
+    z = z[np.isfinite(z)]
     # eigenvalues that are zero up to rounding errors (a constant mode) have
     # no direction, which matters for methods that are stable only on part
     # of a neighbourhood of 0 (leapfrog: only on the imaginary axis)
     z = z[np.abs(z) > 1e-10 * np.abs(z).max()] if len(z) else z
+    if not len(z):
+        return z
+    z = z.real + 1j * np.abs(z.imag)
+    size = np.abs(z)
+    _, group = np.unique(np.round(z / size, 12), return_inverse=True)
+    group = group.reshape(-1)
+    order = np.lexsort((size, group))
+    last = np.append(np.diff(group[order]) != 0, True)
+    z = z[order][last]
+    return z[np.argsort(-np.abs(z))]
+
+
+def _largest_step(stability, eigenvalues, reach=8.0):
+    """The largest step r such that r' z is stable for all steps r' up to r
+    and all z in *eigenvalues* (see `_excess`); the steps are searched up to
+    |r z| = *reach*."""
+    z = _rays(eigenvalues)
+    if not len(z):
+        return math.inf
+    size = np.abs(z)
+    unit = z / size
 
     def stable(w):
-        bound = np.maximum(1.0, np.exp(np.minimum(w.real, 700.0)))
-        return np.abs(stability(w)) <= bound * (1 + 1e-12)
+        return _excess(stability, w) <= _ROUNDING
 
     # The steps are sampled in units of 1 / |z| for each eigenvalue, beyond
-    # the stability region of the explicit methods.
+    # the stability region of the explicit methods, from the largest
+    # eigenvalue on: steps beyond the first unstable one found so far need
+    # no look.
     samples = np.linspace(0, reach, max(4001, int(50 * reach) + 1))[1:]
-    size = np.abs(z)
-    ok = stable(np.outer(z / size, samples))
     best = math.inf
-    first = np.where(ok.all(axis=1), len(samples), np.argmin(ok, axis=1))
-    lower = np.where(first > 0, samples[np.maximum(first - 1, 0)], 0.0) / size
-    for i in np.argsort(lower):
-        if first[i] == len(samples) or lower[i] >= best:
+    rays, lower, upper = [], [], []
+    starts = [0, *range(16, len(z), 256), len(z)]
+    for start, stop in zip(starts[:-1], starts[1:]):
+        block = np.arange(start, min(stop, len(z)))
+        count = len(samples)
+        if best < math.inf:
+            count = min(count, int(np.searchsorted(samples, best * size[start])) + 1)
+        ok = stable(np.outer(unit[block], samples[:count]))
+        first = np.argmin(ok, axis=1)
+        leaves = ~ok.all(axis=1)
+        if not leaves.any():
             continue
-        low, high = lower[i] * size[i], samples[first[i]]
-        for _ in range(60):
-            mid = 0.5 * (low + high)
-            if stable(np.array([mid * z[i] / size[i]]))[0]:
-                low = mid
-            else:
-                high = mid
-        # a step that is stable only up to rounding errors is none
-        best = min(best, low / size[i] if low > 1e-4 else 0.0)
-    return best
+        first, block = first[leaves], block[leaves]
+        rays.append(block)
+        lower.append(np.where(first > 0, samples[np.maximum(first - 1, 0)], 0.0))
+        upper.append(samples[first])
+        best = min(best, float(np.min(upper[-1] / size[block])))
+    if not rays:
+        return math.inf
+    rays, low, high = (np.concatenate(part) for part in (rays, lower, upper))
+    near = low / size[rays] <= best
+    rays, low, high = rays[near], low[near], high[near]
+    for _ in range(60):
+        mid = 0.5 * (low + high)
+        ok = stable(mid * unit[rays])
+        low, high = np.where(ok, mid, low), np.where(ok, high, mid)
+    # A step that is stable only thanks to the tolerance is none: along the
+    # imaginary axis, |R| - 1 grows like a power of the step for methods
+    # such as forward Euler, and stays below the tolerance for small steps.
+    # Where |R| crosses its bound, it is well below it just before.
+    genuine = _excess(stability, 0.99 * low * unit[rays]) <= 0.5 * _ROUNDING
+    return float(np.min(np.where(genuine, low, 0.0) / size[rays]))
 
 
 def stable_time_step(
@@ -523,16 +585,62 @@ def stable_time_step(
 ) -> float:
     r"""The largest stable time step of a method for :math:`u_t = L u`.
 
-    The eigenvalues :math:`\lambda` of the discrete operator :math:`L` (with
-    the values at Dirichlet points held fixed) must satisfy
-    :math:`|R(\Delta t \lambda)| \le 1`, where :math:`R` is the
-    :func:`stability function <stability_function>` of the method. Modes that
-    grow in the exact solution (:math:`\mathrm{Re}\,\lambda > 0`) may grow as
-    fast in the numerical one.
+    Returns the largest :math:`\Delta t` such that, for this and every
+    smaller time step, all eigenvalues :math:`\lambda` of the discrete
+    operator :math:`L` (with the values at Dirichlet points held fixed)
+    satisfy
 
-    On grids with up to 400 points, all eigenvalues are computed; on larger
-    grids, the ones of largest magnitude and of largest imaginary part are
-    estimated, which is usually what limits the time step.
+    .. math::
+
+        |R(\Delta t \lambda)| \le \max\left(1,
+        e^{2 \Delta t\, \mathrm{Re}\,\lambda}\right),
+
+    where :math:`R` is the :func:`stability function <stability_function>`
+    of the method. Modes that decay or oscillate in the exact solution must
+    not grow. Modes that grow in the exact solution
+    (:math:`\mathrm{Re}\,\lambda > 0`) may grow, at most twice as fast: no
+    method follows the exact growth :math:`e^{\Delta t \lambda}` exactly, and
+    the implicit methods exceed it for every time step. They have a limit
+    for such modes, since their stability functions have poles there
+    (backward Euler at :math:`\Delta t \lambda = 1`).
+
+    The result is 0 if no time step is stable, however small. This is the
+    case for methods whose stability region does not hold a piece of the
+    imaginary axis next to the origin (forward Euler, ``"ssprk2"``,
+    ``"ab2"``, ``"bdf3"`` and others), applied to an operator with imaginary
+    eigenvalues such as centered differences for advection: :math:`|R|`
+    exceeds 1 for every time step, even if only by a little for small
+    ones. For ``"bdf3"`` to ``"bdf6"`` the result is 0 then, although large
+    time steps are stable again.
+
+    The condition is evaluated up to rounding errors, with a tolerance of
+    :math:`10^{-12}` for :math:`|R|`. A limit so small that :math:`|R|`
+    stays that close to its bound up to there, below about
+    :math:`10^{-5} / |\lambda|` for forward Euler, cannot be told from 0
+    and is returned as 0. Eigenvalues that cannot be told from zero do not
+    count: those of a second derivative without boundary conditions, for
+    example, for the constant and the linear function.
+
+    **Which eigenvalues.** On grids with up to 400 points, all eigenvalues
+    are computed. If the matrix of the operator is not normal, as for
+    upwind differences on a grid that is not periodic, eigenvalues inside
+    the stability region are not enough: errors grow by many orders of
+    magnitude while they cross the grid. The condition must then hold for
+    the :func:`symbol` of the operator at all wavenumbers as well (the von
+    Neumann condition; with frozen coefficients if they vary), which is
+    what decides on fine grids.
+
+    On larger grids, the values of the symbol take the place of the
+    eigenvalues. On periodic grids they are the eigenvalues; of more than
+    4096 of them, the largest in each direction of the complex plane (in
+    steps of half a degree) are taken. Otherwise the largest eigenvalue is
+    estimated and added, which may belong to the stencils at the boundary.
+    For operators without a symbol (coefficient arrays, non-uniform grids)
+    the eigenvalues of largest magnitude and of largest imaginary part are
+    estimated; where this fails, as for upwind differences, the symbol
+    with frozen coefficients is used, at 128 wavenumbers per axis in 1D,
+    16 in 2D and 8 in 3D, without the points next to the boundary. The
+    result is an estimate then.
 
     Parameters
     ----------
@@ -551,6 +659,13 @@ def stable_time_step(
         The largest stable time step; ``inf`` if every time step is stable
         (implicit methods for decaying problems) and 0 if none is.
 
+    Raises
+    ------
+    ValueError
+        If the eigenvalues cannot be estimated: there is no point without a
+        Dirichlet condition, or the grid is large and none of the estimates
+        above applies.
+
     Examples
     --------
     >>> import numpy as np
@@ -565,7 +680,7 @@ def stable_time_step(
     stability = stability_function(method)
     shape = (int(shape),) if isinstance(shape, numbers.Integral) else tuple(shape)
     fixed = _get_dirichlet_data(bcs)[0] if bcs is not None else []
-    eigenvalues = _extreme_eigenvalues(operator, shape, fixed)
+    eigenvalues = _extreme_eigenvalues(operator, shape, fixed, tell_zeros=True)
     if eigenvalues is None:
         raise ValueError("The eigenvalues of the operator could not be estimated.")
     eigenvalues = np.asarray(eigenvalues, dtype=complex)

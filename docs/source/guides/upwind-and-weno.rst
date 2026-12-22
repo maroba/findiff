@@ -19,9 +19,10 @@ Upwind Stencils
 ---------------
 
 ``Diff(..., upwind=velocity)`` uses stencils for the first derivative that
-take one point more from upstream than from downstream. Only the sign of the
-velocity matters: for a positive velocity, the flow comes from the left.
-With ``upwind``, the accuracy order can be any positive integer:
+take more points from upstream than from downstream: one more for odd
+accuracy orders, two more for even ones. Only the sign of the velocity
+matters: for a positive velocity, the flow comes from the left. With
+``upwind``, the accuracy order can be any positive integer:
 
 .. code:: python
 
@@ -36,10 +37,12 @@ With ``upwind``, the accuracy order can be any positive integer:
 
 ``acc=1`` gives the first order upwind stencil :math:`(f_i - f_{i-1})/h`, odd
 orders the common upwind-biased stencils with one point more upstream, and
-even orders stencils that end at the point itself, such as
-:math:`(3 f_i - 4 f_{i-1} + f_{i-2})/2h` for ``acc=2``. A negative velocity
-mirrors the stencils. Near a boundary they shift to fit into the grid, like
-all one-sided stencils.
+even orders stencils with two points more upstream:
+:math:`(3 f_i - 4 f_{i-1} + f_{i-2})/2h` for ``acc=2``, which ends at the
+point itself, and the points :math:`i - 3, \dots, i + 1` for ``acc=4``. In
+general, ``acc=p`` takes the points :math:`i - \lfloor p/2 \rfloor - 1, \dots,
+i + \lceil p/2 \rceil - 1`. A negative velocity mirrors the stencils. Near a
+boundary they shift to fit into the grid, like all one-sided stencils.
 
 If the flow changes direction, pass the velocity as an array. It is
 broadcast to the shape of the arrays the operator is applied to, and each

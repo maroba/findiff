@@ -49,6 +49,118 @@ def _per_axis(value, ndim, name):
     return [value] * ndim
 
 
+# An interpolated coefficient is accepted between this fraction of the
+# smaller and its inverse times the larger of its two neighbors.
+_BOUND = 0.5
+
+# A value extrapolated to a boundary face may have the other sign than its
+# neighbor by this fraction of the neighbor: the rounding error of a
+# coefficient that vanishes at the boundary.
+_ROUNDING = 1e-8
+
+
+def _within_bounds(value, left, right):
+    """Whether a real interpolated value is acceptable between its two
+    neighbors: of their sign, at least half the one closer to zero and at
+    most twice the other one."""
+    low = np.minimum(left, right)
+    high = np.maximum(left, right)
+    lower = np.where(low >= 0, _BOUND * low, low / _BOUND)
+    upper = np.where(high >= 0, high / _BOUND, _BOUND * high)
+    return (value >= lower) & (value <= upper)
+
+
+def _within_bounds_at_boundary(value, neighbor, linear, may_vanish):
+    """Whether a real value extrapolated to a boundary face is acceptable
+    next to the value in its only neighboring cell: between half and twice
+    that value, as between two equal neighbors. A coefficient may vanish at
+    the boundary, as the radius does on the axis: if the straight line
+    through the two cells next to the boundary (`linear`, its value at the
+    face) falls below half the value of the cell, zero is the lower bound.
+    Its inverse, which the harmonic mean interpolates, may not.
+    """
+    size = np.abs(neighbor)
+    sign = np.where(neighbor >= 0, 1.0, -1.0)
+    falls = (sign * linear < _BOUND * size) & may_vanish
+    lower = np.where(falls, -_ROUNDING * size, _BOUND * size)
+    return (sign * value >= lower) & (sign * value <= size / _BOUND)
+
+
+def _bounded_interpolation(values, axis, grid, to, options, may_vanish=True):
+    """Interpolates a coefficient along an axis with the accuracy order of
+    the operator, but keeps the result between its two neighbors.
+
+    An interpolation of order 4 and above overshoots next to a jump: between
+    the values 1, 1, 1, 100 it gives -5.2, and a negative diffusion
+    coefficient makes the operator indefinite. Where the result is not
+    within a factor of two of its neighbors, as it is wherever the grid
+    resolves the coefficient, the interpolation of order 2 (the mean of the
+    two neighbors on a uniform grid) takes its place. The real and the
+    imaginary part of a complex coefficient are treated one by one, so that
+    a jump of one does not cost the other its accuracy.
+
+    A boundary face of a cell-centered grid has one neighbor only. Where
+    neither the value extrapolated to it with the order of the operator nor
+    the one of order 2 is acceptable, the value of the cell takes its place.
+    """
+    values = np.asarray(values)
+    if np.iscomplexobj(values):
+        return _bounded_interpolation(
+            values.real, axis, grid, to, options, may_vanish
+        ) + 1j * _bounded_interpolation(
+            values.imag, axis, grid, to, options, may_vanish
+        )
+    result = np.array(Interpolation(axis, grid, to=to, **options)(values))
+    n = values.shape[axis]
+    count = result.shape[axis]
+    one_sided = to == "nodes" and not options["periodic"]
+    if to == "midpoints":
+        left = np.arange(count)
+        right = (left + 1) % n
+    else:
+        # a node lies between the midpoints (here: cells) before and after
+        # it; a node at the boundary has one neighbor only
+        right = np.arange(count)
+        left = right - 1
+        if options["periodic"]:
+            left = left % n
+        else:
+            left = np.clip(left, 0, n - 1)
+            right = np.clip(right, 0, n - 1)
+    left = np.take(values, left, axis=axis)
+    right = np.take(values, right, axis=axis)
+    faces = [
+        tuple(slice(None) if k != axis else [face] for k in range(values.ndim))
+        for face in ((0, count - 1) if one_sided else ())
+    ]
+
+    def second_order():
+        low_order = dict(options, acc=2)
+        return np.asarray(Interpolation(axis, grid, to=to, **low_order)(values))
+
+    linear = second_order() if faces else None
+
+    def acceptable(candidate):
+        accepted = _within_bounds(candidate, left, right)
+        for face in faces:
+            accepted[face] = _within_bounds_at_boundary(
+                candidate[face], left[face], linear[face], may_vanish
+            )
+        return accepted
+
+    rejected = ~acceptable(result)
+    if rejected.any():
+        if linear is None:
+            linear = second_order()
+        result[rejected] = linear[rejected]
+        rejected &= ~acceptable(linear)
+        result[rejected] = (0.5 * (left + right))[rejected]
+    for face in faces:
+        # a rounding error must not give the coefficient the other sign
+        result[face] = np.where(result[face] * left[face] < 0, 0.0, result[face])
+    return result
+
+
 class _Combination(Expression):
     """An operator defined as an expression of other operators."""
 
@@ -88,11 +200,11 @@ class DivGrad(_Combination):
 
     The flux :math:`a\, \partial_k u` between two nodes is the same for both,
     so the discretization conserves the diffused quantity, also for jumping
-    coefficients. With ``average="harmonic"``, a piecewise constant
-    coefficient that jumps at a midpoint gives the exact, piecewise linear
-    solution in 1D. On a uniform grid, the matrix is symmetric in the interior
-    (on periodic grids entirely) and negative semidefinite for positive
-    coefficients.
+    coefficients. With ``average="harmonic"`` and ``acc=2``, a piecewise
+    constant coefficient that jumps at a midpoint gives the exact, piecewise
+    linear solution in 1D. On a uniform grid, the matrix is symmetric in the
+    interior (on periodic grids entirely) and negative semidefinite for
+    positive coefficients.
 
     Parameters
     ----------
@@ -112,7 +224,14 @@ class DivGrad(_Combination):
         How the coefficient at the nodes is carried to the midpoints:
         ``"arithmetic"`` (default), the interpolation of order `acc` (with
         ``acc=2`` the mean of the two neighbors), or ``"harmonic"``, the
-        same for :math:`1/a`, which suits jumping coefficients.
+        same for :math:`1/a`, which suits jumping coefficients. Where the
+        interpolation of an order above 2 overshoots, as next to a jump, and
+        the result is not between half the smaller and twice the larger of
+        its two neighbors, the interpolation of order 2 is used instead, so
+        that a positive coefficient stays positive at the midpoints. (At a
+        boundary face of a cell-centered grid, which has one neighboring
+        cell, the bounds are half and twice the value of that cell, or zero
+        and twice of it where the coefficient falls towards the boundary.)
     periodic : bool or sequence of bools
         Whether the grid is periodic, for all axes or per axis.
     period : float or sequence of floats, optional
@@ -125,8 +244,12 @@ class DivGrad(_Combination):
         the faces and its divergence in the cells, which is the finite
         volume method. A coefficient array has the shape of the cells, or
         per axis the values at the faces (one more along that axis). With
-        :class:`~findiff.CellBoundaryConditions`, the sum of the divergence
-        over the cells is the flux through the boundary, up to rounding.
+        :class:`~findiff.CellBoundaryConditions` and ``acc=2``, the sum of
+        the divergence over the cells is the flux through the boundary, up
+        to rounding. For higher orders the fluxes through the inner faces
+        still cancel, but the sum equals the flux through the boundary only
+        up to the order :math:`h^2`, like the midpoint rule for the integral
+        of the exact divergence.
 
         .. versionadded:: 0.17.0
 
@@ -201,18 +324,24 @@ class DivGrad(_Combination):
                 # cells (its midpoints) to the faces, the divergence back
                 to_mid, to_nodes = to_nodes, to_mid
             if given_at_midpoints:
-                flux_coefficient = np.asarray(coefficient[k], dtype=float)
+                flux_coefficient = np.asarray(coefficient[k])
+                if flux_coefficient.dtype.kind not in "fc":
+                    flux_coefficient = flux_coefficient.astype(float)
             elif np.ndim(coefficient) == 0:
                 flux_coefficient = coefficient
             else:
-                interpolate = Interpolation(
-                    k, grid, to="nodes" if cells else "midpoints", **options
-                )
                 values = np.asarray(coefficient)
+                if values.dtype.kind not in "fc":
+                    values = values.astype(float)
+                target = "nodes" if cells else "midpoints"
                 if average == "harmonic":
-                    flux_coefficient = 1 / interpolate(1 / values)
+                    flux_coefficient = 1 / _bounded_interpolation(
+                        1 / values, k, grid, target, options, may_vanish=False
+                    )
                 else:
-                    flux_coefficient = interpolate(values)
+                    flux_coefficient = _bounded_interpolation(
+                        values, k, grid, target, options
+                    )
             term = to_nodes * FieldOperator(flux_coefficient) * to_mid
             expression = term if expression is None else expression + term
         assert expression is not None

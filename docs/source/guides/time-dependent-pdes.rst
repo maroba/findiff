@@ -337,7 +337,7 @@ the method.
 BDF methods are the method of choice for stiff problems with rough data.
 Crank-Nicolson is of order 2 as well, but it does not damp the stiff
 modes: they flip their sign from step to step and decay slowly. For heat
-diffusing from a block with sharp edges, with time steps 400 times the
+diffusing from a block with sharp edges, with time steps 80 times the
 limit of the explicit methods:
 
 .. code:: python
@@ -903,10 +903,15 @@ is the most restrictive; RK4 has a somewhat larger stability region.
 
 ``solve`` checks this before it starts: for the explicit methods
 (``forward-euler``, the Runge-Kutta and Adams-Bashforth methods, ``verlet``,
-``leapfrog``) it estimates the largest eigenvalue
+``leapfrog``) it estimates the eigenvalues
 of the spatial operator and issues a ``RuntimeWarning`` if the time step lies
-outside of the stability region of the method.  The message states the largest
-stable time step:
+outside of the stability region of the method.  For operators whose matrix is
+not normal, such as upwind differences with an inflow boundary, the
+eigenvalues allow time steps with which errors grow by many orders of
+magnitude on their way across the grid; the check then also takes the symbol
+of the operator at all wavenumbers (the von Neumann condition), so that it
+warns for Courant numbers above the usual limits.  The message states the
+largest stable time step:
 
 .. code:: text
 

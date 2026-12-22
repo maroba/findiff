@@ -92,12 +92,47 @@ Accuracy Next to the Singular Points
 The derivatives along the continued lines have the full accuracy order
 :math:`p` everywhere. But in the ring of grid points next to the origin,
 the terms divided by :math:`r = \Delta r / 2` multiply the error of a
-derivative by :math:`2/\Delta r`, and the truncation error of the operator
-there is of order :math:`p - 1` for functions that vary with the angle
-like :math:`\cos\varphi`. In the solution of an equation, the error is the
-truncation error weighted with the Green's function and the area of the
-cells; the ring has an area of order :math:`\Delta r^2`, and the solution
-keeps the order :math:`p`:
+derivative by :math:`2/\Delta r`.
+
+This would be worst for the derivatives with respect to the angle. Near the
+origin, a smooth field is :math:`a + r\,(b \cos\varphi + c \sin\varphi) +
+O(r^2)`, and the components of a smooth vector field in the basis of the
+coordinates are :math:`b \cos\varphi + c \sin\varphi + O(r)`: the first
+Fourier mode in the angle comes with the lowest power of :math:`r`, and its
+derivatives are divided by :math:`r` or :math:`r^2`. A stencil of order
+:math:`p` differentiates :math:`\cos\varphi` with a relative error of the
+order :math:`\Delta\varphi^p`, and the division would leave the divergence
+and the curl in a disk with the order :math:`p - 1`. In a ball, the
+derivative with respect to the azimuth is divided by :math:`r \sin\theta`,
+which is of the order :math:`\Delta r\, \Delta\theta` next to the origin and
+the axis: the order would be :math:`p - 2`, and with :math:`p = 2` the error
+would not fall at all. Therefore the stencils of the angular derivatives,
+along :math:`\varphi` and along the great circles of :math:`\theta`, are
+scaled so that they are exact for :math:`\cos\varphi` and
+:math:`\sin\varphi`; for :math:`p = 2` these are
+
+.. math::
+
+    \frac{\partial f}{\partial \varphi} \approx
+    \frac{f_{k+1} - f_{k-1}}{2 \sin\Delta\varphi},
+    \qquad
+    \frac{\partial^2 f}{\partial \varphi^2} \approx
+    \frac{f_{k+1} - 2 f_k + f_{k-1}}{4 \sin^2(\Delta\varphi / 2)},
+
+and for higher orders the centered stencils divided by the factor that they
+multiply :math:`e^{i\varphi}` with, relative to the exact derivative. The
+factor differs from one by the order :math:`\Delta\varphi^p`, so the stencils
+keep their order. With them, the gradient, the divergence and the curl have
+the order :math:`p` everywhere, also in the rings next to the origin and
+the poles.
+
+The Laplacian keeps a truncation error of order :math:`p - 1` in the ring
+next to the origin, from the radial term :math:`\frac1r \partial_r` of
+functions like :math:`r^{p+1} \cos\varphi`, and next to the poles of a
+sphere from :math:`\cot\theta\, \partial_\theta`. In the solution of an
+equation, the error is the truncation error weighted with the Green's
+function and the area of the cells; the ring has an area of order
+:math:`\Delta r^2`, and the solution keeps the order :math:`p`:
 
 .. code:: python
 
@@ -114,15 +149,16 @@ keeps the order :math:`p`:
         bc[-1, :] = u[-1]
         error = PDE(grid.laplacian(), f, bc).solve() - u
         print(n, np.abs(tau[0]).max(), np.abs(error).max())
-    # 16 1.2e-01 2.3e-03
-    # 32 5.6e-02 5.7e-04
-    # 64 2.7e-02 1.4e-04
+    # 16 4.5e-02 1.7e-03
+    # 32 1.7e-02 4.2e-04
+    # 64 7.3e-03 1.1e-04
 
-The truncation error in the first ring halves with the step, the error of
-the solution falls by four. The same holds at the poles of a sphere and in
-a ball; the eigenvalues of the Laplacian in a disk converge with order 2 and
-4 for ``acc=2`` and ``acc=4`` (:doc:`../gallery/ball_modes`). This is the
-supraconvergence of :doc:`cell-centered-grids` again.
+The truncation error in the first ring falls by 2.6 and 2.4 when the step is
+halved, and by two on finer grids; the error of the solution falls by four.
+The same holds at the poles of a sphere and in a ball; the eigenvalues of
+the Laplacian in a disk converge with order 2 and 4 for ``acc=2`` and
+``acc=4`` (:doc:`../gallery/ball_modes`). This is the supraconvergence of
+:doc:`cell-centered-grids` again.
 
 The grid points of the first ring are :math:`\Delta r\, \Delta\varphi / 2`
 apart, much closer than elsewhere. Explicit time integration of diffusion

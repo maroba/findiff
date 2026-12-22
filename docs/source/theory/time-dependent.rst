@@ -110,7 +110,10 @@ unstable (:doc:`boundaries`).
 :math:`|R(\lambda \Delta t)| \le 1` for the eigenvalues of a given operator
 on a given grid (:doc:`../guides/analysis`). For the diffusion equation with
 forward Euler it returns :math:`h^2 / (2D)`, for upwind advection the Courant
-condition :math:`c \Delta t \le h`.
+condition :math:`c \Delta t \le h`. If the matrix of the operator is not
+normal, as for upwind differences with an inflow boundary, the eigenvalues
+allow larger time steps than are usable, and the function also evaluates
+the condition for the symbol of the operator (the von Neumann condition).
 
 **The modified equation.** Stability says that errors do not grow; the
 *modified equation* says what kind of error the scheme makes (Warming and

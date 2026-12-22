@@ -52,11 +52,11 @@ def build_differentiator(
         if isinstance(axis, EquidistantAxis):
             if axis.periodic:
                 return _CompactDiffUniformPeriodic(
-                    axis.dim, order, axis.spacing, scheme
+                    axis.dim, order, axis.spacing, scheme.for_deriv(order)
                 )
             else:
                 return _CompactDiffUniformNonPeriodic(
-                    axis.dim, order, axis.spacing, scheme
+                    axis.dim, order, axis.spacing, scheme.for_deriv(order)
                 )
         if isinstance(axis, NonEquidistantAxis):
             if axis.periodic:
@@ -222,6 +222,9 @@ class _FinDiffUniform(_FinDiffBase):
         # The one-sided stencils at the boundary must fit into the grid.
         num_bndry_points = len(self.center["coefficients"]) // 2
         required = num_bndry_points + int(max(self.forward["offsets"]))
+        # ... and with a wide stencil in the interior, the points near the
+        # two boundaries must not overlap.
+        required = max(required, 2 * num_bndry_points)
         if npts < required:
             raise GridSizeError(
                 "The grid has only %d points along axis %d, but the derivative of "

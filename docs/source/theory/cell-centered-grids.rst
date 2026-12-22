@@ -136,6 +136,19 @@ equation in a boundary point, and the balance holds only up to the
 truncation error. This is why finite volume codes, from heat conduction to
 the Euler equations, work with cells (Patankar, 1980; LeVeque, 2002).
 
+This balance is that of the second order scheme. With ``acc=4`` and above,
+the divergence in a cell is a combination of the fluxes through several
+faces, :math:`(F_{i-3/2} - 27 F_{i-1/2} + 27 F_{i+1/2} - F_{i+3/2}) / (24
+h)` for order 4. The sum over the cells still telescopes, to the difference
+of :math:`(-F_{j-1} + 26 F_j - F_{j+1}) / 24` at the two boundary faces
+:math:`j`, which involves the fluxes at the neighboring faces and differs
+from the flux :math:`F_j` through the boundary by the order :math:`h^2`. No
+scheme can avoid this: values of the divergence at the cell centers that are
+accurate to more than second order add up to the midpoint rule for its
+integral, which differs from the integral, the flux through the boundary,
+by :math:`h^2 (F''(b) - F''(a)) / 24`. Exact balance with higher order needs
+the means over the cells as unknowns instead of the values at the centers.
+
 With a coefficient that jumps at a face, the harmonic average
 :math:`a_{i+1/2} = 2 a_i a_{i+1} / (a_i + a_{i+1})` gives the flux of the
 exact, piecewise linear solution in 1D, since the resistances :math:`h /

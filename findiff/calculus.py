@@ -495,11 +495,17 @@ def gregory(y: ArrayLike, h: float = 1.0, order: int = 4, axis: int = -1) -> Any
     return h * np.tensordot(np.moveaxis(y, axis, -1), weights, axes=([-1], [0]))
 
 
-def _sympy_expression(expression, name="expression"):
+def _sympy_expression(expression, name="expression", symbols=()):
     from sympy import Expr, sympify
 
     if isinstance(expression, str):
-        expression = sympify(expression)
+        # the symbols of the caller, which may carry assumptions
+        known = {
+            atom.name: atom
+            for symbol in symbols
+            for atom in getattr(symbol, "free_symbols", ())
+        }
+        expression = sympify(expression, locals=known)
     if not isinstance(expression, Expr):
         raise TypeError("`%s` must be a SymPy expression or a string." % name)
     return expression
@@ -528,8 +534,8 @@ def indefinite_sum(expression: Any, k: Any, start: Any = 0) -> Any:
     """
     from sympy import Dummy, Symbol, simplify, summation
 
-    expression = _sympy_expression(expression)
     k = Symbol(k) if isinstance(k, str) else k
+    expression = _sympy_expression(expression, symbols=(k, start))
     j = Dummy("j", integer=True)
     total = summation(expression.subs(k, j), (j, start, k - 1))
     return simplify(total)
@@ -568,8 +574,8 @@ def euler_maclaurin(expression: Any, k: Any, a: Any, b: Any, terms: int = 3) -> 
     """
     from sympy import Symbol, bernoulli, diff, factorial, integrate
 
-    expression = _sympy_expression(expression)
     k = Symbol(k) if isinstance(k, str) else k
+    expression = _sympy_expression(expression, symbols=(k, a, b))
     terms = int(terms)
     if terms < 0:
         raise ValueError("`terms` must not be negative.")

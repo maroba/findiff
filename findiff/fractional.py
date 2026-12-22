@@ -21,15 +21,16 @@ from __future__ import annotations
 
 import numbers
 from collections.abc import Sequence
-from math import ceil, comb
+from fractions import Fraction
+from itertools import accumulate
+from math import ceil, comb, isqrt, lcm, log2
 from typing import Any
 
 import numpy as np
 from scipy import sparse
-from scipy.special import gamma, rgamma
 
 from findiff.backend import get_namespace
-from findiff.operators import Expression
+from findiff.operators import Expression, _keep_precision
 
 __all__ = ["FractionalDiff", "fractional_weights"]
 
@@ -59,12 +60,53 @@ def _check_acc(acc, largest):
 
 def _bdf_polynomial(acc):
     """The coefficients of sum_{j=1}^{acc} (1 - z)^j / j, the generating
-    polynomial of the backward differentiation formula of order `acc`."""
-    coefs = np.zeros(acc + 1)
+    polynomial of the backward differentiation formula of order `acc`, as
+    fractions."""
+    coefs = [Fraction(0)] * (acc + 1)
     for j in range(1, acc + 1):
         for i in range(j + 1):
-            coefs[i] += comb(j, i) * (-1) ** i / j
+            coefs[i] += Fraction(comb(j, i) * (-1) ** i, j)
     return coefs
+
+
+def _context(bits):
+    """Floating point arithmetic with `bits` binary digits."""
+    # sympy, which findiff requires, brings mpmath along
+    import mpmath
+
+    ctx = mpmath.MPContext()
+    ctx.prec = bits
+    return ctx
+
+
+def _scaled_weights(ctx, alpha, n, acc, bits):
+    """The convolution weights divided by the first one, and the first one,
+    as integers in units of 2**-bits. The weights are accurate to about
+    n**(|alpha| + 1) of these units."""
+    a = _bdf_polynomial(acc)
+    common = lcm(*(c.denominator for c in a))
+    a = [int(c * common) for c in a]
+    # a float is a fraction, so that the recurrence needs integers only
+    numerator, denominator = Fraction(alpha).as_integer_ratio()
+    weights = [1 << bits]
+    # for a non-negative integer order, the series is a polynomial
+    degree = acc * alpha if alpha >= 0 and alpha == int(alpha) else n
+    # J. C. P. Miller's recurrence for the powers of a power series
+    for m in range(1, n):
+        if m > degree:
+            weights.append(0)
+            continue
+        total = 0
+        for j in range(1, min(m, acc) + 1):
+            total += (
+                ((numerator + denominator) * j - m * denominator)
+                * a[j]
+                * weights[m - j]
+            )
+        divisor = m * denominator * a[0]
+        weights.append((2 * total + divisor) // (2 * divisor))
+    first = ctx.power(ctx.mpf(a[0]) / common, ctx.mpf(alpha))
+    return weights, int(ctx.ldexp(first, bits))
 
 
 def fractional_weights(alpha: float, n: int, acc: int = 1) -> np.ndarray:
@@ -109,16 +151,18 @@ def fractional_weights(alpha: float, n: int, acc: int = 1) -> np.ndarray:
     acc = _check_acc(acc, _MAX_ACC)
     if isinstance(n, bool) or not isinstance(n, numbers.Integral) or n < 0:
         raise ValueError("`n` must be a non-negative integer, got %r." % (n,))
-    a = _bdf_polynomial(acc)
-    weights = np.zeros(int(n))
+    n = int(n)
     if n == 0:
-        return weights
-    weights[0] = a[0] ** alpha
-    # J. C. P. Miller's recurrence for the powers of a power series
-    for m in range(1, int(n)):
-        j = np.arange(1, min(m, acc) + 1)
-        weights[m] = np.sum(((alpha + 1) * j - m) * a[j] * weights[m - j]) / (m * a[0])
-    return weights
+        return np.zeros(0)
+    # In floating point numbers, the recurrence for the weights loses up to
+    # 7 digits (alpha = 2.5, acc = 6), most of them within the first 100
+    # weights. The weights are therefore computed as integers in units of
+    # 2**-bits and rounded at the end: 53 bits for the result, the growth of
+    # the errors in the recurrence, the decay of the weights and a reserve.
+    bits = 128 + ceil((2 * abs(alpha) + 4) * log2(max(n, 2)))
+    scaled, first = _scaled_weights(_context(2 * bits), alpha, n, acc, bits)
+    # the division of integers is rounded correctly
+    return np.array([first * weight / (1 << 2 * bits) for weight in scaled])
 
 
 def _default_exponents(alpha, acc):
@@ -144,31 +188,130 @@ def _check_exponents(exponents):
     return sorted(values)
 
 
-def _starting_weights(matrix, alpha, exponents, caputo):
-    """Adds the starting weights to the convolution `matrix` (for h = 1), so
-    that it is exact for the powers x**q, q in `exponents`, of the distance
-    x from the terminal."""
-    n = matrix.shape[0]
+def _scaled_powers(ctx, n, exponent, bits):
+    """m**exponent for m = 0, ..., n-1 (zero for m = 0) as integers in units
+    of 2**-bits."""
+    powers = [0] * n
+    if n > 1:
+        powers[1] = 1 << bits
+    # only the powers of the primes need the power function, the others are
+    # products
+    factor = list(range(n))
+    for p in range(2, isqrt(max(n - 1, 0)) + 1):
+        if factor[p] == p:
+            for m in range(p * p, n, p):
+                if factor[m] == m:
+                    factor[m] = p
+    for m in range(2, n):
+        p = factor[m]
+        if p == m:
+            powers[m] = int(ctx.ldexp(ctx.power(m, exponent), bits))
+        else:
+            powers[m] = (powers[p] * powers[m // p]) >> bits
+    return powers
+
+
+def _convolve(a, b):
+    """The first len(a) terms of the convolution of two sequences of integers
+    of the same length; those of `b` are not negative."""
+    n = len(a)
+    # make all terms non-negative and write each sequence as the digits of
+    # one long integer: their product has the convolution as its digits
+    shift = max(abs(v) for v in a)
+    width = ((2 * shift * max(max(b), 1) * n).bit_length() + 7) // 8 + 1
+
+    def pack(values):
+        return int.from_bytes(
+            b"".join(v.to_bytes(width, "little") for v in values), "little"
+        )
+
+    product = pack([v + shift for v in a]) * pack(b)
+    digits = product.to_bytes(2 * n * width, "little")
+    return [
+        int.from_bytes(digits[m * width : (m + 1) * width], "little") - shift * partial
+        for m, partial in enumerate(accumulate(b))
+    ]
+
+
+def _defect(n, alpha, acc, powers, caputo):
+    """What the convolution sum (for h = 1) lacks of the derivative of x**q
+    at the grid points x = 0, ..., n-1, for the exponents q in `powers`:
+    an array of shape (len(powers), n).
+
+    The derivative and the sum both grow like x**(q - alpha), while their
+    difference falls or grows much more slowly. In floating point numbers,
+    nothing is left of the difference from a few hundred points on. The two
+    are therefore computed as integers in units of 2**-bits, with as many bits
+    as the difference needs, and only the difference is rounded.
+    """
+    largest = max(powers)
+    # 53 bits for the result and 75 in reserve; the errors of the weights are
+    # summed up with x**q and have grown by x**(|alpha| + 1) in the
+    # recurrence, and the difference can be as small as x**(-|alpha| - 1)
+    bits = 128 + ceil((largest + 2 * abs(alpha) + 4) * log2(max(n, 2)))
+    ctx = _context(2 * bits)
+    order = ctx.mpf(alpha)
+
+    def scaled(value):
+        return int(ctx.ldexp(value, bits))
+
+    weights, first_weight = _scaled_weights(ctx, alpha, n, acc, bits)
+    # the sums of the weights, the sums of these sums and so on: the
+    # convolutions with the binomial coefficients binom(x + j, j)
+    sums = [np.array(list(accumulate(weights)), dtype=object)]
+    for _ in range(int(largest)):
+        sums.append(np.array(list(accumulate(sums[-1])), dtype=object))
+    points = np.arange(n, dtype=object)
+    inverse = np.array(_scaled_powers(ctx, n, -order, bits), dtype=object)
+
+    defect = np.zeros((len(powers), n))
+    for row, q in enumerate(powers):
+        # without the rounding of q + 1 in floating point numbers
+        factor = ctx.gamma(ctx.mpf(q) + 1) * ctx.rgamma(ctx.mpf(q) + 1 - order)
+        if caputo and q == int(q) and q < ceil(alpha):
+            # the Caputo derivative annihilates the Taylor polynomial of
+            # degree ceil(alpha) - 1
+            factor = ctx.mpf(0)
+        if q == int(q):
+            q = int(q)
+            # x**q = sum_j c_j binom(x, j) with the forward differences c_j
+            # of x**q at zero, and the convolution of the weights with
+            # binom(x, j) is their (j + 1)-fold sum, shifted by j
+            reached = np.zeros(n, dtype=object)
+            for j in range(min(q, n - 1) + 1):
+                c = sum((-1) ** (j - i) * comb(j, i) * i**q for i in range(j + 1))
+                reached[j:] += c * sums[j][: n - j]
+            target = scaled(factor) * inverse * points**q
+        else:
+            exponent = ctx.mpf(q)
+            reached = np.array(
+                _convolve(weights, _scaled_powers(ctx, n, exponent, bits)),
+                dtype=object,
+            )
+            reached >>= bits
+            target = scaled(factor) * np.array(
+                _scaled_powers(ctx, n, exponent - order, bits), dtype=object
+            )
+        target >>= bits
+        # at the terminal: zero for x^q with q > alpha, q! for q == alpha; the
+        # Riemann-Liouville derivative of x^q with q < alpha is infinite there
+        # (unless it vanishes), and gets the value of functions that vanish
+        # there, zero.
+        target[0] = scaled(factor) if q == alpha else 0
+        difference = target - (first_weight * reached >> bits)
+        # the division of integers is rounded correctly
+        defect[row] = [value / (1 << bits) for value in difference]
+    return defect
+
+
+def _starting_weights(n, alpha, acc, exponents, caputo):
+    """The starting weights (for h = 1) that make the convolution sum exact
+    for the powers x**q, q in `exponents`, of the distance x from the
+    terminal: an array of shape (n, number of exponents)."""
     powers = np.array(exponents[:n], dtype=float)
     count = len(powers)
     if count == 0:
-        return matrix
-    points = np.arange(n, dtype=float)
-    # the derivatives of x^q at the grid points x = 0, 1, ..., n-1
-    factor = gamma(powers + 1) * rgamma(powers + 1 - alpha)
-    targets = np.zeros((count, n))
-    targets[:, 1:] = factor[:, None] * points[1:] ** (powers[:, None] - alpha)
-    # at the terminal: zero for x^q with q > alpha, q! for q == alpha; the
-    # Riemann-Liouville derivative of x^q with q < alpha is infinite there
-    # (unless it vanishes), and gets the value of functions that vanish
-    # there, zero.
-    targets[:, 0] = np.where(powers == alpha, factor, 0.0)
-    if caputo:
-        # the Caputo derivative annihilates the Taylor polynomial of degree
-        # ceil(alpha) - 1
-        targets[(powers == np.round(powers)) & (powers < ceil(alpha)), :] = 0.0
-    monomials = points[:, None] ** powers[None, :]
-    reached = (matrix @ monomials).T
+        return np.zeros((n, 0))
     vandermonde = np.arange(count, dtype=float)[None, :] ** powers[:, None]
     condition = np.linalg.cond(vandermonde)
     if not condition < _MAX_CONDITION:
@@ -178,27 +321,32 @@ def _starting_weights(matrix, alpha, exponents, caputo):
             "fewer exponents, or exponents further apart."
             % ([float(q) for q in powers], condition)
         )
-    correction = np.linalg.solve(vandermonde, targets - reached)
-    matrix[:, :count] += correction.T
+    defect = _defect(n, alpha, acc, [float(q) for q in powers], caputo)
+    return np.linalg.solve(vandermonde, defect).T
+
+
+def _convolution_matrix(weights, n, shift=0):
+    """The matrix with weights[i - j + shift] in row i and column j."""
+    matrix = np.zeros((n, n))
+    for i in range(n):
+        stop = min(i + shift + 1, n)
+        matrix[i, :stop] = weights[i + shift :: -1][:stop]
     return matrix
 
 
 def _left_matrix(n, alpha, acc, caputo, shifted, exponents):
     """The dense matrix of the left-sided derivative for h = 1."""
-    if shifted:
-        weights = fractional_weights(alpha, n + 1)
-    else:
-        weights = fractional_weights(alpha, n, acc)
-    index = np.arange(n)
-    lag = index[:, None] - index[None, :]
     if not shifted:
-        matrix = np.where(lag >= 0, weights[np.clip(lag, 0, None)], 0.0)
-        return _starting_weights(matrix, alpha, exponents, caputo)
+        matrix = _convolution_matrix(fractional_weights(alpha, n, acc), n)
+        count = min(len(exponents), n)
+        matrix[:, :count] += _starting_weights(n, alpha, acc, exponents, caputo)
+        return matrix
+    weights = fractional_weights(alpha, n + 1)
     # shifted by one grid step: the weight w_k multiplies f(x - (k - 1) h)
-    matrix = np.where(lag >= -1, weights[np.clip(lag + 1, 0, None)], 0.0)
+    matrix = _convolution_matrix(weights, n, shift=1)
     if acc == 2:
         # the weighted and shifted Grünwald difference of Tian, Zhou and Deng
-        unshifted = np.where(lag >= 0, weights[np.clip(lag, 0, None)], 0.0)
+        unshifted = _convolution_matrix(weights, n)
         matrix = alpha / 2 * matrix + (1 - alpha / 2) * unshifted
     return matrix
 
@@ -268,6 +416,15 @@ class FractionalDiff(Expression):
         always among them. Many exponents, or exponents close to each other,
         make the starting weights inaccurate; such sets are refused. Not
         used with `shifted`.
+
+    Notes
+    -----
+    The weights are computed with integers of as many bits as the number of
+    grid points needs and rounded at the end, so that the order `acc` holds
+    on grids of any size. The round-off of the sum itself remains: about
+    :math:`10^{-16} h^{-\alpha}` times the size of the data, and more for a
+    high `acc`, whose starting weights are larger. The matrix along the axis
+    is dense, with :math:`n^2` entries for :math:`n` grid points.
 
     Examples
     --------
@@ -410,7 +567,7 @@ class FractionalDiff(Expression):
         self._check(f.shape)
         matrix = xp.asarray(self._matrix_1d(f.shape[self.axis]))
         moved = xp.moveaxis(f, self.axis, -1)
-        return xp.moveaxis(moved @ matrix.T, -1, self.axis)
+        return _keep_precision(xp.moveaxis(moved @ matrix.T, -1, self.axis), f)
 
     def matrix(self, shape: Any) -> sparse.csr_matrix:
         shape = (int(shape),) if isinstance(shape, numbers.Integral) else tuple(shape)

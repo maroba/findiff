@@ -16,6 +16,7 @@ from typing import Any
 
 import numpy as np
 
+from findiff.findiff import GridSizeError
 from findiff.interface import Diff, Interpolation
 from findiff.operators import Expression
 
@@ -76,6 +77,8 @@ class CurvilinearGrid:
         only change :attr:`jacobian`.
     acc : int
         The accuracy order of all derivatives, including the metric terms.
+        From ``acc=4`` on, :meth:`laplacian` is one order less accurate on
+        the ``acc - 1`` grid lines next to a boundary that is not periodic.
     periodic : bool or list of bool
         Whether the grid is periodic along each computational axis, like the
         angle of a polar grid. The physical coordinates must then be
@@ -151,6 +154,7 @@ class CurvilinearGrid:
             raise ValueError(
                 "The Jacobian determinant changes sign: the grid folds over itself."
             )
+        self._flux_terms: Any = None
         self.jacobian_matrix = jac
         """The matrix :math:`\\partial x_i / \\partial \\xi_j` at each point,
         an array of the shape of the grid plus (ndim, ndim)."""
@@ -160,6 +164,37 @@ class CurvilinearGrid:
         self.metric = np.linalg.inv(jac)
         """The metric terms :math:`\\partial \\xi_j / \\partial x_i`, as
         ``metric[..., j, i]``."""
+
+    def _flux_metric(self):
+        """The Jacobian determinant and the metric terms for the coefficients
+        :math:`J g^{jk}` inside the outer derivatives of the Laplacian,
+        from differences of the order ``acc + 2``.
+
+        The error of the metric terms of order `acc` is not smooth next to
+        a boundary, where the one-sided stencils take over from the centered
+        ones. The outer derivative divides this change by the spacing, which
+        would cost the Laplacian one order on the lines next to the
+        boundary. On a grid too small for the wider stencils, the metric
+        terms of order `acc` are used.
+        """
+        if self._flux_terms is None:
+            self._flux_terms = (self.jacobian, self.metric)
+            try:
+                d_xi = [
+                    Diff(j, self.h[j], acc=self.acc + 2, periodic=self.periodic[j])
+                    for j in range(self.ndim)
+                ]
+                jac = np.empty(self.shape + (self.ndim, self.ndim))
+                for i in range(self.ndim):
+                    for j in range(self.ndim):
+                        jac[..., i, j] = d_xi[j](self.coords[i])
+            except GridSizeError:
+                return self._flux_terms
+            det = np.linalg.det(jac)
+            # the same demands as on the metric terms of the grid
+            if np.all(np.isfinite(det)) and (np.all(det > 0) or np.all(det < 0)):
+                self._flux_terms = (det, np.linalg.inv(jac))
+        return self._flux_terms
 
     def _check_shape(self, f):
         if np.shape(f) != self.shape:
@@ -260,13 +295,23 @@ class CurvilinearGrid:
         grid points and back, which gives compact stencils (three points
         along each axis for ``acc=2``) like those of the standard Laplacian;
         the mixed terms use central first derivatives.
+
+        The coefficients :math:`J g^{jk}` are computed with differences of
+        the order ``acc + 2`` where the grid has enough points, since the
+        outer derivative would turn the error of the metric terms of order
+        `acc` into one of order ``acc - 1`` next to a boundary. With
+        ``acc=2`` the Laplacian is of second order at all grid points. From
+        ``acc=4`` on, the stencils at the first midpoints are one-sided,
+        and it is one order less accurate on the ``acc - 1`` grid lines next
+        to a boundary that is not periodic; solutions of boundary value
+        problems keep the order `acc`.
         """
         n = self.ndim
-        metric = self.metric
+        jacobian, metric = self._flux_metric()
         result = None
         for j in range(n):
             for k in range(n):
-                coef = self.jacobian * sum(
+                coef = jacobian * sum(
                     metric[..., j, i] * metric[..., k, i] for i in range(n)
                 )
                 if j == k:

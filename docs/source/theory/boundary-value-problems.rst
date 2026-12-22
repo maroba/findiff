@@ -239,10 +239,29 @@ the inner ones, and multigrid works on the Schur complement
 the operator on the inner points with the conditions built into the
 stencils next to the boundary. A Neumann condition, for instance, turns the
 row next to the boundary into :math:`(-\tfrac{2}{3} u_1 + \tfrac{2}{3}
-u_2)/h^2`. This keeps the convergence factor with Neumann conditions at
-about 0.13, which is 0.7 without the elimination. Conditions at points
-inside the domain are kept as rows instead, scaled to the size and sign of
-the others.
+u_2)/h^2`. That is :math:`\tfrac23` of the row :math:`(-u_1 + u_2)/h^2` of a
+symmetric matrix, while the next row, :math:`(u_1 - 2 u_2 + u_3)/h^2`, has
+its full size. The restriction :math:`R = P^T` adds up the residuals of
+neighboring rows, which only gives good coarse grid operators if these rows
+belong to one symmetric matrix. With the factor :math:`\tfrac23` in some of
+them, the coarse grids correct less and less as the grid gets finer: the
+cycles slow down and diverge in the end, with Neumann conditions on three
+faces in 2D from about :math:`513^2` points. So the rows that the
+elimination changed are multiplied by factors
+:math:`d_i` that restore the ratio of the couplings between neighbors that
+the operator had before, :math:`d_i S_{ij} / (d_j S_{ji}) = A_{ij} / A_{ji}`,
+which makes :math:`S` symmetric for a symmetric operator: :math:`\tfrac32`
+next to a Neumann condition, :math:`\tfrac94` where two such faces meet,
+and less for Robin conditions. Where the rows that changed couple to each
+other, the factors are fitted by least squares in :math:`\log d_i`, a small
+system on these rows only. The solution stays the same, and the convergence
+factor with Neumann and Robin conditions is that of Dirichlet conditions on
+all grids; without the elimination it is 0.7. Conditions at points inside
+the domain are kept as rows instead,
+scaled to the size and sign of the others. Conditions on derivatives that
+are kept as rows as well then, or whose stencils have an accuracy order
+above 2, slow the cycles down; one cycle is still a good preconditioner
+there.
 
 **Limits.** Point smoothers only work for operators that are close to a
 Laplacian:

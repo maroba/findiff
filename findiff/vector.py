@@ -295,7 +295,11 @@ class Laplacian(Expression):
     :param kwargs: further keyword arguments, e.g. ``periodic=True``, are
         passed on to :class:`~findiff.Diff` for each axis
 
-    Exactly one of *h* and *coords* must be specified.
+    Exactly one of *h* and *coords* must be specified, with one entry for
+    each axis of the arrays the Laplacian is applied to: ``Laplacian(h=[dx,
+    dy])`` for arrays with two axes. A single number, ``Laplacian(h=dx)``,
+    stands for one axis. Applying the Laplacian to an array with another
+    number of axes raises a ``ValueError``.
 
     The Laplacian is an operator expression like :class:`~findiff.Diff`: it
     can be combined with other operators and numbers, has a matrix
@@ -341,6 +345,7 @@ class Laplacian(Expression):
                the Laplacian of f, which is a scalar function of N variables, so it's array dimension has N axes
 
         """
+        _check_num_axes("Laplacian", len(self._parts), _num_axes(f))
         xp = get_namespace(f)
         laplace_f = xp.zeros_like(f)
 
@@ -351,6 +356,7 @@ class Laplacian(Expression):
 
     def matrix(self, shape):
         """Returns the matrix representation of the Laplacian for a grid shape."""
+        _check_num_axes("Laplacian", len(self._parts), _num_axes_of_shape(shape))
         result = self._parts[0].matrix(shape)
         for part in self._parts[1:]:
             result = result + part.matrix(shape)
@@ -556,16 +562,19 @@ class VectorLaplacian(VectorOperator):
 class _Sum(Expression):
     """An operator defined as an expression of derivatives."""
 
-    def __init__(self, expression: Expression, acc: int) -> None:
+    def __init__(self, expression: Expression, acc: int, ndim: int) -> None:
         super().__init__()
         self._expression = expression
+        self._ndim = ndim
         self.children = [expression]
         self.set_accuracy(acc)
 
     def __call__(self, f: ArrayLike, *args: Any, **kwargs: Any) -> np.ndarray:
+        _check_num_axes(type(self).__name__, self._ndim, _num_axes(f))
         return self._expression(f, *args, **kwargs)
 
     def matrix(self, shape: Any) -> Any:
+        _check_num_axes(type(self).__name__, self._ndim, _num_axes_of_shape(shape))
         return self._expression.matrix(shape)
 
 
@@ -649,7 +658,7 @@ class DirectionalDerivative(_Sum):
             )
             expression = term if expression is None else expression + term
         assert expression is not None
-        super().__init__(expression, acc)
+        super().__init__(expression, acc, len(grids))
 
     def __str__(self):
         return "DirectionalDerivative(%s)" % self._expression
@@ -701,10 +710,40 @@ class Biharmonic(_Sum):
         for i in range(len(diffs)):
             for j in range(i + 1, len(diffs)):
                 expression = expression + 2 * (diffs[i] ** 2 * diffs[j] ** 2)
-        super().__init__(expression, acc)
+        super().__init__(expression, acc, len(grids))
 
     def __str__(self):
         return "Biharmonic(%s)" % self._expression
+
+
+def _num_axes(f):
+    """The number of axes of an array or a nested sequence."""
+    ndim = getattr(f, "ndim", None)
+    return np.ndim(f) if ndim is None else ndim
+
+
+def _num_axes_of_shape(shape):
+    """The number of axes of a grid shape; a number stands for a 1D grid."""
+    return len(shape) if hasattr(shape, "__len__") else 1
+
+
+def _check_num_axes(name, expected, got):
+    """An operator that sums over the axes of its grid would silently leave
+    out the other axes of an array with more axes."""
+    if got != expected:
+        raise ValueError(
+            "The %s was created for %d ax%s (`h` or `coords` has one entry for "
+            "each axis; a single number stands for one axis), but it is applied "
+            "to a grid with %d ax%s. Create it with one spacing or one "
+            "coordinate array per axis, e.g. h=[dx, dy]."
+            % (
+                name,
+                expected,
+                "is" if expected == 1 else "es",
+                got,
+                "is" if got == 1 else "es",
+            )
+        )
 
 
 def _as_vector_field(f):

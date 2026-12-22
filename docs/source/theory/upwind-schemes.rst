@@ -20,7 +20,7 @@ Upwind Stencils
 ---------------
 
 Information travels with the flow, from upstream to downstream. An upwind
-stencil for :math:`c > 0` takes one point more from the left than from the
+stencil for :math:`c > 0` takes more points from the left than from the
 right. With :math:`p + 1` points it has the order :math:`p`, and *findiff*
 places the points :math:`i - \lfloor p/2 \rfloor - 1, \dots, i + \lceil p/2
 \rceil - 1`:
@@ -32,8 +32,9 @@ places the points :math:`i - \lfloor p/2 \rfloor - 1, \dots, i + \lceil p/2
     # 1: -1, 1;  2: 1/2, -2, 3/2;  3: 1/6, -1, 1/2, 1/3
 
 These are the stencils of ``Diff(..., acc=p, upwind=c)``. For odd orders,
-the stencil is centered except for one point; for even orders, it ends at
-the point itself.
+the stencil has one point more on the left than on the right; for even
+orders two more, so that it ends at the point itself for :math:`p = 2` and
+at :math:`i + 1` for :math:`p = 4`.
 
 Damping
 -------
@@ -225,7 +226,7 @@ through the three points, which is one of the three candidates
    q_1 &= \tfrac16(-u_{i-1} + 5u_i + 2u_{i+1}), \\
    q_2 &= \tfrac16(2u_i + 5u_{i+1} - u_{i+2}).
 
-At an extremum ENO simply takes another stencil of the same order, so it
+At an extremum the third order scheme simply takes another parabola, and it
 keeps its order there:
 
 .. code:: python
@@ -242,6 +243,11 @@ keeps its order there:
 The price is that ENO can create new extrema, but only of the size of the
 truncation error. ``order=2`` takes the smaller of the two one-sided slopes,
 as the minmod limiter does, except at extrema, where minmod takes slope zero.
+It does not keep its order there: where the choice between the two lines
+changes, the values on the two sides of a grid point have different errors,
+and the derivative is off by :math:`h |u''| / 2`. So ``order=2`` is of second
+order where :math:`u` is monotone, and in the mean, but of first order at
+smooth extrema.
 
 WENO
 ----
@@ -263,8 +269,9 @@ fifth order. A stencil that crosses a jump has a large :math:`\beta_k` and a
 weight close to zero: the scheme uses only the smooth side, almost like ENO.
 
 In *findiff*, :math:`\varepsilon` is :math:`10^{-6}` times the square of the
-largest absolute value of :math:`u`, so that the scheme does not depend on
-the units of :math:`u`. For :math:`c < 0`, the stencils are mirrored.
+variation of :math:`u`, its largest minus its smallest value, so that the
+scheme depends neither on the units of :math:`u` nor on a constant added to
+it. For :math:`c < 0`, the stencils are mirrored.
 
 Flux Splitting
 --------------

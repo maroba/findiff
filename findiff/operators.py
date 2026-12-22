@@ -31,6 +31,21 @@ if TYPE_CHECKING:
 ErrorEstimate = namedtuple("ErrorEstimate", ["derivative", "error", "extrapolated"])
 
 
+def _keep_precision(result, f):
+    """The result of an operator in the precision of the data `f`: like
+    NumPy, operators keep single precision data in single precision."""
+    dtype = getattr(f, "dtype", None)
+    if (
+        type(result) is np.ndarray
+        and isinstance(dtype, np.dtype)
+        and dtype.kind in "fc"
+        and result.dtype.kind == dtype.kind
+        and result.dtype.itemsize > dtype.itemsize
+    ):
+        result = result.astype(dtype)
+    return result
+
+
 def _accept_labeled(call):
     """Wraps the __call__ of an operator so that it also accepts xarray
     DataArrays and dask arrays (see findiff.labeled)."""
@@ -344,6 +359,11 @@ class Expression(ABC):
         # order and at the next higher one; a compact derivative with the
         # compact scheme of the next higher order and the same LHS width.
         leaves = self._diff_leaves()
+        if not leaves:
+            raise ValueError(
+                "The error of %s cannot be estimated: it has no derivative "
+                "whose accuracy order could be raised." % type(self).__name__
+            )
         state = [(leaf, leaf.acc, leaf.scheme, leaf._differentiator) for leaf in leaves]
         higher = [
             None if leaf.scheme is None else leaf._more_accurate_scheme()
@@ -480,6 +500,7 @@ class Expression(ABC):
         """
         from scipy.sparse.linalg import eigs as _eigs
 
+        shape = _as_shape(shape)
         A = self._square_matrix(shape, "An eigenvalue problem")
         B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
@@ -566,6 +587,7 @@ class Expression(ABC):
         """
         from scipy.sparse.linalg import eigsh as _eigsh
 
+        shape = _as_shape(shape)
         A = self._square_matrix(shape, "An eigenvalue problem")
         B = M._square_matrix(shape, "An eigenvalue problem") if M is not None else None
 
@@ -626,6 +648,9 @@ class FieldOperator(Expression):
     def __call__(self, f, *args, **kwargs):
         if isinstance(f, Expression):
             f = f(*args, **kwargs)
+        if isinstance(f, (list, tuple)):
+            # a number times a list would repeat the list
+            f = np.asarray(f)
         return self.value * f
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
@@ -653,11 +678,9 @@ class ScalarOperator(FieldOperator):
         return str(self.value)
 
     def matrix(self, shape: Shape) -> sparse.spmatrix:
-        siz = np.prod(shape)
-        mat = sparse.lil_matrix((siz, siz))
-        diag = list(range(siz))
-        mat[diag, diag] = self.value
-        return sparse.csr_matrix(mat)
+        siz = int(np.prod(shape))
+        dtype = np.result_type(self.value, float)
+        return sparse.diags(np.full(siz, self.value, dtype=dtype), format="csr")
 
 
 class Identity(ScalarOperator):
@@ -799,8 +822,9 @@ class Diff(Expression):
             the derivative on the same points.
         upwind: number, array or None
             The velocity (or just its sign) for upwind stencils of the first
-            derivative, which take one point more from the side the flow
-            comes from. An array chooses the side point by point. With
+            derivative, which take more points from the side the flow comes
+            from (one more for odd `acc`, two more for even `acc`). An array
+            chooses the side point by point. With
             `upwind`, `acc` can be any positive integer.
         optimized: int or None
             The number of points of a dispersion-optimized stencil in the
@@ -966,18 +990,7 @@ class Diff(Expression):
         differentiator = self._differentiator_for(
             self.acc if acc is None else acc, np.ndim(f)
         )
-        result = differentiator(f)
-        # Like NumPy, keep single precision data in single precision.
-        dtype = getattr(f, "dtype", None)
-        if (
-            type(result) is np.ndarray
-            and isinstance(dtype, np.dtype)
-            and dtype.kind in "fc"
-            and result.dtype.kind == dtype.kind
-            and result.dtype.itemsize > dtype.itemsize
-        ):
-            result = result.astype(dtype)
-        return result
+        return _keep_precision(differentiator(f), f)
 
     def _differentiator_for(self, acc, ndim):
         """The differentiator for arrays of *ndim* dimensions.
@@ -1139,6 +1152,10 @@ class Diff(Expression):
             return False
         if not _is_same_axis(self.axis, other.axis):
             return False
+        if not _is_same_named(
+            getattr(self, "_named", None), getattr(other, "_named", None)
+        ):
+            return False
         if self.scheme is None or other.scheme is None:
             return self.scheme is other.scheme
         return self.scheme._family() == other.scheme._family()
@@ -1194,6 +1211,22 @@ def _require_hermitian(mat, name):
             "conditions or non-uniform grids lead to non-symmetric matrices. "
             "Use eigs instead."
         )
+
+
+def _is_same_named(named, other):
+    """Whether two derivatives along a dimension given by its name, which
+    get their axes from the array, have the same settings."""
+    if named is None or other is None:
+        return named is other
+    for key, value in named.items():
+        if value is other[key]:
+            continue
+        if is_array(value) or is_array(other[key]):
+            if not np.array_equal(value, other[key]):
+                return False
+        elif value != other[key]:
+            return False
+    return True
 
 
 def _is_same_axis(axis, other):

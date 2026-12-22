@@ -109,12 +109,40 @@ def _apply_adjoint(operator, v, cache):
     ):  # sums such as Laplacian
         return sum(_apply_adjoint(part, v, cache) for part in parts)
     # any other operator: the transpose of its own matrix
-    key = (id(operator), v.shape)
-    if key not in cache:
+
+    def build():
         shape = _input_shape(operator, v.shape)
-        cache[key] = (sparse.csr_matrix(operator.matrix(shape)).conj().T, shape)
-    matrix, shape = cache[key]
+        return sparse.csr_matrix(operator.matrix(shape)).conj().T, shape
+
+    matrix, shape = _cached(cache, operator, v.shape, build)
     return (matrix @ v.reshape(-1)).reshape(shape)
+
+
+def _cached(cache, operator, shape, build):
+    """The result of `build()` for the operator and arrays of the given
+    shape, kept until the accuracy order, the grid or the scheme of the
+    operator changes.
+
+    The entry holds the operator, its grid and its scheme themselves and
+    compares them by identity. Their ids alone would not do: once a grid is
+    replaced by `set_grid` and gone, a later one can get its id, and the
+    matrix of the old grid would be taken for it."""
+    acc = getattr(operator, "acc", None)
+    parts = (
+        operator,
+        getattr(operator, "_axis", None),
+        getattr(operator, "_grid", None),
+        getattr(operator, "scheme", None),
+    )
+    key = (id(operator), shape)
+    entry = cache.get(key)
+    if (
+        entry is None
+        or entry[0] != acc
+        or any(old is not new for old, new in zip(entry[1], parts))
+    ):
+        entry = cache[key] = (acc, parts, build())
+    return entry[2]
 
 
 def _separable(diff):
@@ -126,13 +154,14 @@ def _separable(diff):
 def _apply_diff_adjoint(diff, v, cache):
     ndim = v.ndim
     axis = diff.dim + ndim if diff.dim < 0 else diff.dim
-    key = (id(diff), v.shape)
-    if key not in cache:
+
+    def build():
         inner = _input_shape(diff, v.shape)
         line = [1] * ndim
         line[axis] = inner[axis]
-        cache[key] = sparse.csr_matrix(diff.matrix(tuple(line))).conj().T
-    transpose = cache[key]
+        return sparse.csr_matrix(diff.matrix(tuple(line))).conj().T
+
+    transpose = _cached(cache, diff, v.shape, build)
     moved = np.moveaxis(v, axis, 0)
     result = transpose @ moved.reshape(moved.shape[0], -1)
     result = result.reshape((transpose.shape[0],) + moved.shape[1:])

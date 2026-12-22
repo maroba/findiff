@@ -16,6 +16,7 @@ tools of this module trade some resolution for less noise:
 from __future__ import annotations
 
 import numbers
+import warnings
 from typing import Any
 
 import numpy as np
@@ -23,7 +24,7 @@ from scipy import linalg, sparse
 
 from findiff.coefs import _least_squares_weights, least_squares_coefficients
 from findiff.grids import EquidistantAxis, make_axis
-from findiff.operators import Expression
+from findiff.operators import Expression, _keep_precision
 from findiff.rowwise import kron_along_axis
 
 
@@ -68,9 +69,11 @@ class SmoothDiff(Expression):
         The grid spacing of a uniform grid, or the coordinates of a
         non-uniform one.
     window : int
-        The number of points of each fit, odd and larger than `degree`.
+        The number of points of each fit, odd and larger than `degree`, at
+        least 3.
     degree : int
-        The degree of the polynomials, at least `deriv`.
+        The degree of the polynomials, at least `deriv`. Degree 0 (with
+        ``deriv=0``) is the moving average.
     deriv : int
         The order of the derivative; 0 smooths the data.
     periodic : bool
@@ -106,8 +109,9 @@ class SmoothDiff(Expression):
         if isinstance(axis, bool) or not isinstance(axis, numbers.Integral):
             raise TypeError("`axis` must be an integer, got %r." % (axis,))
         deriv = _check_integer(deriv, "deriv", 0)
-        degree = _check_integer(degree, "degree", max(deriv, 1))
-        window = _check_integer(window, "window", degree + 1)
+        degree = _check_integer(degree, "degree", deriv)
+        # a window of one point (for degree 0) would be the identity
+        window = _check_integer(window, "window", max(degree + 1, 3))
         if window % 2 == 0:
             raise ValueError(
                 "`window` must be odd, so that the points lie symmetrically "
@@ -118,22 +122,35 @@ class SmoothDiff(Expression):
         grid_axis = make_axis(int(axis), grid)
         if grid_axis is None:
             raise TypeError("`grid` must be the grid spacing or the coordinates.")
+        self.dim = int(axis)
+        self.window = window
+        self.degree = degree
+        self.deriv = deriv
+        self._use_axis(grid_axis, bool(periodic))
+        half = window // 2
+        interior = least_squares_coefficients(deriv, range(-half, half + 1), degree)
+        self._interior = interior["coefficients"]
+        self.accuracy = int(interior["accuracy"])
+
+    def _use_axis(self, grid_axis, periodic):
         if periodic and not isinstance(grid_axis, EquidistantAxis):
             raise ValueError(
                 "SmoothDiff supports periodic data on uniform grids only; "
                 "pass the grid spacing."
             )
-        self.dim = int(axis)
-        self.window = window
-        self.degree = degree
-        self.deriv = deriv
-        self.periodic = bool(periodic)
+        self.periodic = periodic
         self._grid_axis = grid_axis
-        half = window // 2
-        interior = least_squares_coefficients(deriv, range(-half, half + 1), degree)
-        self._interior = interior["coefficients"]
-        self.accuracy = int(interior["accuracy"])
+        # the matrices by the number of points along the axis
         self._cache: dict[int, Any] = {}
+
+    def set_grid(self, grid: Any) -> None:
+        """Sets the grid, as :meth:`Diff.set_grid <findiff.Diff.set_grid>`
+        does: the operator takes the spacing or the coordinates of its axis
+        from `grid`, and keeps its own if `grid` does not have this axis."""
+        super().set_grid(grid)
+        grid_axis = None if self.grid is None else self.grid.get_axis(self.dim)
+        if grid_axis is not None:
+            self._use_axis(grid_axis, self.periodic or bool(grid_axis.periodic))
 
     def __str__(self):
         return "SmoothDiff(axis=%d, window=%d, degree=%d, deriv=%d)" % (
@@ -221,7 +238,7 @@ class SmoothDiff(Expression):
         mat = self._line_matrix(f.shape[axis])
         lines = np.moveaxis(f, axis, 0)
         result = mat @ lines.reshape(lines.shape[0], -1)
-        return np.moveaxis(result.reshape(lines.shape), 0, axis)
+        return _keep_precision(np.moveaxis(result.reshape(lines.shape), 0, axis), f)
 
     def matrix(self, shape: Any) -> Any:
         """The matrix of the operator for arrays of the given shape."""
@@ -364,7 +381,8 @@ def tv_derivative(
         The strength of the regularization, positive. Larger values give
         fewer and larger steps.
     iterations : int
-        The largest number of iterations.
+        The largest number of iterations. If they do not suffice for the
+        tolerance, the last iterate is returned with a ``RuntimeWarning``.
     tol : float
         The relative tolerance of the iteration: it stops when the
         constraint and the optimality condition hold to `tol` relative to
@@ -403,8 +421,12 @@ def tv_derivative(
     normal = h * B.T @ B
     rhs = h * B.T @ f
     DtD = D.T @ D
-    # the typical size of u, for the absolute tolerances
-    size = max(np.ptp(f), np.finfo(float).tiny) / ((n - 1) * h)
+    if np.ptp(f) == 0:
+        # constant data: the tolerances below would vanish
+        return np.zeros(n)
+    # the typical size of u, for the absolute tolerances; data that are
+    # constant up to rounding count with the size of their rounding errors
+    size = max(np.ptp(f), np.finfo(float).eps * np.max(np.abs(f))) / ((n - 1) * h)
     # ADMM for alpha |z|_1 + fit(u) with the constraint z = D u
     rho = np.linalg.norm(normal, 2) / 4
     factor = linalg.cho_factor(normal + rho * DtD)
@@ -433,6 +455,16 @@ def tv_derivative(
             elif dual / dual_tol > 10 * primal / primal_tol:
                 rho, w = rho / 2, 2 * w
                 factor = linalg.cho_factor(normal + rho * DtD)
+    else:
+        warnings.warn(
+            "tv_derivative did not converge in %d iterations: the constraint "
+            "and the optimality condition are violated by %.1e and %.1e times "
+            "their tolerances. The result is the last iterate; use more "
+            "`iterations` or a larger `tol`."
+            % (iterations, primal / primal_tol, dual / dual_tol),
+            RuntimeWarning,
+            stacklevel=2,
+        )
     return u
 
 

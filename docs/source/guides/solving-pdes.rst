@@ -243,8 +243,9 @@ Problems Without a Unique Solution
 ----------------------------------
 
 A boundary value problem needs enough boundary conditions. If conditions are
-missing, the linear system has no unique solution, and whatever a solver
-returns for it is meaningless. ``PDE.solve`` detects this and issues a
+missing, the problem has no unique solution, and whatever a solver returns
+for it is meaningless. Where this makes the linear system singular or nearly
+so, ``PDE.solve`` with the direct solver notices it and issues a
 ``RuntimeWarning`` that names the probable cause:
 
 .. code:: python
@@ -262,6 +263,17 @@ returns for it is meaningless. ``PDE.solve`` detects this and issues a
     (estimated condition number 3e+18), so its solution is not unique and
     the result is not reliable. 1 of the 2 grid points on the boundary has
     no boundary condition.
+
+The warning comes from the matrix, not from a count of the conditions, and it
+does not catch every missing condition. A boundary point without a condition
+keeps its equation, with one-sided stencils, and these can make the matrix
+regular although the problem is not well-posed. The Poisson equation on a
+square with conditions on one edge, or on two edges that meet in a corner,
+gives the warning. With conditions on two opposite edges only, or on three of
+the four edges, it is solved without a warning, and the result is not the
+solution of the intended problem and does not get better on finer grids. So
+check that every face has its conditions; ``bc.set_boundary(value)`` sets
+Dirichlet values on all of them at once.
 
 A common case is a problem with Neumann conditions on the whole boundary (or
 a periodic problem) whose operator only contains derivatives: the solution is
@@ -450,7 +462,12 @@ an initial guess are passed as keyword arguments:
 **Preconditioners:** ``preconditioner="ilu"`` is an incomplete LU
 factorization, ``preconditioner="multigrid"`` one multigrid cycle and
 ``preconditioner="fft"`` the fast solver for averaged coefficients (see
-below). Any ``scipy.sparse.linalg.LinearOperator`` works as well:
+below). ``'cg'`` and ``'minres'`` need a symmetric preconditioner, which
+``"multigrid"`` and ``"fft"`` are for a symmetric matrix and ``"ilu"`` is
+not; use ``"ilu"`` with ``'gmres'`` or ``'bicgstab'``. ``'minres'`` takes
+these preconditioners for definite matrices of either sign, like that of a
+Laplacian, but not for indefinite ones, like that of the Helmholtz equation.
+Any ``scipy.sparse.linalg.LinearOperator`` works as well:
 
 .. code:: python
 
@@ -490,10 +507,14 @@ Jacobi, ``cycle="W"``, the numbers of smoothing sweeps ``presmooth`` and
 see :class:`~findiff.Multigrid` and :doc:`../theory/boundary-value-problems`.
 
 Variable coefficients, first derivatives, non-uniform grids and Dirichlet,
-Neumann or Robin conditions all work. Multigrid converges slowly or not at
+Neumann or Robin conditions all work; with Neumann or Robin conditions on
+whole faces, the number of cycles stays the same on finer grids, as with
+Dirichlet conditions. Multigrid converges slowly or not at
 all where the operator is far from a Laplacian: for strong anisotropy,
-strong convection and indefinite problems like the Helmholtz equation. One
-multigrid cycle is still a good preconditioner for GMRES there:
+strong convection and indefinite problems like the Helmholtz equation, and
+also where a Neumann or Robin condition uses a derivative of an accuracy
+order above 2, or comes together with conditions at points inside the grid.
+One multigrid cycle is still a good preconditioner for GMRES there:
 
 .. code:: python
 
@@ -697,11 +718,18 @@ whose derivatives have the order :math:`q`:
 
     u_1 = u_0 + A_p^{-1}\,(f - A_q u_0), \qquad A_p u_0 = f.
 
-The solution then has the order :math:`\min(q, 2p)`, usually ``correct=p +
-2``. Only the matrix of order :math:`p` is solved, which is sparser and
-easier: the direct solver factorizes it once and uses the factorization
-twice, and the FFT solver, which takes only stencils of width 3 next to
-Dirichlet conditions, reaches order 4 this way:
+The solution then has the order :math:`\min(q, p + 2)`: 4 for an operator of
+order 2 and 6 for one of order 4, so ``correct=p + 2`` is the choice, and a
+higher ``correct`` gains no more. The limit comes from the one-sided stencils
+next to a boundary. Their error is of the same order as that of the inner
+stencils, but larger, so the error of the first solution is not smooth there,
+and the correction removes only its smooth part. On a grid that is periodic
+along all axes, the order is :math:`\min(q, 2p)`: ``acc=4`` with
+``correct=8`` gives order 8 there and about 6 on a grid with boundaries. Only
+the matrix of order :math:`p` is solved, which is sparser and easier: the
+direct solver factorizes it once and uses the factorization twice, and the
+FFT solver, which takes only stencils of width 3 next to Dirichlet
+conditions, reaches order 4 this way:
 
 .. code:: python
 

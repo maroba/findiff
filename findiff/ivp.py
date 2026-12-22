@@ -9,6 +9,7 @@ optional source term.
 
 from __future__ import annotations
 
+import itertools
 import numbers
 import warnings
 from collections.abc import Callable, Sequence
@@ -49,7 +50,8 @@ class MOLSolution(Generic[_Solution]):
         Solution snapshots.  ``u[i]`` is the solution at time ``t[i]``.
     v : ndarray or None
         Snapshots of the time derivative :math:`u_t` for problems of second
-        order in time, otherwise None.
+        order in time, otherwise None. At Dirichlet points, it is the time
+        derivative of the boundary values.
 
     For a system of equations, ``u`` (and ``v``) is a tuple with the
     snapshots of each field, and ``solution[i]`` and ``final`` are tuples
@@ -173,6 +175,18 @@ def _apply_dirichlet(u, dirichlet_inds, dirichlet_vals):
     u_flat = u.reshape(-1)
     u_flat[dirichlet_inds] = dirichlet_vals
     return u_flat.reshape(shape)
+
+
+def _consistent_start(u, bcs, t):
+    """The initial values with the values at the boundary points taken
+    from the boundary conditions, as far as these determine them."""
+    from findiff.integrators import _BoundaryElimination
+
+    try:
+        eliminate = _BoundaryElimination(bcs, u.size)
+    except ValueError:
+        return u
+    return eliminate.enforce(u.reshape(-1), t).reshape(u.shape)
 
 
 def _bc_rows(bcs):
@@ -1092,20 +1106,237 @@ _STABILITY_FUNCTIONS.update(
 )
 
 
-def _extreme_eigenvalues(operator, shape, fixed):
+# Grids up to this number of unknowns get the complete spectrum for the check
+# of the time step; larger ones the symbol of the operator, at up to
+# `_SYMBOL_SAMPLES` wavenumbers, or an estimate with ARPACK, which gives up
+# after a limited number of iterations (the check must stay cheap). Of more
+# than `_MOST_EIGENVALUES` values, only the outermost are kept.
+_DENSE_SIZE = 400
+_ARPACK_ITERATIONS = 300
+_SYMBOL_SAMPLES = 2**20
+_MOST_EIGENVALUES = 4096
+
+
+def _fourier_mode(shape, theta):
+    """The Fourier mode exp(i theta . j) on the grid, j being the index."""
+    mode = np.ones(shape, dtype=complex)
+    for k, (n, angle) in enumerate(zip(shape, theta)):
+        phase = np.exp(1j * angle * np.arange(n))
+        mode = mode * phase.reshape([-1 if d == k else 1 for d in range(len(shape))])
+    return mode
+
+
+def _mode_response(operator, shape, theta):
+    """What the operator makes of a Fourier mode, divided by the mode: at
+    each point the symbol of the stencil of that point."""
+    mode = _fourier_mode(shape, theta)
+    # the real and the imaginary part one after the other: not every operator
+    # takes complex arrays
+    result = np.asarray(operator(np.ascontiguousarray(mode.real))) + 1j * np.asarray(
+        operator(np.ascontiguousarray(mode.imag))
+    )
+    return result / mode
+
+
+def _interior(operator, shape, free):
+    """The free points whose stencils do not feel the ends of the grid, as a
+    mask, and for each axis whether the operator is periodic along it.
+
+    Applied to an impulse in the middle of the grid, the operator shows how
+    far its stencils reach along each axis. An impulse at one end of an
+    axis is felt at the other end if the axis is periodic. Along the other
+    axes, the points closer to an end than the stencils reach are left out:
+    their stencils are one-sided.
+    """
+    centre = tuple(n // 2 for n in shape)
+
+    def touched(position, k):
+        """The indices along axis k that feel an impulse at *position*."""
+        impulse = np.zeros(shape)
+        impulse[position] = 1
+        response = np.abs(np.asarray(operator(impulse)))
+        hit = response > 1e-12 * response.max()
+        return np.nonzero(hit.any(axis=tuple(d for d in range(len(shape)) if d != k)))[
+            0
+        ]
+
+    mask = free.reshape(shape).copy()
+    periodic = []
+    for k, n in enumerate(shape):
+        along = touched(centre, k)
+        reach = int(np.abs(along - centre[k]).max()) if len(along) else 0
+        # one-sided stencils at the start of an axis reach further than the
+        # ones in the interior, but not across a grid of this size
+        first = centre[:k] + (0,) + centre[k + 1 :]
+        last = centre[:k] + (n - 1,) + centre[k + 1 :]
+        wraps = n > 4 * reach + 2 and bool(
+            np.any(touched(first, k) >= n - reach) or np.any(touched(last, k) < reach)
+        )
+        periodic.append(wraps)
+        if not wraps:
+            index = [slice(None)] * len(shape)
+            for index[k] in (slice(0, reach), slice(n - reach, n)):
+                mask[tuple(index)] = False
+    return mask, periodic
+
+
+def _symbol_values(operator, shape, free):
+    """The symbol of the operator at the wavenumbers of the grid, for
+    operators with constant coefficients on uniform grids.
+
+    Returns ``(values, exact)`` or None if the operator has no symbol.
+    *exact* tells that the values are the eigenvalues of the operator:
+    that it maps the modes of the grid to multiples of themselves, as on
+    periodic grids without Dirichlet points. Otherwise they are the
+    eigenvalues it would have on a periodic grid, which is the von Neumann
+    analysis of the stencils in the interior. On very large grids, the
+    symbol is sampled at `_SYMBOL_SAMPLES` wavenumbers, and of many values
+    the outermost are returned (`_outline`).
+    """
+    from findiff.analysis import symbol
+
+    # as many wavenumbers per axis as grid points, or evenly fewer; an even
+    # number keeps the shortest wave, which is often the one that matters
+    shrink = min(1.0, (_SYMBOL_SAMPLES / free.size) ** (1 / len(shape)))
+    counts = [n if shrink == 1 else max(2, 2 * int(n * shrink / 2)) for n in shape]
+    thetas = np.meshgrid(
+        *[2 * np.pi * np.arange(m) / m for m in counts], indexing="ij", sparse=True
+    )
+    try:
+        values = np.asarray(symbol(operator, tuple(thetas)), dtype=complex).reshape(-1)
+        # the symbol must be what the operator does to a mode of the grid
+        check = tuple(2 * np.pi * max(1, n // 3) / n for n in shape)
+        expected = complex(symbol(operator, tuple(np.asarray(t) for t in check)))
+        response = _mode_response(operator, shape, check)
+        interior, _ = _interior(operator, shape, free)
+    except Exception:
+        return None
+    if not np.all(np.isfinite(values)):
+        return None
+    agrees = np.abs(response - expected) <= 1e-6 * max(np.abs(values).max(), 1e-300)
+    if not interior.any() or not agrees[interior].all():
+        return None
+    return _outline(values), bool(free.all() and agrees.all())
+
+
+def _frozen_symbols(operator, shape, free):
+    """Von Neumann analysis with frozen coefficients, for operators without
+    a symbol (coefficient arrays, non-uniform grids).
+
+    The operator is applied to Fourier modes of the grid; the result
+    divided by the mode is, at each point, the symbol of the stencil of
+    that point. Stable time steps need these values inside the stability
+    region of the method, as they need the eigenvalues there. The points
+    next to the ends of the grid are left out. Returns the values that can
+    limit a time step, or None if there are none.
+    """
+    try:
+        interior, periodic = _interior(operator, shape, free)
+        if not interior.any():
+            return None
+        # a lattice of wavenumbers with the quarter and the half period on
+        # it; along periodic axes, the closest ones that fit the grid
+        count = {1: 128, 2: 16}.get(len(shape), 8 if len(shape) == 3 else 4)
+        lattice = []
+        for n, wraps in zip(shape, periodic):
+            waves = np.arange(count) / count
+            if wraps:
+                waves = np.unique(np.round(waves * n)) / n
+            lattice.append(2 * np.pi * waves)
+        if not np.iscomplexobj(operator(np.zeros(shape))):
+            # a real operator: half of the lattice tells all
+            lattice[0] = lattice[0][lattice[0] <= np.pi * (1 + 1e-12)]
+        values = []
+        for theta in itertools.product(*lattice):
+            response = _mode_response(operator, shape, theta)[interior]
+            # where the coefficients do not vary, all points tell the same
+            scale = max(np.abs(response).max(), 1e-300)
+            response = np.unique(np.round(response / scale, 9)) * scale
+            values.append(_outline(response, most=1024))
+    except Exception:
+        return None
+    values = _outline(np.concatenate(values))
+    return values if len(values) else None
+
+
+def _outline(values, most=_MOST_EIGENVALUES):
+    """Reduces many complex numbers to the ones that can limit a time step.
+
+    Numbers with the same direction in the complex plane leave the
+    stability region of a method in the order of their magnitude, and
+    complex conjugates leave it together. So of more than *most* numbers,
+    those of largest magnitude in each sector of half a degree of the upper
+    half plane are kept, with the first and the last direction of each
+    sector: methods like forward Euler tell an imaginary number from one
+    next to the imaginary axis.
+    """
+    values = np.asarray(values, dtype=complex).reshape(-1)
+    values = values[np.isfinite(values)]
+    if len(values) <= most:
+        return values
+    values = values.real + 1j * np.abs(values.imag)
+    angle = np.angle(values)
+    sector = np.floor(angle * (360 / np.pi)).astype(int)
+    keep = []
+    for key in (np.abs(values), angle, -angle):
+        order = np.lexsort((key, sector))
+        keep.append(order[np.append(np.diff(sector[order]) != 0, True)])
+    return values[np.unique(np.concatenate(keep))]
+
+
+def _zero_up_to_rounding(matrix, values, left, right):
+    """Which eigenvalues of the matrix cannot be told from zero.
+
+    A multiple eigenvalue zero that lacks eigenvectors, like the one of a
+    second derivative without boundary conditions (its powers take a
+    polynomial to zero step by step), is computed as a cluster of small
+    numbers with arbitrary directions in the complex plane. Their left and
+    right eigenvectors are nearly orthogonal, which tells how far rounding
+    errors move them: by the rounding error of the matrix divided by the
+    product of the eigenvectors, to first order. Only small eigenvalues
+    are tested, since the eigenvalues of advection operators on grids that
+    are not periodic are all moved that far.
+    """
+    overlap = np.abs(np.einsum("ij,ij->j", left.conj(), right))
+    norm = np.linalg.norm(matrix, 2)
+    # rounding errors of a few units in the last place of the matrix
+    radius = 4 * np.finfo(float).eps * norm / np.maximum(overlap, 1e-300)
+    return (np.abs(values) <= radius) & (np.abs(values) <= 1e-2 * np.abs(values).max())
+
+
+def _extreme_eigenvalues(operator, shape, fixed, tell_zeros=False):
     """Estimates the eigenvalues of the operator that decide the stability
     of explicit time steps.
 
-    Returns the eigenvalue of largest magnitude first. On small grids (up to
-    `_DENSE_SIZE` unknowns) all eigenvalues follow, computed from the dense
-    matrix. On larger grids, the eigenvalue of largest imaginary part
-    follows for non-symmetric operators: for advection operators whose
-    eigenvalues lie close to the imaginary axis (e.g. upwind stencils of
-    third order), forward Euler is unstable even if the largest eigenvalue
-    is harmless. The values at the flat indices *fixed* (the Dirichlet
-    points) are held at zero. Returns None if no estimate could be obtained.
+    Returns the eigenvalue of largest magnitude first. The values at the
+    flat indices *fixed* (the Dirichlet points) are held at zero. Returns
+    None if no estimate could be obtained.
+
+    The eigenvalues decide if the matrix of the operator is normal, as on
+    periodic grids with constant coefficients or for symmetric matrices. If
+    it is not, as for upwind differences on a grid that is not periodic,
+    eigenvalues inside the stability region are not enough: errors can
+    grow by many orders of magnitude while they cross the grid. The values
+    of the von Neumann analysis count as well then: the symbol of the
+    stencils in the interior at all wavenumbers (`_von_neumann`).
+
+    On small grids (up to `_DENSE_SIZE` unknowns) all eigenvalues follow,
+    computed from the dense matrix, and the values of the von Neumann
+    analysis if the matrix is not normal.
+
+    On larger grids, the values of the symbol follow, which are the
+    eigenvalues on periodic grids; otherwise the largest eigenvalue found by
+    ARPACK is added, which may come from the boundary stencils. Operators
+    without a symbol get the values with frozen coefficients in the same
+    way, unless they are symmetric: then ARPACK estimates the eigenvalues
+    of largest magnitude and of largest imaginary part. ARPACK does not
+    converge where many eigenvalues have nearly the same magnitude, as for
+    upwind differences, which is why it is not used alone.
+
+    With *tell_zeros*, eigenvalues of the dense matrix that cannot be told
+    from zero are returned as zero (`_zero_up_to_rounding`).
     """
-    from scipy.sparse.linalg import ArpackNoConvergence, LinearOperator, eigs
+    from scipy.sparse.linalg import LinearOperator
 
     size = int(np.prod(shape))
     free = np.ones(size, dtype=bool)
@@ -1117,8 +1348,10 @@ def _extreme_eigenvalues(operator, shape, fixed):
         u = np.where(free, v.reshape(-1), 0).reshape(shape)
         return np.where(free, np.asarray(operator(u)).reshape(-1), 0)
 
-    start = np.where(free, np.random.default_rng(0).standard_normal(size), 0)
-    dtype = np.result_type(np.asarray(apply(start)).dtype, float)
+    rng = np.random.default_rng(0)
+    start = np.where(free, rng.standard_normal(size), 0)
+    image = apply(start)
+    dtype = np.result_type(np.asarray(image).dtype, float)
     if size <= _DENSE_SIZE:
         inds = np.nonzero(free)[0]
         matrix = np.empty((len(inds), len(inds)), dtype=dtype)
@@ -1126,41 +1359,86 @@ def _extreme_eigenvalues(operator, shape, fixed):
             unit = np.zeros(size)
             unit[k] = 1
             matrix[:, col] = apply(unit)[inds]
-        values = np.linalg.eigvals(matrix)
-        largest = np.argmax(np.abs(values))
-        return [complex(values[largest])] + [complex(v) for v in values]
-    linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
-    found = []
-    for which in ("LM", "LI"):
-        try:
-            values = eigs(
-                linear,
-                k=1,
-                which=which,
-                v0=start.astype(dtype),
-                tol=1.0e-4,
-                maxiter=_ARPACK_ITERATIONS,
-                return_eigenvectors=False,
-            )
-        except ArpackNoConvergence as err:
-            values = err.eigenvalues
-        values = np.asarray(values)
-        values = values[np.isfinite(values)]
-        if len(values):
-            found.append(complex(values[np.argmax(np.abs(values))]))
-        elif which == "LM":
-            return None
-        if which == "LM" and abs(found[0].imag) <= 1e-8 * abs(found[0]):
-            # a real spectrum, as for diffusion: nothing more to check
-            break
+        if tell_zeros:
+            import scipy.linalg
+
+            values, left, right = scipy.linalg.eig(matrix, left=True, right=True)
+            values[_zero_up_to_rounding(matrix, values, left, right)] = 0
+        else:
+            values = np.linalg.eigvals(matrix)
+        adjoint = matrix.conj().T
+        commutator = np.linalg.norm(matrix @ adjoint - adjoint @ matrix)
+        if commutator > 1e-9 * np.linalg.norm(matrix) ** 2:
+            found = _von_neumann(operator, shape, free)
+            if found is not None:
+                values = np.concatenate([values, found[0]])
+    else:
+        linear = LinearOperator((size, size), matvec=apply, dtype=dtype)
+        # a symmetric matrix is normal: its eigenvalues decide
+        other = np.where(free, rng.standard_normal(size), 0)
+        defect = abs(np.vdot(other, image) - np.vdot(apply(other), start))
+        symmetric = defect <= 1e-8 * np.linalg.norm(other) * np.linalg.norm(image)
+        found = _symbol_values(operator, shape, free)
+        if found is None and not symmetric:
+            found = _von_neumann(operator, shape, free)
+        if found is not None:
+            values, exact = found
+            outlier = None if exact else _arpack(linear, start.astype(dtype), "LM")
+            if outlier is not None:
+                values = np.append(values, outlier)
+        else:
+            values = []
+            for which in ("LM", "LI"):
+                value = _arpack(linear, start.astype(dtype), which)
+                if value is not None:
+                    values.append(value)
+                if value is None or abs(value.imag) <= 1e-8 * abs(value):
+                    # nothing found, or a real spectrum as for diffusion:
+                    # nothing more to check
+                    break
+            if not values:
+                found = _von_neumann(operator, shape, free)
+                if found is None:
+                    return None
+                values = found[0]
+    largest = np.argmax(np.abs(values))
+    return [complex(values[largest])] + [complex(v) for v in values]
+
+
+def _von_neumann(operator, shape, free):
+    """The values of the von Neumann analysis as ``(values, exact)``: the
+    symbol of the operator (`_symbol_values`), or with frozen coefficients
+    for operators that have none (`_frozen_symbols`). None if neither can
+    be had."""
+    found = _symbol_values(operator, shape, free)
+    if found is None:
+        values = _frozen_symbols(operator, shape, free)
+        found = None if values is None else (values, False)
     return found
 
 
-# Grids up to this number of unknowns get the complete spectrum for the check
-# of the time step; larger ones an estimate with ARPACK, which gives up after
-# a limited number of iterations (the check must stay cheap).
-_DENSE_SIZE = 400
-_ARPACK_ITERATIONS = 300
+def _arpack(linear, start, which):
+    """The eigenvalue of largest magnitude (``"LM"``) or of largest imaginary
+    part (``"LI"``), or None if ARPACK does not find it."""
+    from scipy.sparse.linalg import ArpackNoConvergence, eigs
+
+    try:
+        values = eigs(
+            linear,
+            k=1,
+            which=which,
+            v0=start,
+            tol=1.0e-4,
+            maxiter=_ARPACK_ITERATIONS,
+            return_eigenvectors=False,
+        )
+    except ArpackNoConvergence as err:
+        values = err.eigenvalues
+    values = np.asarray(values)
+    values = values[np.isfinite(values)]
+    if not len(values):
+        return None
+    return complex(values[np.argmax(np.abs(values))])
 
 
 def _stable_time_step(stability, eigenvalues, dt):
@@ -1173,16 +1451,23 @@ def _stable_time_step(stability, eigenvalues, dt):
     """
     eigenvalues = np.atleast_1d(np.asarray(eigenvalues, dtype=complex))
 
-    def excess(step):
-        z = step * eigenvalues
-        return np.max(np.abs(stability(z)) / np.maximum(1.0, np.exp(z.real)))
+    def excess(step, modes):
+        z = step * modes
+        return np.abs(stability(z)) / np.maximum(1.0, np.exp(z.real))
 
-    growth = excess(dt)
+    worst = excess(dt, eigenvalues)
+    growth = np.max(worst)
     if growth <= 1 + 1.0e-3:
         return growth, dt
+    # The modes that are unstable at dt usually decide; they are tried
+    # first, as there may be thousands of eigenvalues.
+    unstable = eigenvalues[worst > 1 + 1.0e-9]
     for fraction in np.linspace(1, 0, 1000, endpoint=False):
-        if excess(fraction * dt) <= 1 + 1.0e-9:
-            return growth, fraction * dt
+        step = fraction * dt
+        if np.max(excess(step, unstable)) > 1 + 1.0e-9:
+            continue
+        if np.max(excess(step, eigenvalues)) <= 1 + 1.0e-9:
+            return growth, step
     return growth, None
 
 
@@ -1307,7 +1592,7 @@ class TimeDependentPDE(Generic[_Solution]):
     sparsity : Expression, matrix or None
         For the finite difference Jacobian: an operator or a matrix whose
         nonzero entries include those of the Jacobian, typically the linear
-        part of *L*.
+        part of *L*. The diagonal always counts as part of the pattern.
     damping : float, ndarray or None
         For problems of second order in time: a damping coefficient
         :math:`\gamma \ge 0`, a number or an array with the shape of the
@@ -1608,7 +1893,8 @@ class TimeDependentPDE(Generic[_Solution]):
 
         solver : str, callable, or None
             Linear solver for implicit methods.  Same interface as
-            :meth:`PDE.solve`.  Ignored for explicit methods.
+            :meth:`PDE.solve`.  Explicit methods take none and raise an
+            error if one is given.
         store_every : int or None
             If ``None`` (default), return only the final solution as an
             *ndarray*.  If an integer *N*, store every *N*-th time step
@@ -1986,8 +2272,29 @@ class TimeDependentPDE(Generic[_Solution]):
         dirichlet_inds, _ = _get_dirichlet_data(self.bcs)
         bc_values = _BCValues(self.bcs, dirichlet_inds)
         u = _apply_dirichlet(u, dirichlet_inds, bc_values(self.t[0]))
+        if len(_bc_rows(self.bcs)) != len(dirichlet_inds):
+            # Neumann and Robin conditions: initial values that do not
+            # fulfil the discrete conditions leave an error of first order
+            # in the time step behind
+            u = _consistent_start(u, self.bcs, self.t[0])
 
-        v = self.v0.copy() if second_order else None
+        def bc_rates(t):
+            """The time derivative of the Dirichlet values: u_t there."""
+            if bc_values._static is not None:
+                return 0.0
+            step = 1e-6 * max(1.0, abs(t))
+            later, earlier = (
+                np.asarray(bc_values(t + step)),
+                np.asarray(bc_values(t - step)),
+            )
+            return (later - earlier) / (2 * step)
+
+        # At Dirichlet points u follows the boundary values, so u_t is their
+        # time derivative there. The steppers integrate L(u) + s at these
+        # points instead, which no other value depends on.
+        v = None
+        if second_order:
+            v = _apply_dirichlet(self.v0.copy(), dirichlet_inds, bc_rates(self.t[0]))
 
         if store_every is not None:
             stored_t = [self.t[0]]
@@ -2007,21 +2314,25 @@ class TimeDependentPDE(Generic[_Solution]):
             dt = self.t[i] - self.t[i - 1]
             if second_order:
                 u, v = stepper.step((u, v), self.t[i - 1], dt)
+                rates = bc_rates(self.t[i])
+                v = _apply_dirichlet(v, dirichlet_inds, rates)
             else:
                 u = stepper.step(u, self.t[i - 1], dt)
             if filter is not None:
                 u = _apply_dirichlet(filter(u), dirichlet_inds, bc_values(self.t[i]))
+                if getattr(stepper, "_last", None) is not None:
+                    # a filter may change u in place: the acceleration that
+                    # Verlet keeps for the next step belongs to other values
+                    stepper._last = None
                 if second_order:
-                    v = _apply_dirichlet(
-                        filter(v), dirichlet_inds, v.reshape(-1)[dirichlet_inds]
-                    )
+                    v = _apply_dirichlet(filter(v), dirichlet_inds, rates)
 
             if store_every is not None and i % store_every == 0:
                 store(self.t[i])
 
             if callback is not None:
                 result = callback(i, self.t[i], u)
-                if result is False:
+                if result is False or (isinstance(result, np.bool_) and not result):
                     if store_every is not None:
                         # Ensure the last computed step is stored
                         if stored_t[-1] != self.t[i]:
