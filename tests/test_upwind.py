@@ -146,6 +146,7 @@ def test_weno_extreme_eps_on_constant_fields(periodic, eps):
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         d = WENO(0, h, periodic=periodic, eps=eps)
+        assert d.eps == eps
         np.testing.assert_array_equal(d(zero), zero)
         np.testing.assert_allclose(d(constant), 0, atol=1e-12)
 
@@ -163,15 +164,17 @@ def test_weno_tiny_eps_on_a_smooth_field_matches_default(periodic):
     np.testing.assert_allclose(result, default, atol=1e-6)
 
 
+@pytest.mark.parametrize("periodic", [False, True])
 @pytest.mark.parametrize("eps", [1e-200, 1e200])
-def test_weno_extreme_eps_on_a_complex_field(eps):
+def test_weno_extreme_eps_on_a_complex_field(periodic, eps):
     x = np.linspace(0, 1, 100, endpoint=False)
     h = x[1] - x[0]
     step = np.where(x < 0.5, 1.0, 0.0)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        result = WENO(0, h, periodic=True, eps=eps)(1j * step)
-        expected = 1j * WENO(0, h, periodic=True, eps=eps)(step)
+        result = WENO(0, h, periodic=periodic, eps=eps)(1j * step)
+        expected = 1j * WENO(0, h, periodic=periodic, eps=eps)(step)
+    assert np.isfinite(result).all()
     np.testing.assert_allclose(result, expected, atol=1e-10)
 
 

@@ -215,7 +215,7 @@ class WENO(_Reconstruction):
         Keeps the weights finite where the function is constant, relative
         to the square of the variation of the function: its largest minus
         its smallest value over the array. Adding a constant to the
-        function does not change the weights.
+        function does not change the weights. Must be positive and finite.
 
     Near a non-periodic boundary, only the candidate stencils that fit into
     the grid are used, and at the boundary points themselves the derivative
