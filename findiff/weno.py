@@ -18,6 +18,8 @@ jumps:
 
 from __future__ import annotations
 
+import math
+import numbers
 from collections.abc import Callable
 from typing import Any
 
@@ -167,10 +169,6 @@ class _Reconstruction(Expression):
         raise NotImplementedError
 
 
-def _mask(condition, xp):
-    return xp.asarray(condition.astype(float))
-
-
 def _variation(f, xp):
     """The size of the variation of the data: the largest minus the
     smallest value, which does not change if a constant is added to the
@@ -249,7 +247,17 @@ class WENO(_Reconstruction):
         eps: float = 1.0e-6,
     ) -> None:
         super().__init__(axis, grid, periodic, upwind, flux, speed)
-        self.eps = eps
+        if isinstance(eps, (bool, np.bool_)) or not isinstance(eps, numbers.Real):
+            raise ValueError("`eps` must be a positive finite number, got %r." % (eps,))
+        try:
+            eps_value = float(eps)
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError(
+                "`eps` must be a positive finite number, got %r." % (eps,)
+            ) from None
+        if not math.isfinite(eps_value) or eps_value <= 0:
+            raise ValueError("`eps` must be a positive finite number, got %r." % (eps,))
+        self.eps = eps_value
 
     def _interface(self, values, exists, scale, xp):
         valid = None if exists is None else (exists[-2], exists[-1], exists[2])
@@ -282,9 +290,19 @@ def _reconstruct(values, valid, eps, xp, scale=1.0):
         13 / 12 * (fm1 - 2 * f0 + fp1) ** 2 + 1 / 4 * (fm1 - fp1) ** 2,
         13 / 12 * (f0 - 2 * fp1 + fp2) ** 2 + 1 / 4 * (3 * f0 - 4 * fp1 + fp2) ** 2,
     )
-    weights = [d / (eps + beta) ** 2 for d, beta in zip(_IDEAL, smoothness)]
+    log_weights = [
+        math.log(d) - 2 * xp.log(eps + beta) for d, beta in zip(_IDEAL, smoothness)
+    ]
     if valid is not None:
-        weights = [w * _mask(mask, xp) for w, mask in zip(weights, valid)]
+        log_weights = [
+            xp.where(xp.asarray(mask.astype(bool)), log_weight, -np.inf)
+            for log_weight, mask in zip(log_weights, valid)
+        ]
+    max_log = xp.maximum(
+        xp.real(log_weights[0]),
+        xp.maximum(xp.real(log_weights[1]), xp.real(log_weights[2])),
+    )
+    weights = [xp.exp(log_weight - max_log) for log_weight in log_weights]
     total = weights[0] + weights[1] + weights[2]
     return (
         weights[0] * candidates[0]
