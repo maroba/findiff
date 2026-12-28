@@ -254,3 +254,35 @@ def test_dask_errors():
         Diff(2, 0.1)(f)
     with pytest.raises(TypeError, match="acc"):
         Diff(0, 0.1)(f, foo=1)
+
+
+@pytest.mark.parametrize(
+    "dtype, origin",
+    [(np.int64, 1_700_000_000_000_000_000), (np.uint64, 2**64 - 100)],
+)
+@pytest.mark.parametrize(
+    "offsets", [[0, 10, 20, 30, 40, 50, 60], [0, 10, 21, 30, 45, 51, 60]]
+)
+@pytest.mark.parametrize("reverse", [False, True])
+def test_data_array_large_integer_coordinates(dtype, origin, offsets, reverse):
+    xr = pytest.importorskip("xarray")
+    if reverse:
+        offsets = offsets[::-1]
+    coords = np.array([origin + offset for offset in offsets], dtype=dtype)
+    x = np.asarray(offsets, dtype=float)
+    data = xr.DataArray(x**2, dims="time", coords={"time": coords})
+    result = Diff("time")(data)
+    np.testing.assert_allclose(result.values, 2 * x, atol=1e-10)
+    np.testing.assert_array_equal(result.coords["time"], coords)
+
+
+def test_dask_data_array_large_integer_coordinates():
+    xr = pytest.importorskip("xarray")
+    pytest.importorskip("dask.array")
+    x = np.arange(40) * 10
+    coords = np.int64(1_700_000_000_000_000_000) + x
+    data = xr.DataArray(x.astype(float) ** 2, dims="time", coords={"time": coords})
+    result = Diff("time")(data.chunk({"time": 8}))
+    assert type(result.data).__module__.startswith("dask.")
+    np.testing.assert_allclose(result.compute().values, 2 * x, atol=1e-10)
+    np.testing.assert_array_equal(result.coords["time"], coords)
