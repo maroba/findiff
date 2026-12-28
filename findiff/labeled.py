@@ -123,7 +123,19 @@ def _coordinate_grid(data_array, name, period=None):
             "The coordinate of the dimension %r is not numeric (%s); pass the "
             "grid to Diff(%r, grid)." % (name, coords.dtype, name)
         )
-    coords = coords.astype(float)
+    if (
+        coords.dtype.kind in "iu"
+        and coords.size
+        and (int(coords.min()) < -(2**53) or int(coords.max()) > 2**53)
+    ):
+        # Derivatives depend on coordinate differences, not their origin.
+        # For large integer coordinates (e.g. epoch nanoseconds), casting
+        # before subtracting can round distinct coordinates to the same float.
+        # Use Python integers to avoid overflow, including for uint64 grids.
+        origin = int(coords[0])
+        coords = np.array([int(value) - origin for value in coords], dtype=float)
+    else:
+        coords = coords.astype(float)
     if coords.size >= 2:
         steps = np.diff(coords)
         if steps[0] > 0 and np.allclose(steps, steps[0], rtol=1e-10, atol=0):
