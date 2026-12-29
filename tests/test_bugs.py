@@ -701,6 +701,25 @@ def test_pde_follows_changes_of_its_operator():
     )
 
 
+def test_pde_follows_changes_of_the_grid_shape():
+    def problem(shape):
+        x, y = np.indices(shape, dtype=float)
+        exact = x**2 + 3 * y**2
+        bc = findiff.BoundaryConditions(shape)
+        for edge in (0, -1):
+            bc[edge, :] = exact
+            bc[:, edge] = exact
+        return bc, exact
+
+    laplacian = findiff.Diff(0, 1.0) ** 2 + findiff.Diff(1, 1.0) ** 2
+    bc, exact = problem((7, 9))
+    pde = findiff.PDE(laplacian, 8, bc)
+    np.testing.assert_allclose(pde.solve(), exact, atol=1e-12)
+    # The number of points is unchanged, but the neighbours are different.
+    pde.bcs, exact = problem((9, 7))
+    np.testing.assert_allclose(pde.solve(), exact, atol=1e-12)
+
+
 def test_adjoint_follows_the_accuracy_order_of_the_operator():
     d = findiff.Diff(0, 0.1)
     w = np.random.default_rng(0).standard_normal(9)

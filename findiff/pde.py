@@ -271,9 +271,13 @@ class PDE(Generic[_Solution]):
                 self.lhs, rhs, self.bcs, shape, solver, pin, solver_options
             )
         state = _operator_state(self.lhs)
-        if self._L is None or not _same_state(self._L_state, state):
-            # expensive operation, so cache it for the operator as it is
+        if (
+            self._L is None
+            or getattr(self, "_L_shape", None) != shape
+            or not _same_state(self._L_state, state)
+        ):
             self._L = self.lhs._square_matrix(shape, "A PDE")
+            self._L_shape = shape
             self._L_state = state
 
         # Boundary values may require a wider dtype; keep the caller's rhs intact.
